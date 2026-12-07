@@ -1,0 +1,3 @@
+// Shared build settings. Personal values (signing team) go in Local.xcconfig,
+// which update.sh creates and git ignores.
+#include? "Local.xcconfig"

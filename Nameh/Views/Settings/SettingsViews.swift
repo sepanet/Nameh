@@ -93,14 +93,20 @@ struct LanguageSettingsView: View {
                 Picker("Translate to", selection: $s.data.translationTarget) {
                     ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
                 }
-                Picker("Translation engine", selection: $s.data.translationEngine) {
-                    ForEach(TranslationEngine.allCases) { Text($0.title).tag($0) }
+                Picker("Translate button uses", selection: $s.data.defaultTranslatorID) {
+                    Text("Automatic (first in list)").tag(UUID?.none)
+                    ForEach(settings.data.translators.filter(\.enabled)) { t in
+                        Text(verbatim: t.name).tag(Optional(t.id))
+                    }
+                }
+                NavigationLink { TranslatorsView() } label: {
+                    Label("Translation services", systemImage: "character.bubble")
                 }
                 Toggle("Offer to translate foreign e-mails", isOn: $s.data.offerTranslation)
             } header: {
                 Text("Translation")
             } footer: {
-                Text("AI translation gives the most natural Persian (correct half-spaces and punctuation). Apple's on-device engine is private but supports fewer languages.")
+                Text("AI translation gives the most natural Persian (correct half-spaces and punctuation). Selecting text and choosing Translate shows the result of every enabled service side by side.")
             }
             .listRowBackground(theme.surface)
         }

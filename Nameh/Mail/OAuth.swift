@@ -109,6 +109,38 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
         ], previous: nil)
     }
 
+    /// OpenRouter "Sign in" (OAuth PKCE): the user logs in on openrouter.ai and the app receives
+    /// an API key for that account. Free models (names ending in ":free") then work without paying.
+    func openRouterKey() async throws -> String {
+        let verifier = Self.randomString(64)
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
+        var comps = URLComponents(string: "https://openrouter.ai/auth")!
+        comps.queryItems = [
+            URLQueryItem(name: "callback_url", value: "nameh://openrouter"),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+        ]
+        let callback: URL = try await withCheckedThrowingContinuation { cont in
+            let session = ASWebAuthenticationSession(url: comps.url!, callbackURLScheme: "nameh") { url, error in
+                if let url { cont.resume(returning: url) }
+                else { cont.resume(throwing: error ?? MailError.auth(String(localized: "Sign-in was cancelled."))) }
+            }
+            session.presentationContextProvider = self
+            currentSession = session
+            session.start()
+        }
+        currentSession = nil
+        guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "code" })?.value else {
+            throw MailError.auth(String(localized: "Sign-in failed."))
+        }
+        let body: [String: Any] = ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"]
+        let json = try await HTTP.json(try HTTP.request(URL(string: "https://openrouter.ai/api/v1/auth/keys")!,
+                                                        method: "POST", json: body))
+        guard let key = json.str("key") else { throw MailError.auth(String(localized: "Sign-in failed.")) }
+        return key
+    }
+
     func save(_ token: OAuthToken, for accountID: UUID) {
         if let data = try? JSONEncoder().encode(token) {
             Keychain.set(String(decoding: data, as: UTF8.self), for: AccountSnapshot.secretKey(for: accountID))

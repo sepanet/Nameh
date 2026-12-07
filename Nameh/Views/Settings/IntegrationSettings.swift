@@ -22,7 +22,7 @@ struct AIProvidersView: View {
                             if p.id == settings.defaultAIProvider?.id {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accent)
                             }
-                            if (p.apiKey ?? "").isEmpty && p.kind != .openAICompatible {
+                            if (p.apiKey ?? "").isEmpty && !p.kind.keyOptional {
                                 Image(systemName: "key.slash").foregroundStyle(.orange)
                             }
                         }
@@ -44,7 +44,7 @@ struct AIProvidersView: View {
                     Label("Add provider", systemImage: "plus.circle.fill")
                 }
             } footer: {
-                Text("API keys are stored in the iOS Keychain on this device only. Any OpenAI-compatible server (Ollama, LM Studio, Groq, OpenRouter…) works.")
+                Text("API keys are stored in the iOS Keychain on this device only. Without any key: Apple Intelligence (on-device), OpenRouter (sign in), or a local Ollama / LM Studio server. ChatGPT, Claude and Gemini subscriptions can't be used by other apps; they need an API key (Gemini's is free in Google AI Studio).")
             }
             .listRowBackground(theme.surface)
 
@@ -80,14 +80,33 @@ struct AIProviderEditor: View {
                         ForEach(AIProviderKind.allCases) { Text(verbatim: $0.title).tag($0) }
                     }
                 }
-                Section {
-                    TextField("Base URL", text: $config.baseURL)
-                    TextField("Model", text: $config.model)
-                    SecureField("API key", text: $apiKey)
+                if config.kind == .appleIntelligence {
+                    Section {
+                        Text("Runs Apple's language model on the device: free, private, no account and no key. Needs iOS 26 and an Apple Intelligence device. It may not understand Persian yet.")
+                            .font(.footnote)
+                    }
+                } else {
+                    Section {
+                        TextField("Base URL", text: $config.baseURL)
+                        TextField("Model", text: $config.model)
+                        SecureField("API key", text: $apiKey)
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight)
                 }
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .environment(\.layoutDirection, .leftToRight)
+
+                if config.baseURL.contains("openrouter.ai") {
+                    Section {
+                        Button {
+                            Task { await signInOpenRouter() }
+                        } label: {
+                            Label("Sign in with OpenRouter (no key to copy)", systemImage: "person.crop.circle.badge.checkmark")
+                        }
+                    } footer: {
+                        Text("Log in with Google, GitHub or e-mail on openrouter.ai; the app receives a key for your account. Models whose name ends in “:free” cost nothing.")
+                    }
+                }
 
                 Section {
                     Button {
@@ -116,6 +135,16 @@ struct AIProviderEditor: View {
             settings.data.aiProviders.append(config)
         }
         if settings.data.defaultAIProviderID == nil { settings.data.defaultAIProviderID = config.id }
+    }
+
+    private func signInOpenRouter() async {
+        do {
+            apiKey = try await OAuthManager.shared.openRouterKey()
+            save()
+            testResult = "✓ " + String(localized: "Signed in.")
+        } catch {
+            testResult = "✗ " + error.localizedDescription
+        }
     }
 
     private func test() async {

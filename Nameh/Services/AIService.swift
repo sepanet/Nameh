@@ -64,11 +64,12 @@ final class AIService {
         let config = s.aiProviders.first { $0.id == (providerID ?? s.defaultAIProviderID) } ?? s.aiProviders.first
         guard let config else { throw AIError.noProvider }
         let key = config.apiKey ?? ""
-        if key.isEmpty, config.kind != .openAICompatible { throw AIError.missingKey(config.name) }
+        if key.isEmpty, !config.kind.keyOptional { throw AIError.missingKey(config.name) }
         switch config.kind {
         case .anthropic: return AnthropicClient(config: config, key: key)
         case .openAICompatible: return OpenAICompatibleClient(config: config, key: key)
         case .gemini: return GeminiClient(config: config, key: key)
+        case .appleIntelligence: return AppleIntelligenceClient()
         }
     }
 

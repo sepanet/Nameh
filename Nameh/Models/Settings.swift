@@ -76,17 +76,6 @@ enum AppearanceMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum TranslationEngine: String, Codable, CaseIterable, Identifiable {
-    case ai, apple
-    var id: String { rawValue }
-    var title: LocalizedStringKey {
-        switch self {
-        case .ai: "AI model (best quality)"
-        case .apple: "Apple on-device (private)"
-        }
-    }
-}
-
 // MARK: - Reading
 
 enum ReadingFont: String, Codable, CaseIterable, Identifiable {
@@ -226,7 +215,8 @@ struct SettingsData: Codable, Equatable {
     var reading = ReadingSettings()
     var useReadingFontInUI = false
 
-    var translationEngine: TranslationEngine = .ai
+    var translators: [TranslatorConfig] = TranslatorConfig.defaults
+    var defaultTranslatorID: UUID?
     var translationTarget: String = "fa"
     var offerTranslation = true
 
@@ -243,6 +233,44 @@ struct SettingsData: Codable, Equatable {
     var googleClientID = ""
     var microsoftClientID = ""
     var microsoftRedirectURI = "nameh://oauth"
+}
+
+/// Reads whatever it can, so adding a setting in a new version never resets the user's settings.
+extension SettingsData {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var d = SettingsData()
+        d.appLanguage = c.value(.appLanguage) ?? d.appLanguage
+        d.calendarSystem = c.value(.calendarSystem) ?? d.calendarSystem
+        d.appearance = c.value(.appearance) ?? d.appearance
+        d.lightThemeID = c.value(.lightThemeID) ?? d.lightThemeID
+        d.darkThemeID = c.value(.darkThemeID) ?? d.darkThemeID
+        d.customThemes = c.value(.customThemes) ?? d.customThemes
+        d.reading = c.value(.reading) ?? d.reading
+        d.useReadingFontInUI = c.value(.useReadingFontInUI) ?? d.useReadingFontInUI
+        d.translators = c.value(.translators) ?? d.translators
+        d.defaultTranslatorID = c.value(.defaultTranslatorID) ?? d.defaultTranslatorID
+        d.translationTarget = c.value(.translationTarget) ?? d.translationTarget
+        d.offerTranslation = c.value(.offerTranslation) ?? d.offerTranslation
+        d.aiProviders = c.value(.aiProviders) ?? d.aiProviders
+        d.defaultAIProviderID = c.value(.defaultAIProviderID) ?? d.defaultAIProviderID
+        d.mcpServers = c.value(.mcpServers) ?? d.mcpServers
+        d.useMCPInAssistant = c.value(.useMCPInAssistant) ?? d.useMCPInAssistant
+        d.dictionarySources = c.value(.dictionarySources) ?? d.dictionarySources
+        d.loadRemoteImages = c.value(.loadRemoteImages) ?? d.loadRemoteImages
+        d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
+        d.speechRate = c.value(.speechRate) ?? d.speechRate
+        d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
+        d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
+        d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
+        self = d
+    }
+}
+
+extension KeyedDecodingContainer {
+    func value<T: Decodable>(_ key: Key) -> T? {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? nil
+    }
 }
 
 @Observable

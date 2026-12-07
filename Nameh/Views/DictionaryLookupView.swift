@@ -26,6 +26,13 @@ struct DictionaryLookupView: View {
         return matching + enabled.filter { !$0.language.hasPrefix(language) }
     }
 
+    /// Text already in the target language is translated into the UI language (or English) instead.
+    private var translationTarget: String {
+        let target = settings.data.translationTarget
+        guard language.hasPrefix(target) else { return target }
+        return settings.uiLanguageCode == target ? "en" : settings.uiLanguageCode
+    }
+
     private var hasSystemDefinition: Bool { UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: request.term) }
 
     var body: some View {
@@ -62,7 +69,9 @@ struct DictionaryLookupView: View {
             }
             .sheet(isPresented: $showSettings) { NavigationStack { DictionarySettingsView() } }
             .task(id: request.id) {
-                if settings.data.aiProviders.isEmpty, request.mode == .dictionary, let first = sources.first {
+                if request.mode == .translate {
+                    tab = .ai
+                } else if settings.data.aiProviders.isEmpty, let first = sources.first {
                     tab = .source(first.id)
                 } else {
                     await runAI()
@@ -91,7 +100,7 @@ struct DictionaryLookupView: View {
         let selected = tab == target
         return Button {
             tab = target
-            if target == .ai, aiText == nil, !aiLoading { Task { await runAI() } }
+            if target == .ai, request.mode == .dictionary, aiText == nil, !aiLoading { Task { await runAI() } }
         } label: {
             Label { label } icon: { Image(systemName: icon) }
                 .font(.subheadline.weight(selected ? .semibold : .regular))
@@ -105,6 +114,8 @@ struct DictionaryLookupView: View {
     @ViewBuilder
     private var content: some View {
         switch tab {
+        case .ai where request.mode == .translate:
+            MultiTranslationView(text: request.term, target: translationTarget)
         case .ai:
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -134,10 +145,7 @@ struct DictionaryLookupView: View {
         do {
             switch request.mode {
             case .translate:
-                let target = language.hasPrefix(settings.data.translationTarget)
-                    ? (settings.uiLanguageCode == settings.data.translationTarget ? "en" : settings.uiLanguageCode)
-                    : settings.data.translationTarget
-                aiText = try await AIService.shared.translate(request.term, to: target)
+                aiText = try await AIService.shared.translate(request.term, to: translationTarget)
             case .dictionary:
                 aiText = try await AIService.shared.explain(word: request.term, context: request.context,
                                                             language: settings.uiLanguageCode)

@@ -347,13 +347,13 @@ struct MessageDetailView: View {
         if message.translatedText != nil, message.translatedLanguage == target { showTranslation = true; return }
         errorText = nil
         busy = "Translating…"
-        switch settings.data.translationEngine {
-        case .apple:
+        let translator = TranslationService.shared.defaultTranslator
+        if translator?.kind == .apple {
             appleRequest = AppleTranslationRequest(text: message.bodyText, target: target)
-        case .ai:
+        } else {
             let text = message.bodyText
             Task {
-                do { storeTranslation(try await AIService.shared.translate(text, to: target)) }
+                do { storeTranslation(try await TranslationService.shared.translate(text, to: target, using: translator)) }
                 catch { errorText = error.localizedDescription }
                 busy = nil
             }

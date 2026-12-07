@@ -1,15 +1,21 @@
 import Foundation
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
 
 // MARK: - Configuration
 
 enum AIProviderKind: String, Codable, CaseIterable, Identifiable {
-    case anthropic, openAICompatible, gemini
+    case anthropic, openAICompatible, gemini, appleIntelligence
     var id: String { rawValue }
+    /// Kinds that work without an API key (local servers, the on-device model).
+    var keyOptional: Bool { self == .openAICompatible || self == .appleIntelligence }
     var title: String {
         switch self {
         case .anthropic: "Anthropic (Claude)"
         case .openAICompatible: "OpenAI-compatible"
         case .gemini: "Google Gemini"
+        case .appleIntelligence: "Apple Intelligence (on-device)"
         }
     }
 }
@@ -26,10 +32,12 @@ struct AIProviderConfig: Codable, Identifiable, Hashable {
 
     /// Starting points; every field stays editable (model names change often).
     static let presets: [AIProviderConfig] = [
+        .init(name: "Apple Intelligence", kind: .appleIntelligence, baseURL: "", model: "on-device"),
         .init(name: "Claude", kind: .anthropic, baseURL: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5"),
         .init(name: "OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1", model: "gpt-4.1"),
         .init(name: "Gemini", kind: .gemini, baseURL: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash"),
         .init(name: "OpenRouter", kind: .openAICompatible, baseURL: "https://openrouter.ai/api/v1", model: "openrouter/auto"),
+        .init(name: "Groq", kind: .openAICompatible, baseURL: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile"),
         .init(name: "Mistral", kind: .openAICompatible, baseURL: "https://api.mistral.ai/v1", model: "mistral-large-latest"),
         .init(name: "DeepSeek", kind: .openAICompatible, baseURL: "https://api.deepseek.com/v1", model: "deepseek-chat"),
         .init(name: "Ollama / LM Studio (local)", kind: .openAICompatible, baseURL: "http://192.168.1.10:11434/v1", model: "llama3.1"),
@@ -76,12 +84,14 @@ enum AIError: LocalizedError {
     case noProvider
     case missingKey(String)
     case emptyResponse
+    case unavailable(String)
 
     var errorDescription: String? {
         switch self {
         case .noProvider: String(localized: "Add an AI provider in Settings › AI providers.")
         case .missingKey(let name): String(localized: "Missing API key for \(name).")
         case .emptyResponse: String(localized: "The AI model returned an empty answer.")
+        case .unavailable(let reason): reason
         }
     }
 }
@@ -249,3 +259,48 @@ struct GeminiClient: AIClient {
         return out
     }
 }
+
+// MARK: - Apple Intelligence (on-device Foundation Models, iOS 26+)
+
+struct AppleIntelligenceClient: AIClient {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            return try await AppleIntelligenceRunner.complete(system: system, messages: messages)
+        }
+        #endif
+        throw AIError.unavailable(String(localized: "Apple Intelligence needs iOS 26 on a device that supports it."))
+    }
+}
+
+#if canImport(FoundationModels)
+@available(iOS 26.0, *)
+enum AppleIntelligenceRunner {
+    static func complete(system: String, messages: [AIMessage]) async throws -> AIMessage {
+        switch SystemLanguageModel.default.availability {
+        case .available: break
+        case .unavailable(let reason):
+            let text: String = switch reason {
+            case .deviceNotEligible: String(localized: "This device does not support Apple Intelligence.")
+            case .appleIntelligenceNotEnabled: String(localized: "Turn on Apple Intelligence in the iOS Settings app.")
+            case .modelNotReady: String(localized: "Apple Intelligence is still downloading. Try again later.")
+            @unknown default: String(localized: "Apple Intelligence is not available.")
+            }
+            throw AIError.unavailable(text)
+        }
+        let session = LanguageModelSession(instructions: system)
+        // The on-device session has no tool use here; earlier turns are passed as a transcript.
+        let prompt: String
+        if messages.count == 1 {
+            prompt = messages[0].text
+        } else {
+            prompt = messages.map { m in
+                let body = m.text.isEmpty ? m.toolResults.map(\.content).joined(separator: "\n") : m.text
+                return (m.role == .user ? "User: " : "Assistant: ") + body
+            }.joined(separator: "\n\n")
+        }
+        let response = try await session.respond(to: prompt)
+        return AIMessage(role: .assistant, blocks: [.text(response.content)])
+    }
+}
+#endif
