@@ -1,0 +1,3 @@
+"NSCalendarsFullAccessUsageDescription" = "Nameh zeigt deine Kalender und fügt Termine hinzu, die du aus E-Mails erstellst.";
+"NSRemindersFullAccessUsageDescription" = "Nameh kann Aufgaben aus E-Mails mit Erinnerungen synchronisieren.";
+"NSLocalNetworkUsageDescription" = "Für KI-Modelle oder MCP-Server in deinem lokalen Netzwerk.";

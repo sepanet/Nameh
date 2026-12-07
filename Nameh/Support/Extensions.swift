@@ -1,0 +1,293 @@
+import SwiftUI
+import NaturalLanguage
+import Security
+
+// MARK: - Color
+
+extension Color {
+    init(hex: String) {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        if s.count == 6 { s += "FF" }
+        var v: UInt64 = 0
+        Scanner(string: s).scanHexInt64(&v)
+        self.init(.sRGB,
+                  red: Double((v >> 24) & 0xFF) / 255,
+                  green: Double((v >> 16) & 0xFF) / 255,
+                  blue: Double((v >> 8) & 0xFF) / 255,
+                  opacity: Double(v & 0xFF) / 255)
+    }
+
+    var hexString: String {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        func c(_ x: CGFloat) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", c(r), c(g), c(b))
+    }
+}
+
+// MARK: - Text direction & language
+
+extension String {
+    /// Direction of the first strong character – the same rule as CSS `unicode-bidi: plaintext`.
+    var isRTL: Bool {
+        for scalar in unicodeScalars where scalar.properties.isAlphabetic {
+            let v = scalar.value
+            return (0x0590...0x08FF).contains(v) || (0xFB1D...0xFDFF).contains(v)
+                || (0xFE70...0xFEFF).contains(v) || (0x10800...0x10FFF).contains(v)
+                || (0x1E800...0x1EFFF).contains(v)
+        }
+        return false
+    }
+
+    /// Wraps the string in Unicode LTR isolates so e-mail addresses never get scrambled inside RTL text.
+    var isolatedLTR: String { "\u{2066}" + self + "\u{2069}" }
+
+    var dominantLanguageCode: String? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(String(prefix(3000)))
+        guard let lang = recognizer.dominantLanguage, lang != .undetermined else { return nil }
+        return lang.rawValue
+    }
+
+    /// Arabic-keyboard characters → standard Persian ones.
+    var persianNormalized: String {
+        replacingOccurrences(of: "ي", with: "ی")
+            .replacingOccurrences(of: "ى", with: "ی")
+            .replacingOccurrences(of: "ك", with: "ک")
+    }
+
+    /// Prepares a selected word for dictionary lookup: Persian normalisation, removes harakat,
+    /// tatweel, direction marks and surrounding punctuation.
+    var normalizedForLookup: String {
+        let filtered = persianNormalized.unicodeScalars.filter {
+            !(0x064B...0x065F).contains($0.value) && $0.value != 0x0670 && $0.value != 0x0640
+        }
+        let s = String(String.UnicodeScalarView(filtered))
+        let trim = CharacterSet.whitespacesAndNewlines
+            .union(.punctuationCharacters)
+            .union(.symbols)
+            .union(CharacterSet(charactersIn: "\u{200C}\u{200E}\u{200F}«»؛،؟"))
+        return s.trimmingCharacters(in: trim)
+    }
+
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var collapsedWhitespace: String {
+        components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    var padBase64: String {
+        var s = self
+        while s.count % 4 != 0 { s += "=" }
+        return s
+    }
+
+    /// Regex capture groups of the first match (group 0 = whole match). Unmatched groups are "".
+    func captures(_ pattern: String, options: NSRegularExpression.Options = []) -> [String]? {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: options),
+              let m = re.firstMatch(in: self, range: NSRange(startIndex..., in: self)) else { return nil }
+        return (0..<m.numberOfRanges).map { i in
+            guard let r = Range(m.range(at: i), in: self) else { return "" }
+            return String(self[r])
+        }
+    }
+
+    /// Lightweight HTML → text conversion that keeps paragraph structure.
+    var strippedHTML: String {
+        var s = self
+        let rules: [(String, String)] = [
+            ("(?is)<(script|style|head|title)[^>]*>.*?</\\1>", ""),
+            ("(?is)<!--.*?-->", ""),
+            ("(?i)<br\\s*/?>", "\n"),
+            ("(?i)</(p|div|tr|li|h[1-6]|blockquote|table|section|article)>", "\n"),
+            ("(?i)<li[^>]*>", "• "),
+            ("(?s)<[^>]+>", ""),
+        ]
+        for (pattern, replacement) in rules {
+            s = s.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+        }
+        s = s.decodingHTMLEntities
+        s = s.replacingOccurrences(of: "[ \\t\\u00A0]+", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: " *\\n *", with: "\n", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+        return s.trimmed
+    }
+
+    var decodingHTMLEntities: String {
+        guard contains("&") else { return self }
+        var s = self
+        if let re = try? NSRegularExpression(pattern: "&#([xX]?)([0-9a-fA-F]+);") {
+            let ns = s as NSString
+            var result = ""
+            var last = 0
+            for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                result += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+                let isHex = m.range(at: 1).length > 0
+                let digits = ns.substring(with: m.range(at: 2))
+                if let v = UInt32(digits, radix: isHex ? 16 : 10), let scalar = Unicode.Scalar(v) {
+                    result.unicodeScalars.append(scalar)
+                } else {
+                    result += ns.substring(with: m.range)
+                }
+                last = m.range.location + m.range.length
+            }
+            result += ns.substring(from: last)
+            s = result
+        }
+        let named: [String: String] = [
+            "&nbsp;": " ", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&apos;": "'",
+            "&zwnj;": "\u{200C}", "&zwj;": "\u{200D}", "&rlm;": "\u{200F}", "&lrm;": "\u{200E}",
+            "&hellip;": "…", "&mdash;": "—", "&ndash;": "–", "&laquo;": "«", "&raquo;": "»",
+            "&copy;": "©", "&reg;": "®", "&rsquo;": "’", "&lsquo;": "‘", "&rdquo;": "”", "&ldquo;": "“",
+        ]
+        for (entity, value) in named { s = s.replacingOccurrences(of: entity, with: value) }
+        return s.replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    var htmlEscaped: String {
+        replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+}
+
+// MARK: - Data
+
+extension Data {
+    init?(base64URLEncoded s: String) {
+        let b = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/").padBase64
+        self.init(base64Encoded: b, options: .ignoreUnknownCharacters)
+    }
+
+    func base64URLEncodedString() -> String {
+        base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+// MARK: - JSON helpers
+
+extension Dictionary where Key == String, Value == Any {
+    func str(_ key: String) -> String? { self[key] as? String }
+    func int(_ key: String) -> Int? { (self[key] as? NSNumber)?.intValue }
+    func bool(_ key: String) -> Bool? { (self[key] as? NSNumber)?.boolValue }
+    func dict(_ key: String) -> [String: Any]? { self[key] as? [String: Any] }
+    func arr(_ key: String) -> [[String: Any]] { self[key] as? [[String: Any]] ?? [] }
+}
+
+// MARK: - Dates
+
+enum FlexibleDate {
+    private static let iso = ISO8601DateFormatter()
+    private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let fallbacks: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"].map {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = $0
+        return f
+    }
+
+    static func parse(_ string: String?) -> Date? {
+        guard let s = string?.trimmed, !s.isEmpty, s.lowercased() != "null" else { return nil }
+        if let d = iso.date(from: s) ?? isoFractional.date(from: s) { return d }
+        for f in fallbacks { if let d = f.date(from: s) { return d } }
+        return nil
+    }
+
+    static func string(_ date: Date) -> String {
+        let f = ISO8601DateFormatter()
+        f.timeZone = .current
+        return f.string(from: date)
+    }
+}
+
+extension Date {
+    /// Compact label for message lists: time today, weekday this week, otherwise numeric date.
+    func mailListLabel(locale: Locale, calendar: Calendar) -> String {
+        if calendar.isDateInToday(self) {
+            return formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar))
+        }
+        if let days = calendar.dateComponents([.day], from: self, to: .now).day, days < 6 {
+            return formatted(Date.FormatStyle(locale: locale, calendar: calendar).weekday(.abbreviated))
+        }
+        return formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale, calendar: calendar))
+    }
+}
+
+// MARK: - Keychain
+
+enum Keychain {
+    private static let service = "app.nameh.secrets"
+
+    static func set(_ value: String?, for key: String) {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: key]
+        SecItemDelete(query as CFDictionary)
+        guard let value, !value.isEmpty else { return }
+        var add = query
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func get(_ key: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: key,
+                                    kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(_ key: String) { set(nil, for: key) }
+}
+
+// MARK: - HTTP
+
+enum HTTP {
+    static func data(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw MailError.http(http.statusCode, String(decoding: data, as: UTF8.self))
+        }
+        return data
+    }
+
+    static func jsonObject(_ request: URLRequest) async throws -> Any {
+        let d = try await data(request)
+        if d.isEmpty { return [String: Any]() }
+        return try JSONSerialization.jsonObject(with: d)
+    }
+
+    static func json(_ request: URLRequest) async throws -> [String: Any] {
+        try await jsonObject(request) as? [String: Any] ?? [:]
+    }
+
+    static func request(_ url: URL, method: String = "GET", bearer: String? = nil,
+                        json body: Any? = nil, timeout: TimeInterval = 60) throws -> URLRequest {
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.httpMethod = method
+        if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return req
+    }
+}
+
+extension Substring {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}

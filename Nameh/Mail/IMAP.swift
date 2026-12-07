@@ -1,0 +1,368 @@
+import Foundation
+
+// MARK: - IMAP client (RFC 3501 subset)
+
+actor IMAPClient {
+    struct Response {
+        var text: String
+        var literals: [Data]
+    }
+
+    private let connection: LineConnection
+    private let security: ConnectionSecurity
+    private var tagCounter = 0
+    private(set) var selectedMailbox: String?
+
+    init(host: String, port: Int, security: ConnectionSecurity) {
+        connection = LineConnection(host: host, port: port)
+        self.security = security
+    }
+
+    func connect(username: String, password: String) async throws {
+        await connection.open(implicitTLS: security == .ssl)
+        let greeting = try await connection.readLine()
+        guard greeting.hasPrefix("* OK") || greeting.hasPrefix("* PREAUTH") else { throw MailError.server(greeting) }
+        if security == .startTLS {
+            try await command("STARTTLS")
+            await connection.upgradeToTLS()
+        }
+        try await command("LOGIN \(Self.quote(username)) \(Self.quote(password))")
+    }
+
+    func logout() async {
+        _ = try? await command("LOGOUT")
+        await connection.close()
+    }
+
+    @discardableResult
+    func command(_ cmd: String) async throws -> [Response] {
+        tagCounter += 1
+        let tag = "N\(tagCounter)"
+        try await connection.send("\(tag) \(cmd)\r\n")
+        var responses: [Response] = []
+        var current: Response?
+        while true {
+            let line = try await connection.readLine()
+            if current == nil, line.hasPrefix(tag + " ") {
+                let status = String(line.dropFirst(tag.count + 1))
+                if status.uppercased().hasPrefix("OK") { return responses }
+                throw MailError.server(status)
+            }
+            var response = current ?? Response(text: "", literals: [])
+            if let size = Self.literalSize(line) {
+                response.text += line + " "
+                response.literals.append(try await connection.readBytes(size))
+                current = response
+                continue
+            }
+            response.text += line
+            responses.append(response)
+            current = nil
+        }
+    }
+
+    // MARK: Mailboxes
+
+    func listMailboxes() async throws -> [RemoteMailbox] {
+        let responses = try await command("LIST \"\" \"*\"")
+        var result: [RemoteMailbox] = []
+        for r in responses where r.text.hasPrefix("* LIST") {
+            guard let c = r.text.captures(#"^\* LIST \(([^)]*)\) (NIL|"(?:[^"\\]|\\.)*") (.*)$"#) else { continue }
+            let flags = c[1].lowercased()
+            if flags.contains("\\noselect") || flags.contains("\\nonexistent") { continue }
+            let rawName: String
+            if let literal = r.literals.first {
+                rawName = String(decoding: literal, as: UTF8.self)
+            } else {
+                rawName = Self.unquote(c[3].trimmed)
+            }
+            let name = Self.decodeModifiedUTF7(rawName)
+            let role: MailboxRole
+            if rawName.uppercased() == "INBOX" { role = .inbox }
+            else if flags.contains("\\sent") { role = .sent }
+            else if flags.contains("\\drafts") { role = .drafts }
+            else if flags.contains("\\trash") { role = .trash }
+            else if flags.contains("\\junk") { role = .junk }
+            else if flags.contains("\\archive") { role = .archive }
+            else if flags.contains("\\all") { role = .all }
+            else if flags.contains("\\flagged") { role = .starred }
+            else { role = MailboxRole.guess(from: name) }
+            result.append(RemoteMailbox(id: rawName, name: name, role: role))
+        }
+        return result
+    }
+
+    @discardableResult
+    func select(_ mailbox: String) async throws -> Int {
+        let responses = try await command("SELECT \(Self.quote(mailbox))")
+        selectedMailbox = mailbox
+        var exists = 0
+        for r in responses {
+            if let c = r.text.captures(#"^\* (\d+) EXISTS"#), let n = Int(c[1]) { exists = n }
+        }
+        return exists
+    }
+
+    // MARK: Messages
+
+    func fetchRecent(mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        let exists = try await select(mailbox)
+        guard exists > 0 else { return [] }
+        let start = max(1, exists - limit + 1)
+        let responses = try await command(
+            "FETCH \(start):\(exists) (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID)])")
+        return responses.compactMap { r -> RemoteMessage? in
+            guard r.text.contains("FETCH"), let uid = r.text.captures(#"UID (\d+)"#)?[1] else { return nil }
+            let flags = r.text.captures(#"FLAGS \(([^)]*)\)"#)?[1] ?? ""
+            let headerText = r.literals.first.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let h = MIME.parseHeaders(headerText)
+            var date = MIME.parseDate(h["date"])
+            if date == nil, let internalDate = r.text.captures(#"INTERNALDATE "([^"]+)""#)?[1] {
+                date = MIME.parseInternalDate(internalDate)
+            }
+            let from = MIME.parseAddresses(h["from"] ?? "").first
+            return RemoteMessage(
+                remoteID: uid, mailbox: mailbox,
+                fromAddress: from?.email ?? "", fromName: from?.name ?? "",
+                to: MIME.parseAddresses(h["to"] ?? "").map(\.email),
+                cc: MIME.parseAddresses(h["cc"] ?? "").map(\.email),
+                subject: MIME.decodeHeader(h["subject"] ?? ""),
+                date: date ?? .now,
+                isRead: flags.contains("\\Seen"),
+                isFlagged: flags.contains("\\Flagged"),
+                messageID: h["message-id"])
+        }
+        .sorted { $0.date > $1.date }
+    }
+
+    func fetchRaw(uid: String, mailbox: String) async throws -> Data {
+        if selectedMailbox != mailbox { try await select(mailbox) }
+        let responses = try await command("UID FETCH \(uid) BODY.PEEK[]")
+        guard let data = responses.first(where: { !$0.literals.isEmpty })?.literals.first else {
+            throw MailError.parse(String(localized: "Message not found on server."))
+        }
+        return data
+    }
+
+    func store(uid: String, mailbox: String, flag: String, add: Bool) async throws {
+        if selectedMailbox != mailbox { try await select(mailbox) }
+        try await command("UID STORE \(uid) \(add ? "+" : "-")FLAGS.SILENT (\(flag))")
+    }
+
+    func move(uid: String, from: String, to: String) async throws {
+        if selectedMailbox != from { try await select(from) }
+        do {
+            try await command("UID MOVE \(uid) \(Self.quote(to))")
+        } catch {
+            // Servers without RFC 6851
+            try await command("UID COPY \(uid) \(Self.quote(to))")
+            try await command("UID STORE \(uid) +FLAGS.SILENT (\\Deleted)")
+            try await command("EXPUNGE")
+        }
+    }
+
+    func expungeDelete(uid: String, mailbox: String) async throws {
+        try await store(uid: uid, mailbox: mailbox, flag: "\\Deleted", add: true)
+        try await command("EXPUNGE")
+    }
+
+    /// Saves a sent message into the Sent folder (most servers except Gmail don't do it for us).
+    func append(_ data: Data, to mailbox: String) async throws {
+        tagCounter += 1
+        let tag = "N\(tagCounter)"
+        try await connection.send("\(tag) APPEND \(Self.quote(mailbox)) (\\Seen) {\(data.count)}\r\n")
+        let continuation = try await connection.readLine()
+        guard continuation.hasPrefix("+") else { throw MailError.server(continuation) }
+        try await connection.send(data)
+        try await connection.send("\r\n")
+        while true {
+            let line = try await connection.readLine()
+            if line.hasPrefix(tag + " ") {
+                if line.dropFirst(tag.count + 1).uppercased().hasPrefix("OK") { return }
+                throw MailError.server(line)
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    static func quote(_ s: String) -> String {
+        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    static func unquote(_ s: String) -> String {
+        guard s.hasPrefix("\""), s.hasSuffix("\""), s.count >= 2 else { return s }
+        return String(s.dropFirst().dropLast())
+            .replacingOccurrences(of: "\\\"", with: "\"")
+            .replacingOccurrences(of: "\\\\", with: "\\")
+    }
+
+    static func literalSize(_ line: String) -> Int? {
+        guard line.hasSuffix("}"), let open = line.lastIndex(of: "{") else { return nil }
+        let inner = line[line.index(after: open)..<line.index(before: line.endIndex)]
+        return Int(inner.trimmingCharacters(in: CharacterSet(charactersIn: "+")))
+    }
+
+    /// IMAP folder names are "modified UTF-7" (RFC 3501 §5.1.3) – needed for Persian folder names.
+    static func decodeModifiedUTF7(_ s: String) -> String {
+        var out = ""
+        var i = s.startIndex
+        while i < s.endIndex {
+            let c = s[i]
+            guard c == "&", let end = s[i...].firstIndex(of: "-") else {
+                out.append(c)
+                i = s.index(after: i)
+                continue
+            }
+            let chunk = s[s.index(after: i)..<end]
+            if chunk.isEmpty {
+                out.append("&")
+            } else if let data = Data(base64Encoded: chunk.replacingOccurrences(of: ",", with: "/").padBase64),
+                      let decoded = String(data: data, encoding: .utf16BigEndian) {
+                out += decoded
+            } else {
+                out += s[i...end]
+            }
+            i = s.index(after: end)
+        }
+        return out
+    }
+}
+
+// MARK: - IMAP provider
+
+actor IMAPProvider: MailProvider {
+    let account: AccountSnapshot
+    private var client: IMAPClient?
+    private var sentMailbox: String?
+
+    init(account: AccountSnapshot) { self.account = account }
+
+    private func session() async throws -> IMAPClient {
+        if let client { return client }
+        guard let secret = account.secret else { throw MailError.missingCredentials }
+        let c = IMAPClient(host: account.incomingHost, port: account.incomingPort, security: account.incomingSecurity)
+        try await c.connect(username: account.username, password: secret)
+        client = c
+        return c
+    }
+
+    /// Runs an operation, reconnecting once if the connection dropped (idle timeouts are common on mobile).
+    private func withSession<T>(_ body: (IMAPClient) async throws -> T) async throws -> T {
+        do {
+            return try await body(try await session())
+        } catch MailError.server(let message) {
+            throw MailError.server(message)
+        } catch {
+            client = nil
+            return try await body(try await session())
+        }
+    }
+
+    func mailboxes() async throws -> [RemoteMailbox] {
+        let boxes = try await withSession { try await $0.listMailboxes() }
+        sentMailbox = boxes.first { $0.role == .sent }?.id
+        return boxes
+    }
+
+    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        try await withSession { try await $0.fetchRecent(mailbox: mailbox, limit: limit) }
+    }
+
+    func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
+        let raw = try await withSession { try await $0.fetchRaw(uid: remoteID, mailbox: mailbox) }
+        return MessageBody(parsed: MIME.parse(raw))
+    }
+
+    func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {
+        try await withSession { c in
+            if let read { try await c.store(uid: remoteID, mailbox: mailbox, flag: "\\Seen", add: read) }
+            if let flagged { try await c.store(uid: remoteID, mailbox: mailbox, flag: "\\Flagged", add: flagged) }
+        }
+    }
+
+    func move(_ remoteID: String, from: String, to: String) async throws {
+        try await withSession { try await $0.move(uid: remoteID, from: from, to: to) }
+    }
+
+    func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {
+        if let trash, trash != mailbox {
+            try await move(remoteID, from: mailbox, to: trash)
+        } else {
+            try await withSession { try await $0.expungeDelete(uid: remoteID, mailbox: mailbox) }
+        }
+    }
+
+    func send(_ message: OutgoingMessage) async throws {
+        guard let secret = account.secret else { throw MailError.missingCredentials }
+        let raw = MIMEBuilder.build(message)
+        try await SMTPClient(host: account.outgoingHost, port: account.outgoingPort, security: account.outgoingSecurity)
+            .send(raw: raw, from: message.from, recipients: message.allRecipients,
+                  username: account.username, password: secret)
+        // Gmail and Outlook store sent mail themselves.
+        let host = account.incomingHost.lowercased()
+        if !host.contains("gmail") && !host.contains("office365") && !host.contains("outlook") {
+            if sentMailbox == nil { _ = try? await mailboxes() }
+            if let sent = sentMailbox {
+                try? await withSession { try await $0.append(raw, to: sent) }
+            }
+        }
+    }
+}
+
+// MARK: - SMTP (RFC 5321) with SSL or STARTTLS
+
+struct SMTPClient {
+    let host: String
+    let port: Int
+    let security: ConnectionSecurity
+
+    func send(raw: Data, from: String, recipients: [String], username: String, password: String) async throws {
+        let c = LineConnection(host: host, port: port)
+        await c.open(implicitTLS: security == .ssl)
+        do {
+            try await expect(c, [220])
+            try await c.send("EHLO nameh.app\r\n")
+            try await expect(c, [250])
+            if security == .startTLS {
+                try await c.send("STARTTLS\r\n")
+                try await expect(c, [220])
+                await c.upgradeToTLS()
+                try await c.send("EHLO nameh.app\r\n")
+                try await expect(c, [250])
+            }
+            let token = Data("\u{0}\(username)\u{0}\(password)".utf8).base64EncodedString()
+            try await c.send("AUTH PLAIN \(token)\r\n")
+            try await expect(c, [235])
+            try await c.send("MAIL FROM:<\(from)>\r\n")
+            try await expect(c, [250])
+            for r in recipients {
+                try await c.send("RCPT TO:<\(r)>\r\n")
+                try await expect(c, [250, 251])
+            }
+            try await c.send("DATA\r\n")
+            try await expect(c, [354])
+            let stuffed = String(decoding: raw, as: UTF8.self)
+                .components(separatedBy: "\r\n")
+                .map { $0.hasPrefix(".") ? "." + $0 : $0 }
+                .joined(separator: "\r\n")
+            try await c.send(stuffed + "\r\n.\r\n")
+            try await expect(c, [250])
+            try? await c.send("QUIT\r\n")
+            await c.close()
+        } catch {
+            await c.close()
+            throw error
+        }
+    }
+
+    private func expect(_ c: LineConnection, _ codes: [Int]) async throws {
+        while true {
+            let line = try await c.readLine()
+            let code = Int(line.prefix(3)) ?? 0
+            if line.count > 3, line[line.index(line.startIndex, offsetBy: 3)] == "-" { continue }
+            guard codes.contains(code) else { throw MailError.server(line) }
+            return
+        }
+    }
+}

@@ -1,0 +1,412 @@
+import SwiftUI
+import SwiftData
+
+struct AccountsSettingsView: View {
+    @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
+    @Environment(MailStore.self) private var mail
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @State private var adding = false
+
+    var body: some View {
+        @Bindable var s = settings
+        List {
+            Section {
+                ForEach(accounts) { account in
+                    NavigationLink { AccountEditView(account: account) } label: {
+                        HStack(spacing: 12) {
+                            Avatar(name: account.displayName, email: account.email, size: 34)
+                            VStack(alignment: .leading) {
+                                Text(verbatim: account.displayName.isEmpty ? account.email : account.displayName)
+                                Text(verbatim: "\(account.email.isolatedLTR) · \(account.kind.title)")
+                                    .font(.caption).foregroundStyle(theme.secondaryText)
+                            }
+                        }
+                    }
+                }
+                .onDelete { offsets in offsets.map { accounts[$0] }.forEach(mail.removeAccount) }
+                Button { adding = true } label: { Label("Add account", systemImage: "plus.circle.fill") }
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                TextField("Google OAuth client ID (iOS)", text: $s.data.googleClientID)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Microsoft application (client) ID", text: $s.data.microsoftClientID)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Microsoft redirect URI", text: $s.data.microsoftRedirectURI)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+            } header: {
+                Text("Advanced: OAuth apps")
+            } footer: {
+                Text("Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them.")
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("Accounts")
+        .sheet(isPresented: $adding) { AccountSetupView() }
+    }
+}
+
+// MARK: - Setup wizard
+
+enum AccountPreset: String, CaseIterable, Identifiable {
+    case gmail, outlook, icloud, yahoo, fastmail, imap, pop3, jmap
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .gmail: "Gmail"
+        case .outlook: "Outlook / Microsoft 365"
+        case .icloud: "iCloud Mail"
+        case .yahoo: "Yahoo Mail"
+        case .fastmail: "Fastmail"
+        case .imap: "IMAP"
+        case .pop3: "POP3"
+        case .jmap: "JMAP"
+        }
+    }
+    var subtitle: LocalizedStringKey {
+        switch self {
+        case .gmail: "Google sign-in or app password"
+        case .outlook: "Microsoft sign-in or app password"
+        case .icloud: "App-specific password"
+        case .yahoo: "App password"
+        case .fastmail: "JMAP with API token"
+        case .imap: "Any provider, with SMTP for sending"
+        case .pop3: "Download only, with SMTP for sending"
+        case .jmap: "Modern JSON mail protocol"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .gmail: "envelope.fill"
+        case .outlook: "envelope.badge.fill"
+        case .icloud: "icloud.fill"
+        case .yahoo: "envelope.open.fill"
+        case .fastmail: "bolt.fill"
+        case .imap, .pop3: "server.rack"
+        case .jmap: "network"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .gmail: .red
+        case .outlook: .blue
+        case .icloud: .cyan
+        case .yahoo: .purple
+        case .fastmail: .indigo
+        default: .gray
+        }
+    }
+    var supportsOAuth: Bool { self == .gmail || self == .outlook }
+
+    /// kind, incoming host/port/security, outgoing host/port/security, JMAP URL
+    var defaults: (MailProtocolKind, String, Int, ConnectionSecurity, String, Int, ConnectionSecurity, String) {
+        switch self {
+        case .gmail: (.imap, "imap.gmail.com", 993, .ssl, "smtp.gmail.com", 465, .ssl, "")
+        case .outlook: (.imap, "outlook.office365.com", 993, .ssl, "smtp-mail.outlook.com", 587, .startTLS, "")
+        case .icloud: (.imap, "imap.mail.me.com", 993, .ssl, "smtp.mail.me.com", 587, .startTLS, "")
+        case .yahoo: (.imap, "imap.mail.yahoo.com", 993, .ssl, "smtp.mail.yahoo.com", 465, .ssl, "")
+        case .fastmail: (.jmap, "", 0, .ssl, "", 0, .ssl, "https://api.fastmail.com/jmap/session")
+        case .imap: (.imap, "", 993, .ssl, "", 465, .ssl, "")
+        case .pop3: (.pop3, "", 995, .ssl, "", 465, .ssl, "")
+        case .jmap: (.jmap, "", 0, .ssl, "", 0, .ssl, "https://")
+        }
+    }
+}
+
+struct AccountSetupView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @State private var preset: AccountPreset?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(AccountPreset.allCases) { p in
+                        Button { preset = p } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: p.symbol)
+                                    .font(.title3)
+                                    .foregroundStyle(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(p.color.gradient, in: RoundedRectangle(cornerRadius: 10))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(verbatim: p.title).font(.headline)
+                                    Text(p.subtitle).font(.caption).foregroundStyle(theme.secondaryText)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.forward").font(.footnote).foregroundStyle(theme.secondaryText)
+                            }
+                        }
+                        .foregroundStyle(theme.text)
+                    }
+                } footer: {
+                    Text("Calendars and reminders from iCloud, Google, Exchange and CalDAV servers come from the accounts in iOS Settings.")
+                }
+                .listRowBackground(theme.surface)
+            }
+            .themedList(theme)
+            .navigationTitle("Add account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .navigationDestination(item: $preset) { AccountFormView(preset: $0) { dismiss() } }
+        }
+    }
+}
+
+struct AccountFormView: View {
+    let preset: AccountPreset
+    var onDone: () -> Void
+
+    @Environment(\.modelContext) private var context
+    @Environment(MailStore.self) private var mail
+    @Environment(\.theme) private var theme
+    @Query private var accounts: [MailAccount]
+
+    @State private var useOAuth = true
+    @State private var name = ""
+    @State private var email = ""
+    @State private var username = ""
+    @State private var password = ""
+    @State private var kind: MailProtocolKind = .imap
+    @State private var inHost = ""
+    @State private var inPort = 993
+    @State private var inSecurity: ConnectionSecurity = .ssl
+    @State private var outHost = ""
+    @State private var outPort = 465
+    @State private var outSecurity: ConnectionSecurity = .ssl
+    @State private var jmapURL = ""
+    @State private var showServers = false
+    @State private var working = false
+    @State private var errorText: String?
+
+    private let colors = ["#3B5BDB", "#E8590C", "#2B8A3E", "#862E9C", "#C92A2A", "#0B7285"]
+
+    var body: some View {
+        Form {
+            if preset.supportsOAuth {
+                Section {
+                    Picker("Sign-in method", selection: $useOAuth) {
+                        Text(preset == .gmail ? LocalizedStringKey("Google sign-in") : LocalizedStringKey("Microsoft sign-in")).tag(true)
+                        Text("App password (IMAP)").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .listRowBackground(theme.surface)
+            }
+
+            if preset.supportsOAuth && useOAuth {
+                Section {
+                    Button { Task { await signInWithOAuth() } } label: {
+                        HStack {
+                            Spacer()
+                            if working { ProgressView() } else {
+                                Label(preset == .gmail ? LocalizedStringKey("Sign in with Google") : LocalizedStringKey("Sign in with Microsoft"), systemImage: "person.badge.key")
+                            }
+                            Spacer()
+                        }
+                    }
+                    .disabled(working)
+                } footer: {
+                    Text("You'll be taken to the provider's secure sign-in page. Nameh never sees your password.")
+                }
+                .listRowBackground(theme.surface)
+            } else {
+                Section {
+                    TextField("Your name", text: $name)
+                    TextField("E-mail address", text: $email)
+                        .keyboardType(.emailAddress).textContentType(.emailAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .environment(\.layoutDirection, .leftToRight)
+                        .onChange(of: email) { guessServers() }
+                    SecureField(kind == .jmap ? LocalizedStringKey("API token") : LocalizedStringKey("Password or app password"), text: $password)
+                        .environment(\.layoutDirection, .leftToRight)
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
+                    DisclosureGroup("Server settings", isExpanded: $showServers) {
+                        if kind == .jmap {
+                            TextField("Session URL", text: $jmapURL)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        } else {
+                            TextField("Username", text: $username, prompt: Text(verbatim: email))
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            serverFields(kind == .pop3 ? LocalizedStringKey("Incoming (POP3)") : LocalizedStringKey("Incoming (IMAP)"), host: $inHost, port: $inPort, security: $inSecurity)
+                            serverFields("Outgoing (SMTP)", host: $outHost, port: $outPort, security: $outSecurity)
+                        }
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
+                    Button { Task { await savePasswordAccount() } } label: {
+                        HStack { Spacer(); if working { ProgressView() } else { Text("Connect") }; Spacer() }
+                    }
+                    .disabled(working || email.isEmpty || password.isEmpty)
+                }
+                .listRowBackground(theme.surface)
+            }
+
+            if let errorText {
+                Section { Label(errorText, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    .listRowBackground(theme.surface)
+            }
+        }
+        .themedList(theme)
+        .navigationTitle(Text(verbatim: preset.title))
+        .onAppear(perform: applyDefaults)
+    }
+
+    private func serverFields(_ title: LocalizedStringKey, host: Binding<String>, port: Binding<Int>,
+                              security: Binding<ConnectionSecurity>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(theme.secondaryText)
+            TextField("Host", text: host).textInputAutocapitalization(.never).autocorrectionDisabled()
+            HStack {
+                TextField("Port", value: port, format: .number.grouping(.never)).keyboardType(.numberPad).frame(maxWidth: 90)
+                Picker("Security", selection: security) {
+                    ForEach(ConnectionSecurity.allCases) { Text(verbatim: $0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.vertical, 4)
+    }
+
+    private func applyDefaults() {
+        let d = preset.defaults
+        (kind, inHost, inPort, inSecurity, outHost, outPort, outSecurity, jmapURL) = d
+        showServers = [.imap, .pop3, .jmap].contains(preset)
+    }
+
+    private func guessServers() {
+        guard [.imap, .pop3].contains(preset), let domain = email.split(separator: "@").last, domain.contains(".") else { return }
+        let incoming = (preset == .pop3 ? "pop." : "imap.") + domain
+        if inHost.isEmpty || inHost.hasPrefix("imap.") || inHost.hasPrefix("pop.") { inHost = incoming }
+        if outHost.isEmpty || outHost.hasPrefix("smtp.") { outHost = "smtp." + domain }
+    }
+
+    private func nextColor() -> String { colors[accounts.count % colors.count] }
+
+    private func savePasswordAccount() async {
+        working = true
+        errorText = nil
+        let account = MailAccount(displayName: name, email: email.trimmed, username: username.isEmpty ? email.trimmed : username,
+                                  kind: kind, incomingHost: inHost.trimmed, incomingPort: inPort, incomingSecurity: inSecurity,
+                                  outgoingHost: outHost.trimmed, outgoingPort: outPort, outgoingSecurity: outSecurity,
+                                  jmapSessionURL: jmapURL.trimmed, colorHex: nextColor(), sortOrder: accounts.count)
+        Keychain.set(password, for: account.secretKey)
+        do {
+            try await MailStore.testConnection(account.snapshot)
+            context.insert(account)
+            try? context.save()
+            await mail.refresh(accountID: account.id)
+            onDone()
+        } catch {
+            Keychain.delete(account.secretKey)
+            errorText = error.localizedDescription
+        }
+        working = false
+    }
+
+    private func signInWithOAuth() async {
+        working = true
+        errorText = nil
+        do {
+            let provider: OAuthProvider = preset == .gmail ? .google : .microsoft
+            let token = try await OAuthManager.shared.signIn(provider)
+            let address = token.email ?? ""
+            let account = MailAccount(displayName: token.name ?? "", email: address,
+                                      kind: preset == .gmail ? .gmail : .microsoft,
+                                      colorHex: nextColor(), sortOrder: accounts.count)
+            OAuthManager.shared.save(token, for: account.id)
+            context.insert(account)
+            try? context.save()
+            await mail.refresh(accountID: account.id)
+            onDone()
+        } catch {
+            errorText = error.localizedDescription
+        }
+        working = false
+    }
+}
+
+// MARK: - Edit
+
+struct AccountEditView: View {
+    @Bindable var account: MailAccount
+    @Environment(MailStore.self) private var mail
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @State private var newPassword = ""
+    @State private var confirmDelete = false
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Your name", text: $account.displayName)
+                LabeledContent("E-mail address", value: account.email)
+                LabeledContent("Protocol", value: account.kind.title)
+            }
+            .listRowBackground(theme.surface)
+
+            Section("Signature") {
+                TextEditor(text: $account.signature)
+                    .frame(minHeight: 90)
+                    .environment(\.layoutDirection, account.signature.isRTL ? .rightToLeft : .leftToRight)
+            }
+            .listRowBackground(theme.surface)
+
+            Section("Color") {
+                ColorPicker("Account color", selection: Binding(get: { Color(hex: account.colorHex) },
+                                                                set: { account.colorHex = $0.hexString }),
+                            supportsOpacity: false)
+            }
+            .listRowBackground(theme.surface)
+
+            if !account.kind.usesOAuth {
+                Section("Server") {
+                    Group {
+                        if account.kind == .jmap {
+                            TextField("Session URL", text: $account.jmapSessionURL)
+                        } else {
+                            TextField("Username", text: $account.username)
+                            TextField("Incoming server", text: $account.incomingHost)
+                            TextField("Incoming port", value: $account.incomingPort, format: .number.grouping(.never))
+                            TextField("Outgoing server", text: $account.outgoingHost)
+                            TextField("Outgoing port", value: $account.outgoingPort, format: .number.grouping(.never))
+                        }
+                        SecureField("New password", text: $newPassword)
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight)
+                }
+                .listRowBackground(theme.surface)
+            }
+
+            Section {
+                Button("Delete account", role: .destructive) { confirmDelete = true }
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle(Text(verbatim: account.email))
+        .onDisappear {
+            if !newPassword.isEmpty { Keychain.set(newPassword, for: account.secretKey) }
+            mail.resetProvider(account.id)
+        }
+        .confirmationDialog("Delete this account and its downloaded mail?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                mail.removeAccount(account)
+                dismiss()
+            }
+        }
+    }
+}

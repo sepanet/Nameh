@@ -1,0 +1,346 @@
+import SwiftUI
+
+// MARK: - AI providers
+
+struct AIProvidersView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @State private var editing: AIProviderConfig?
+
+    var body: some View {
+        @Bindable var s = settings
+        List {
+            Section {
+                ForEach(settings.data.aiProviders) { p in
+                    Button { editing = p } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: p.name).foregroundStyle(theme.text)
+                                Text(verbatim: "\(p.kind.title) · \(p.model)").font(.caption).foregroundStyle(theme.secondaryText)
+                            }
+                            Spacer()
+                            if p.id == settings.defaultAIProvider?.id {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accent)
+                            }
+                            if (p.apiKey ?? "").isEmpty && p.kind != .openAICompatible {
+                                Image(systemName: "key.slash").foregroundStyle(.orange)
+                            }
+                        }
+                    }
+                }
+                .onDelete { offsets in
+                    for i in offsets { Keychain.delete(settings.data.aiProviders[i].keychainKey) }
+                    settings.data.aiProviders.remove(atOffsets: offsets)
+                }
+                Menu {
+                    ForEach(AIProviderConfig.presets, id: \.name) { preset in
+                        Button(preset.name) {
+                            var copy = preset
+                            copy.id = UUID()
+                            editing = copy
+                        }
+                    }
+                } label: {
+                    Label("Add provider", systemImage: "plus.circle.fill")
+                }
+            } footer: {
+                Text("API keys are stored in the iOS Keychain on this device only. Any OpenAI-compatible server (Ollama, LM Studio, Groq, OpenRouter…) works.")
+            }
+            .listRowBackground(theme.surface)
+
+            if settings.data.aiProviders.count > 1 {
+                Section {
+                    Picker("Default model", selection: $s.data.defaultAIProviderID) {
+                        ForEach(settings.data.aiProviders) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+                    }
+                }
+                .listRowBackground(theme.surface)
+            }
+        }
+        .themedList(theme)
+        .navigationTitle("AI providers")
+        .sheet(item: $editing) { AIProviderEditor(config: $0) }
+    }
+}
+
+struct AIProviderEditor: View {
+    @State var config: AIProviderConfig
+    @State private var apiKey = ""
+    @State private var testResult: String?
+    @State private var testing = false
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $config.name)
+                    Picker("Type", selection: $config.kind) {
+                        ForEach(AIProviderKind.allCases) { Text(verbatim: $0.title).tag($0) }
+                    }
+                }
+                Section {
+                    TextField("Base URL", text: $config.baseURL)
+                    TextField("Model", text: $config.model)
+                    SecureField("API key", text: $apiKey)
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .environment(\.layoutDirection, .leftToRight)
+
+                Section {
+                    Button {
+                        Task { await test() }
+                    } label: {
+                        HStack { Text("Test connection"); Spacer(); if testing { ProgressView() } }
+                    }
+                    if let testResult { Text(verbatim: testResult).font(.footnote) }
+                }
+            }
+            .navigationTitle(Text(verbatim: config.name))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(); dismiss() } }
+            }
+            .onAppear { apiKey = config.apiKey ?? "" }
+        }
+    }
+
+    private func save() {
+        Keychain.set(apiKey.trimmed, for: config.keychainKey)
+        if let i = settings.data.aiProviders.firstIndex(where: { $0.id == config.id }) {
+            settings.data.aiProviders[i] = config
+        } else {
+            settings.data.aiProviders.append(config)
+        }
+        if settings.data.defaultAIProviderID == nil { settings.data.defaultAIProviderID = config.id }
+    }
+
+    private func test() async {
+        save()
+        testing = true
+        do {
+            let reply = try await AIService.shared.ask("Reply with the single word: OK", system: "You are a connection test.",
+                                                       maxTokens: 20, providerID: config.id)
+            testResult = "✓ " + reply
+        } catch {
+            testResult = "✗ " + error.localizedDescription
+        }
+        testing = false
+    }
+}
+
+// MARK: - MCP servers
+
+struct MCPServersView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(MCPManager.self) private var mcp
+    @Environment(\.theme) private var theme
+    @State private var editing: MCPServerConfig?
+
+    var body: some View {
+        @Bindable var s = settings
+        List {
+            Section {
+                ForEach($s.data.mcpServers) { $server in
+                    HStack {
+                        Button { editing = server } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: server.name).foregroundStyle(theme.text)
+                                Text(verbatim: server.url).font(.caption).foregroundStyle(theme.secondaryText).lineLimit(1)
+                                statusView(mcp.status[server.id] ?? .idle)
+                            }
+                        }
+                        Spacer()
+                        Toggle("", isOn: $server.enabled).labelsHidden()
+                    }
+                }
+                .onDelete { offsets in
+                    for i in offsets {
+                        let server = settings.data.mcpServers[i]
+                        Keychain.delete(server.tokenKey)
+                        mcp.reset(server.id)
+                    }
+                    settings.data.mcpServers.remove(atOffsets: offsets)
+                }
+                Button { editing = MCPServerConfig(name: "", url: "https://") } label: {
+                    Label("Add MCP server", systemImage: "plus.circle.fill")
+                }
+            } footer: {
+                Text("Connect remote MCP servers (Streamable HTTP). Their tools become available to the assistant – for example your CRM, notes, issue tracker or company knowledge base.")
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("MCP servers")
+        .sheet(item: $editing) { MCPServerEditor(server: $0) }
+    }
+
+    @ViewBuilder
+    private func statusView(_ status: MCPManager.Status) -> some View {
+        switch status {
+        case .idle: EmptyView()
+        case .connecting: Text("Connecting…").font(.caption2).foregroundStyle(theme.secondaryText)
+        case .ready(let count): Text("Connected · \(count) tools").font(.caption2).foregroundStyle(.green)
+        case .failed(let message): Text(verbatim: message).font(.caption2).foregroundStyle(.orange).lineLimit(2)
+        }
+    }
+}
+
+struct MCPServerEditor: View {
+    @State var server: MCPServerConfig
+    @State private var token = ""
+    @State private var testing = false
+    @Environment(SettingsStore.self) private var settings
+    @Environment(MCPManager.self) private var mcp
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $server.name)
+                    TextField("Server URL", text: $server.url)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .environment(\.layoutDirection, .leftToRight)
+                    SecureField("Bearer token (optional)", text: $token)
+                        .environment(\.layoutDirection, .leftToRight)
+                    Toggle("Enabled", isOn: $server.enabled)
+                }
+                Section {
+                    Button {
+                        Task {
+                            save()
+                            testing = true
+                            mcp.reset(server.id)
+                            await mcp.connect(server)
+                            testing = false
+                        }
+                    } label: {
+                        HStack { Text("Test connection"); Spacer(); if testing { ProgressView() } }
+                    }
+                    if let tools = mcp.tools[server.id], !tools.isEmpty {
+                        ForEach(tools, id: \.self) { Label($0, systemImage: "wrench.and.screwdriver").font(.footnote) }
+                    }
+                    if case .failed(let message) = mcp.status[server.id] ?? .idle {
+                        Text(verbatim: message).font(.footnote).foregroundStyle(.orange)
+                    }
+                } header: { Text("Tools") }
+            }
+            .navigationTitle(server.name.isEmpty ? Text("New MCP server") : Text(verbatim: server.name))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save(); dismiss() }.disabled(server.name.isEmpty || URL(string: server.url) == nil)
+                }
+            }
+            .onAppear { token = Keychain.get(server.tokenKey) ?? "" }
+        }
+    }
+
+    private func save() {
+        Keychain.set(token.trimmed, for: server.tokenKey)
+        if let i = settings.data.mcpServers.firstIndex(where: { $0.id == server.id }) {
+            settings.data.mcpServers[i] = server
+        } else {
+            settings.data.mcpServers.append(server)
+        }
+        mcp.reset(server.id)
+    }
+}
+
+// MARK: - Dictionaries
+
+struct DictionarySettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @State private var editing: DictionarySource?
+
+    var body: some View {
+        @Bindable var s = settings
+        List {
+            Section {
+                ForEach($s.data.dictionarySources) { $source in
+                    HStack {
+                        Button { editing = source } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: source.name).foregroundStyle(theme.text)
+                                Text(verbatim: source.urlTemplate).font(.caption).foregroundStyle(theme.secondaryText).lineLimit(1)
+                            }
+                        }
+                        Spacer()
+                        Text(verbatim: source.language == "*" ? "✱" : source.language.uppercased())
+                            .font(.caption.monospaced()).foregroundStyle(theme.secondaryText)
+                        Toggle("", isOn: $source.enabled).labelsHidden()
+                    }
+                }
+                .onMove { settings.data.dictionarySources.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { settings.data.dictionarySources.remove(atOffsets: $0) }
+                Button { editing = DictionarySource(name: "", urlTemplate: "https://", language: "fa") } label: {
+                    Label("Add dictionary", systemImage: "plus.circle.fill")
+                }
+            } footer: {
+                Text("Select a word in any e-mail and choose “Dictionary”. Sites are searched with the address below, where {q} is replaced by the word. Persian words are normalised first (ي→ی، ك→ک, diacritics removed).")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Button("Restore default dictionaries") { settings.data.dictionarySources = DictionarySource.defaults }
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("Dictionaries")
+        .toolbar { EditButton() }
+        .sheet(item: $editing) { DictionaryEditor(source: $0) }
+    }
+}
+
+struct DictionaryEditor: View {
+    @State var source: DictionarySource
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $source.name)
+                    TextField("Address with {q}", text: $source.urlTemplate)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .environment(\.layoutDirection, .leftToRight)
+                    Picker("Language", selection: $source.language) {
+                        Text("Any").tag("*")
+                        ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                    }
+                } footer: {
+                    Text("Example: https://vajehyab.com/?q={q}")
+                }
+                if let url = source.url(for: "نامه") {
+                    Section("Test") { Link(destination: url) { Label("Try with “نامه”", systemImage: "safari") } }
+                }
+            }
+            .navigationTitle(source.name.isEmpty ? Text("New dictionary") : Text(verbatim: source.name))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let i = settings.data.dictionarySources.firstIndex(where: { $0.id == source.id }) {
+                            settings.data.dictionarySources[i] = source
+                        } else {
+                            settings.data.dictionarySources.append(source)
+                        }
+                        dismiss()
+                    }
+                    .disabled(source.name.isEmpty || !source.urlTemplate.contains("{q}"))
+                }
+            }
+        }
+    }
+}

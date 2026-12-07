@@ -1,0 +1,217 @@
+import Foundation
+import SwiftData
+
+enum MailProtocolKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case imap, pop3, jmap, gmail, microsoft
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .imap: "IMAP / SMTP"
+        case .pop3: "POP3 / SMTP"
+        case .jmap: "JMAP"
+        case .gmail: "Gmail API"
+        case .microsoft: "Microsoft Graph (Outlook / 365)"
+        }
+    }
+    var usesOAuth: Bool { self == .gmail || self == .microsoft }
+}
+
+enum ConnectionSecurity: String, Codable, CaseIterable, Identifiable, Sendable {
+    case ssl, startTLS, none
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ssl: "SSL/TLS"
+        case .startTLS: "STARTTLS"
+        case .none: "None"
+        }
+    }
+}
+
+// MARK: - Account
+
+@Model
+final class MailAccount {
+    @Attribute(.unique) var id: UUID
+    var displayName: String
+    var email: String
+    var username: String
+    var kindRaw: String
+    var incomingHost: String
+    var incomingPort: Int
+    var incomingSecurityRaw: String
+    var outgoingHost: String
+    var outgoingPort: Int
+    var outgoingSecurityRaw: String
+    var jmapSessionURL: String
+    var signature: String
+    var colorHex: String
+    var sortOrder: Int
+    var createdAt: Date
+
+    init(id: UUID = UUID(), displayName: String, email: String, username: String? = nil,
+         kind: MailProtocolKind,
+         incomingHost: String = "", incomingPort: Int = 993, incomingSecurity: ConnectionSecurity = .ssl,
+         outgoingHost: String = "", outgoingPort: Int = 465, outgoingSecurity: ConnectionSecurity = .ssl,
+         jmapSessionURL: String = "", signature: String = "", colorHex: String = "#3B5BDB", sortOrder: Int = 0) {
+        self.id = id
+        self.displayName = displayName
+        self.email = email
+        self.username = username ?? email
+        self.kindRaw = kind.rawValue
+        self.incomingHost = incomingHost
+        self.incomingPort = incomingPort
+        self.incomingSecurityRaw = incomingSecurity.rawValue
+        self.outgoingHost = outgoingHost
+        self.outgoingPort = outgoingPort
+        self.outgoingSecurityRaw = outgoingSecurity.rawValue
+        self.jmapSessionURL = jmapSessionURL
+        self.signature = signature
+        self.colorHex = colorHex
+        self.sortOrder = sortOrder
+        self.createdAt = .now
+    }
+
+    var kind: MailProtocolKind {
+        get { MailProtocolKind(rawValue: kindRaw) ?? .imap }
+        set { kindRaw = newValue.rawValue }
+    }
+    var incomingSecurity: ConnectionSecurity {
+        get { ConnectionSecurity(rawValue: incomingSecurityRaw) ?? .ssl }
+        set { incomingSecurityRaw = newValue.rawValue }
+    }
+    var outgoingSecurity: ConnectionSecurity {
+        get { ConnectionSecurity(rawValue: outgoingSecurityRaw) ?? .ssl }
+        set { outgoingSecurityRaw = newValue.rawValue }
+    }
+    var secretKey: String { AccountSnapshot.secretKey(for: id) }
+
+    var snapshot: AccountSnapshot {
+        AccountSnapshot(id: id, displayName: displayName, email: email, username: username, kind: kind,
+                        incomingHost: incomingHost, incomingPort: incomingPort, incomingSecurity: incomingSecurity,
+                        outgoingHost: outgoingHost, outgoingPort: outgoingPort, outgoingSecurity: outgoingSecurity,
+                        jmapSessionURL: jmapSessionURL)
+    }
+}
+
+/// Thread-safe copy of an account used by the network layer (SwiftData models must stay on their context).
+struct AccountSnapshot: Sendable {
+    var id: UUID
+    var displayName: String
+    var email: String
+    var username: String
+    var kind: MailProtocolKind
+    var incomingHost: String
+    var incomingPort: Int
+    var incomingSecurity: ConnectionSecurity
+    var outgoingHost: String
+    var outgoingPort: Int
+    var outgoingSecurity: ConnectionSecurity
+    var jmapSessionURL: String
+
+    static func secretKey(for id: UUID) -> String { "account.\(id.uuidString)" }
+    /// Password, app password or API token stored in the Keychain.
+    var secret: String? { Keychain.get(Self.secretKey(for: id)) }
+}
+
+// MARK: - Message
+
+@Model
+final class MailMessage {
+    /// accountID|mailbox|remoteID
+    @Attribute(.unique) var uid: String
+    var accountID: UUID
+    var remoteID: String
+    var mailbox: String
+    var mailboxRole: String
+    var fromAddress: String
+    var fromName: String
+    var toAddresses: [String]
+    var ccAddresses: [String]
+    var subject: String
+    var preview: String
+    var plainBody: String?
+    var htmlBody: String?
+    var date: Date
+    var isRead: Bool
+    var isFlagged: Bool
+    var messageIDHeader: String?
+    var translatedText: String?
+    var translatedLanguage: String?
+    var aiSummary: String?
+    @Relationship(deleteRule: .cascade, inverse: \MailComment.message) var comments: [MailComment] = []
+
+    init(uid: String, accountID: UUID, remoteID: String, mailbox: String, mailboxRole: String,
+         fromAddress: String, fromName: String, toAddresses: [String], ccAddresses: [String],
+         subject: String, preview: String, date: Date, isRead: Bool, isFlagged: Bool, messageIDHeader: String?) {
+        self.uid = uid
+        self.accountID = accountID
+        self.remoteID = remoteID
+        self.mailbox = mailbox
+        self.mailboxRole = mailboxRole
+        self.fromAddress = fromAddress
+        self.fromName = fromName
+        self.toAddresses = toAddresses
+        self.ccAddresses = ccAddresses
+        self.subject = subject
+        self.preview = preview
+        self.date = date
+        self.isRead = isRead
+        self.isFlagged = isFlagged
+        self.messageIDHeader = messageIDHeader
+    }
+
+    var senderDisplay: String { fromName.isEmpty ? fromAddress : fromName }
+    var hasBody: Bool { plainBody != nil || htmlBody != nil }
+    /// Best plain-text representation of the body (used for reading mode, translation and AI).
+    var bodyText: String {
+        if let plainBody, !plainBody.trimmed.isEmpty { return plainBody }
+        if let htmlBody { return htmlBody.strippedHTML }
+        return preview
+    }
+}
+
+@Model
+final class MailComment {
+    @Attribute(.unique) var id: UUID
+    var text: String
+    var createdAt: Date
+    var message: MailMessage?
+
+    init(text: String, message: MailMessage?) {
+        self.id = UUID()
+        self.text = text
+        self.createdAt = .now
+        self.message = message
+    }
+}
+
+// MARK: - Task
+
+@Model
+final class TaskItem {
+    @Attribute(.unique) var id: UUID
+    var title: String
+    var notes: String
+    var dueDate: Date?
+    var isDone: Bool
+    /// 0 none, 1 low, 2 medium, 3 high
+    var priority: Int
+    var createdAt: Date
+    var sourceMessageUID: String?
+    var sourceSubject: String?
+    var reminderID: String?
+
+    init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
+         sourceMessageUID: String? = nil, sourceSubject: String? = nil) {
+        self.id = UUID()
+        self.title = title
+        self.notes = notes
+        self.dueDate = dueDate
+        self.isDone = false
+        self.priority = priority
+        self.createdAt = .now
+        self.sourceMessageUID = sourceMessageUID
+        self.sourceSubject = sourceSubject
+    }
+}

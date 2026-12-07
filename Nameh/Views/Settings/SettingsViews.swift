@@ -1,0 +1,110 @@
+import SwiftUI
+
+struct SettingsScreen: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var s = settings
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink { AccountsSettingsView() } label: {
+                        Label("Accounts", systemImage: "person.crop.circle")
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section("Appearance & reading") {
+                    NavigationLink { ThemeSettingsView() } label: { Label("Themes", systemImage: "paintpalette") }
+                    NavigationLink { ReadingSettingsView() } label: {
+                        Label("Reading & accessibility", systemImage: "textformat.size")
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section("Language") {
+                    NavigationLink { LanguageSettingsView() } label: { Label("Language & region", systemImage: "globe") }
+                    NavigationLink { DictionarySettingsView() } label: {
+                        Label("Dictionaries", systemImage: "character.book.closed")
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section("Intelligence") {
+                    NavigationLink { AIProvidersView() } label: { Label("AI providers", systemImage: "sparkles") }
+                    NavigationLink { MCPServersView() } label: {
+                        Label("MCP servers", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section("Privacy & tasks") {
+                    Toggle(isOn: $s.data.loadRemoteImages) {
+                        Label("Load remote images", systemImage: "photo")
+                    }
+                    Toggle(isOn: $s.data.syncTasksToReminders) {
+                        Label("Sync tasks with Reminders", systemImage: "checklist")
+                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
+                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")
+                }
+                .listRowBackground(theme.surface)
+            }
+            .themedList(theme)
+            .navigationTitle("Settings")
+        }
+    }
+}
+
+struct LanguageSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var s = settings
+        Form {
+            Section {
+                Picker("App language", selection: $s.data.appLanguage) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        if lang == .system { Text("System").tag(lang) } else { Text(verbatim: lang.nativeName).tag(lang) }
+                    }
+                }
+                Button("Open iOS language settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+            } footer: {
+                Text("Choosing the language in iOS Settings also translates system dialogs.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker("Calendar", selection: $s.data.calendarSystem) {
+                    ForEach(CalendarSystem.allCases) { Text($0.title).tag($0) }
+                }
+                LabeledContent("Example", value: settings.format(.now, date: .long, time: .omitted))
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker("Translate to", selection: $s.data.translationTarget) {
+                    ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                }
+                Picker("Translation engine", selection: $s.data.translationEngine) {
+                    ForEach(TranslationEngine.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Offer to translate foreign e-mails", isOn: $s.data.offerTranslation)
+            } header: {
+                Text("Translation")
+            } footer: {
+                Text("AI translation gives the most natural Persian (correct half-spaces and punctuation). Apple's on-device engine is private but supports fewer languages.")
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("Language & region")
+    }
+}

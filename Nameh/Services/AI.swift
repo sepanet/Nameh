@@ -1,0 +1,251 @@
+import Foundation
+
+// MARK: - Configuration
+
+enum AIProviderKind: String, Codable, CaseIterable, Identifiable {
+    case anthropic, openAICompatible, gemini
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .anthropic: "Anthropic (Claude)"
+        case .openAICompatible: "OpenAI-compatible"
+        case .gemini: "Google Gemini"
+        }
+    }
+}
+
+struct AIProviderConfig: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var kind: AIProviderKind
+    var baseURL: String
+    var model: String
+
+    var keychainKey: String { "ai.\(id.uuidString)" }
+    var apiKey: String? { Keychain.get(keychainKey) }
+
+    /// Starting points; every field stays editable (model names change often).
+    static let presets: [AIProviderConfig] = [
+        .init(name: "Claude", kind: .anthropic, baseURL: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5"),
+        .init(name: "OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1", model: "gpt-4.1"),
+        .init(name: "Gemini", kind: .gemini, baseURL: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash"),
+        .init(name: "OpenRouter", kind: .openAICompatible, baseURL: "https://openrouter.ai/api/v1", model: "openrouter/auto"),
+        .init(name: "Mistral", kind: .openAICompatible, baseURL: "https://api.mistral.ai/v1", model: "mistral-large-latest"),
+        .init(name: "DeepSeek", kind: .openAICompatible, baseURL: "https://api.deepseek.com/v1", model: "deepseek-chat"),
+        .init(name: "Ollama / LM Studio (local)", kind: .openAICompatible, baseURL: "http://192.168.1.10:11434/v1", model: "llama3.1"),
+    ]
+}
+
+// MARK: - Provider-neutral conversation model
+
+struct AITool {
+    let name: String
+    let description: String
+    let schema: [String: Any]
+}
+
+enum AIBlock {
+    case text(String)
+    case toolUse(id: String, name: String, input: [String: Any])
+    case toolResult(id: String, name: String, content: String, isError: Bool)
+}
+
+struct AIMessage {
+    enum Role { case user, assistant }
+    var role: Role
+    var blocks: [AIBlock]
+
+    static func user(_ text: String) -> AIMessage { AIMessage(role: .user, blocks: [.text(text)]) }
+
+    var text: String {
+        blocks.compactMap { if case .text(let t) = $0 { return t } else { return nil } }.joined()
+    }
+    var toolUses: [(id: String, name: String, input: [String: Any])] {
+        blocks.compactMap { if case .toolUse(let id, let name, let input) = $0 { return (id, name, input) } else { return nil } }
+    }
+    var toolResults: [(id: String, name: String, content: String, isError: Bool)] {
+        blocks.compactMap { if case .toolResult(let id, let name, let c, let e) = $0 { return (id, name, c, e) } else { return nil } }
+    }
+}
+
+protocol AIClient {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage
+}
+
+enum AIError: LocalizedError {
+    case noProvider
+    case missingKey(String)
+    case emptyResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .noProvider: String(localized: "Add an AI provider in Settings › AI providers.")
+        case .missingKey(let name): String(localized: "Missing API key for \(name).")
+        case .emptyResponse: String(localized: "The AI model returned an empty answer.")
+        }
+    }
+}
+
+private extension String {
+    var withoutTrailingSlash: String { hasSuffix("/") ? String(dropLast()) : self }
+}
+
+private func jsonString(_ object: Any) -> String {
+    guard JSONSerialization.isValidJSONObject(object),
+          let data = try? JSONSerialization.data(withJSONObject: object) else { return "{}" }
+    return String(decoding: data, as: UTF8.self)
+}
+
+// MARK: - Anthropic Messages API
+
+struct AnthropicClient: AIClient {
+    let config: AIProviderConfig
+    let key: String
+
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+        var body: [String: Any] = [
+            "model": config.model,
+            "max_tokens": maxTokens,
+            "system": system,
+            "messages": messages.map(encode),
+        ]
+        if !tools.isEmpty {
+            body["tools"] = tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] }
+        }
+        var req = try HTTP.request(URL(string: config.baseURL.withoutTrailingSlash + "/messages")!,
+                                   method: "POST", json: body, timeout: 180)
+        req.setValue(key, forHTTPHeaderField: "x-api-key")
+        req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        let json = try await HTTP.json(req)
+        let blocks: [AIBlock] = json.arr("content").compactMap { c in
+            switch c.str("type") {
+            case "text": .text(c.str("text") ?? "")
+            case "tool_use": .toolUse(id: c.str("id") ?? UUID().uuidString, name: c.str("name") ?? "",
+                                      input: c.dict("input") ?? [:])
+            default: nil
+            }
+        }
+        return AIMessage(role: .assistant, blocks: blocks)
+    }
+
+    private func encode(_ m: AIMessage) -> [String: Any] {
+        let content: [[String: Any]] = m.blocks.compactMap { block in
+            switch block {
+            case .text(let t):
+                return t.isEmpty ? nil : ["type": "text", "text": t]
+            case .toolUse(let id, let name, let input):
+                return ["type": "tool_use", "id": id, "name": name, "input": input]
+            case .toolResult(let id, _, let text, let isError):
+                return ["type": "tool_result", "tool_use_id": id, "content": text, "is_error": isError]
+            }
+        }
+        return ["role": m.role == .user ? "user" : "assistant", "content": content]
+    }
+}
+
+// MARK: - OpenAI Chat Completions (OpenAI, OpenRouter, Mistral, DeepSeek, Groq, Ollama, LM Studio…)
+
+struct OpenAICompatibleClient: AIClient {
+    let config: AIProviderConfig
+    let key: String
+
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+        var wire: [[String: Any]] = [["role": "system", "content": system]]
+        for m in messages {
+            switch m.role {
+            case .user:
+                for r in m.toolResults { wire.append(["role": "tool", "tool_call_id": r.id, "content": r.content]) }
+                if !m.text.isEmpty { wire.append(["role": "user", "content": m.text]) }
+            case .assistant:
+                var entry: [String: Any] = ["role": "assistant", "content": m.text]
+                let calls = m.toolUses.map { use -> [String: Any] in
+                    ["id": use.id, "type": "function", "function": ["name": use.name, "arguments": jsonString(use.input)]]
+                }
+                if !calls.isEmpty { entry["tool_calls"] = calls }
+                wire.append(entry)
+            }
+        }
+        var body: [String: Any] = ["model": config.model, "messages": wire]
+        if !tools.isEmpty {
+            body["tools"] = tools.map {
+                ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.schema]]
+            }
+        }
+        let req = try HTTP.request(URL(string: config.baseURL.withoutTrailingSlash + "/chat/completions")!,
+                                   method: "POST", bearer: key.isEmpty ? nil : key, json: body, timeout: 180)
+        let json = try await HTTP.json(req)
+        guard let message = json.arr("choices").first?.dict("message") else { throw AIError.emptyResponse }
+        var blocks: [AIBlock] = []
+        if let text = message.str("content"), !text.isEmpty { blocks.append(.text(text)) }
+        for call in message.arr("tool_calls") {
+            let fn = call.dict("function")
+            let args = fn?.str("arguments").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+            blocks.append(.toolUse(id: call.str("id") ?? UUID().uuidString, name: fn?.str("name") ?? "", input: args))
+        }
+        return AIMessage(role: .assistant, blocks: blocks)
+    }
+}
+
+// MARK: - Google Gemini
+
+struct GeminiClient: AIClient {
+    let config: AIProviderConfig
+    let key: String
+
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+        let contents: [[String: Any]] = messages.map { m in
+            let parts: [[String: Any]] = m.blocks.compactMap { block in
+                switch block {
+                case .text(let t): return t.isEmpty ? nil : ["text": t]
+                case .toolUse(_, let name, let input): return ["functionCall": ["name": name, "args": input]]
+                case .toolResult(_, let name, let content, _):
+                    return ["functionResponse": ["name": name, "response": ["content": content]]]
+                }
+            }
+            return ["role": m.role == .user ? "user" : "model", "parts": parts]
+        }
+        var body: [String: Any] = [
+            "systemInstruction": ["parts": [["text": system]]],
+            "contents": contents,
+            "generationConfig": ["maxOutputTokens": maxTokens],
+        ]
+        if !tools.isEmpty {
+            body["tools"] = [["functionDeclarations": tools.map {
+                ["name": $0.name, "description": $0.description, "parameters": Self.sanitize($0.schema)]
+            }]]
+        }
+        let url = URL(string: "\(config.baseURL.withoutTrailingSlash)/models/\(config.model):generateContent")!
+        var req = try HTTP.request(url, method: "POST", json: body, timeout: 180)
+        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        let json = try await HTTP.json(req)
+        let parts = json.arr("candidates").first?.dict("content")?.arr("parts") ?? []
+        let blocks: [AIBlock] = parts.compactMap { p in
+            if let t = p.str("text") { return .text(t) }
+            if let call = p.dict("functionCall") {
+                return .toolUse(id: UUID().uuidString, name: call.str("name") ?? "", input: call.dict("args") ?? [:])
+            }
+            return nil
+        }
+        return AIMessage(role: .assistant, blocks: blocks)
+    }
+
+    /// Gemini accepts only an OpenAPI subset of JSON Schema.
+    static func sanitize(_ schema: [String: Any]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for (k, v) in schema where !["$schema", "additionalProperties", "$id", "examples", "default", "$ref", "$defs"].contains(k) {
+            if let d = v as? [String: Any] {
+                if k == "properties" {
+                    out[k] = d.mapValues { value -> Any in
+                        if let sub = value as? [String: Any] { return sanitize(sub) }
+                        return value
+                    }
+                } else {
+                    out[k] = sanitize(d)
+                }
+            } else {
+                out[k] = v
+            }
+        }
+        return out
+    }
+}

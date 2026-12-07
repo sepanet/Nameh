@@ -1,0 +1,214 @@
+import Foundation
+
+// MARK: - Gmail REST API
+
+actor GmailProvider: MailProvider {
+    let account: AccountSnapshot
+    private let base = "https://gmail.googleapis.com/gmail/v1/users/me/"
+
+    init(account: AccountSnapshot) { self.account = account }
+
+    private func call(_ path: String, method: String = "GET", query: [URLQueryItem] = [],
+                      body: [String: Any]? = nil) async throws -> [String: Any] {
+        let token = try await OAuthManager.shared.accessToken(for: account.id, provider: .google)
+        var comps = URLComponents(string: base + path)!
+        if !query.isEmpty { comps.queryItems = query }
+        return try await HTTP.json(try HTTP.request(comps.url!, method: method, bearer: token, json: body))
+    }
+
+    func mailboxes() async throws -> [RemoteMailbox] {
+        try await call("labels").arr("labels").compactMap { label in
+            guard let id = label.str("id"), let name = label.str("name") else { return nil }
+            if id.hasPrefix("CATEGORY_") || ["UNREAD", "CHAT", "IMPORTANT"].contains(id) { return nil }
+            let role: MailboxRole = switch id {
+            case "INBOX": .inbox
+            case "SENT": .sent
+            case "DRAFT": .drafts
+            case "TRASH": .trash
+            case "SPAM": .junk
+            case "STARRED": .starred
+            default: .other
+            }
+            return RemoteMailbox(id: id, name: name, role: role)
+        }
+    }
+
+    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        let list = try await call("messages", query: [.init(name: "labelIds", value: mailbox),
+                                                      .init(name: "maxResults", value: String(limit))])
+        let ids = list.arr("messages").compactMap { $0.str("id") }
+        return try await withThrowingTaskGroup(of: RemoteMessage?.self) { group in
+            for id in ids { group.addTask { try await self.metadata(id, mailbox: mailbox) } }
+            var out: [RemoteMessage] = []
+            for try await m in group { if let m { out.append(m) } }
+            return out.sorted { $0.date > $1.date }
+        }
+    }
+
+    private func metadata(_ id: String, mailbox: String) async throws -> RemoteMessage? {
+        let wanted = ["From", "To", "Cc", "Subject", "Date", "Message-ID"]
+        let query = [URLQueryItem(name: "format", value: "metadata")]
+            + wanted.map { URLQueryItem(name: "metadataHeaders", value: $0) }
+        let m = try await call("messages/\(id)", query: query)
+        var h: [String: String] = [:]
+        for header in m.dict("payload")?.arr("headers") ?? [] {
+            if let n = header.str("name"), let v = header.str("value") { h[n.lowercased()] = v }
+        }
+        let labels = m["labelIds"] as? [String] ?? []
+        let from = MIME.parseAddresses(h["from"] ?? "").first
+        let date = m.str("internalDate").flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) }
+        return RemoteMessage(
+            remoteID: id, mailbox: mailbox,
+            fromAddress: from?.email ?? "", fromName: from?.name ?? "",
+            to: MIME.parseAddresses(h["to"] ?? "").map(\.email),
+            cc: MIME.parseAddresses(h["cc"] ?? "").map(\.email),
+            subject: MIME.decodeHeader(h["subject"] ?? ""),
+            date: date ?? MIME.parseDate(h["date"]) ?? .now,
+            preview: (m.str("snippet") ?? "").decodingHTMLEntities,
+            isRead: !labels.contains("UNREAD"),
+            isFlagged: labels.contains("STARRED"),
+            messageID: h["message-id"])
+    }
+
+    func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
+        let m = try await call("messages/\(remoteID)", query: [.init(name: "format", value: "raw")])
+        guard let raw = m.str("raw").flatMap(Data.init(base64URLEncoded:)) else {
+            throw MailError.parse(String(localized: "Message not found on server."))
+        }
+        return MessageBody(parsed: MIME.parse(raw))
+    }
+
+    private func modify(_ id: String, add: [String], remove: [String]) async throws {
+        _ = try await call("messages/\(id)/modify", method: "POST",
+                           body: ["addLabelIds": add, "removeLabelIds": remove])
+    }
+
+    func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {
+        var add: [String] = [], remove: [String] = []
+        if let read { read ? remove.append("UNREAD") : add.append("UNREAD") }
+        if let flagged { flagged ? add.append("STARRED") : remove.append("STARRED") }
+        try await modify(remoteID, add: add, remove: remove)
+    }
+
+    /// Gmail has labels, not folders. Moving to "" means "archive" (just remove the current label).
+    func move(_ remoteID: String, from: String, to: String) async throws {
+        try await modify(remoteID, add: to.isEmpty ? [] : [to], remove: from == to ? [] : [from])
+    }
+
+    func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {
+        _ = try await call("messages/\(remoteID)/trash", method: "POST")
+    }
+
+    func send(_ message: OutgoingMessage) async throws {
+        let raw = MIMEBuilder.build(message).base64URLEncodedString()
+        _ = try await call("messages/send", method: "POST", body: ["raw": raw])
+    }
+}
+
+// MARK: - Microsoft Graph (Outlook.com, Microsoft 365, Exchange Online)
+
+actor GraphProvider: MailProvider {
+    let account: AccountSnapshot
+    private let base = "https://graph.microsoft.com/v1.0/me/"
+    private var wellKnown: [String: MailboxRole] = [:]
+
+    init(account: AccountSnapshot) { self.account = account }
+
+    private static func escape(_ id: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~=")
+        return id.addingPercentEncoding(withAllowedCharacters: allowed) ?? id
+    }
+
+    private func call(_ path: String, method: String = "GET", query: [URLQueryItem] = [],
+                      body: [String: Any]? = nil) async throws -> [String: Any] {
+        let token = try await OAuthManager.shared.accessToken(for: account.id, provider: .microsoft)
+        var comps = URLComponents(string: base + path)!
+        if !query.isEmpty { comps.queryItems = query }
+        return try await HTTP.json(try HTTP.request(comps.url!, method: method, bearer: token, json: body))
+    }
+
+    func mailboxes() async throws -> [RemoteMailbox] {
+        if wellKnown.isEmpty {
+            let names: [(String, MailboxRole)] = [("inbox", .inbox), ("sentitems", .sent), ("drafts", .drafts),
+                                                  ("deleteditems", .trash), ("junkemail", .junk), ("archive", .archive)]
+            for (name, role) in names {
+                if let id = try? await call("mailFolders/\(name)", query: [.init(name: "$select", value: "id")]).str("id") {
+                    wellKnown[id] = role
+                }
+            }
+        }
+        let json = try await call("mailFolders", query: [.init(name: "$top", value: "100")])
+        return json.arr("value").compactMap { f in
+            guard let id = f.str("id"), let name = f.str("displayName") else { return nil }
+            return RemoteMailbox(id: id, name: name, role: wellKnown[id] ?? MailboxRole.guess(from: name),
+                                 unread: f.int("unreadItemCount") ?? 0)
+        }
+    }
+
+    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        let json = try await call("mailFolders/\(Self.escape(mailbox))/messages", query: [
+            .init(name: "$top", value: String(limit)),
+            .init(name: "$orderby", value: "receivedDateTime desc"),
+            .init(name: "$select", value: "id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,flag,internetMessageId"),
+        ])
+        let iso = ISO8601DateFormatter()
+        return json.arr("value").map { m in
+            let from = m.dict("from")?.dict("emailAddress")
+            return RemoteMessage(
+                remoteID: m.str("id") ?? "", mailbox: mailbox,
+                fromAddress: from?.str("address") ?? "", fromName: from?.str("name") ?? "",
+                to: m.arr("toRecipients").compactMap { $0.dict("emailAddress")?.str("address") },
+                cc: m.arr("ccRecipients").compactMap { $0.dict("emailAddress")?.str("address") },
+                subject: m.str("subject") ?? "",
+                date: m.str("receivedDateTime").flatMap(iso.date(from:)) ?? .now,
+                preview: m.str("bodyPreview") ?? "",
+                isRead: m.bool("isRead") ?? false,
+                isFlagged: m.dict("flag")?.str("flagStatus") == "flagged",
+                messageID: m.str("internetMessageId"))
+        }
+    }
+
+    func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
+        let m = try await call("messages/\(Self.escape(remoteID))", query: [.init(name: "$select", value: "body")])
+        let body = m.dict("body")
+        let content = body?.str("content") ?? ""
+        return body?.str("contentType")?.lowercased() == "html"
+            ? MessageBody(plain: nil, html: content)
+            : MessageBody(plain: content, html: nil)
+    }
+
+    func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {
+        var patch: [String: Any] = [:]
+        if let read { patch["isRead"] = read }
+        if let flagged { patch["flag"] = ["flagStatus": flagged ? "flagged" : "notFlagged"] }
+        _ = try await call("messages/\(Self.escape(remoteID))", method: "PATCH", body: patch)
+    }
+
+    func move(_ remoteID: String, from: String, to: String) async throws {
+        _ = try await call("messages/\(Self.escape(remoteID))/move", method: "POST", body: ["destinationId": to])
+    }
+
+    func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {
+        if wellKnown[mailbox] == .trash {
+            _ = try await call("messages/\(Self.escape(remoteID))", method: "DELETE")
+        } else {
+            try await move(remoteID, from: mailbox, to: "deleteditems")
+        }
+    }
+
+    func send(_ message: OutgoingMessage) async throws {
+        func recipients(_ list: [String]) -> [[String: Any]] { list.map { ["emailAddress": ["address": $0]] } }
+        let payload: [String: Any] = [
+            "message": [
+                "subject": message.subject,
+                "body": ["contentType": "HTML", "content": message.html],
+                "toRecipients": recipients(message.to),
+                "ccRecipients": recipients(message.cc),
+                "bccRecipients": recipients(message.bcc),
+            ],
+            "saveToSentItems": true,
+        ]
+        _ = try await call("sendMail", method: "POST", body: payload)
+    }
+}

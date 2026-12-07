@@ -1,0 +1,316 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Language & region
+
+enum AppLanguage: String, Codable, CaseIterable, Identifiable {
+    case system, fa, en, de, fr, es
+    var id: String { rawValue }
+
+    var nativeName: String {
+        switch self {
+        case .system: "System"
+        case .fa: "فارسی"
+        case .en: "English"
+        case .de: "Deutsch"
+        case .fr: "Français"
+        case .es: "Español"
+        }
+    }
+    var localeIdentifier: String? {
+        switch self {
+        case .system: nil
+        case .fa: "fa_IR"
+        case .en: "en_US"
+        case .de: "de_DE"
+        case .fr: "fr_FR"
+        case .es: "es_ES"
+        }
+    }
+    var isRTL: Bool {
+        switch self {
+        case .fa: true
+        case .system: Locale.Language(identifier: Locale.preferredLanguages.first ?? "en").characterDirection == .rightToLeft
+        default: false
+        }
+    }
+}
+
+enum CalendarSystem: String, Codable, CaseIterable, Identifiable {
+    case automatic, gregorian, persian, islamic
+    var id: String { rawValue }
+    var identifier: Calendar.Identifier? {
+        switch self {
+        case .automatic: nil
+        case .gregorian: .gregorian
+        case .persian: .persian
+        case .islamic: .islamicUmmAlQura
+        }
+    }
+    var title: LocalizedStringKey {
+        switch self {
+        case .automatic: "Automatic"
+        case .gregorian: "Gregorian"
+        case .persian: "Persian (Solar Hijri)"
+        case .islamic: "Islamic (Lunar Hijri)"
+        }
+    }
+}
+
+enum AppearanceMode: String, Codable, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "Automatic"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+}
+
+enum TranslationEngine: String, Codable, CaseIterable, Identifiable {
+    case ai, apple
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .ai: "AI model (best quality)"
+        case .apple: "Apple on-device (private)"
+        }
+    }
+}
+
+// MARK: - Reading
+
+enum ReadingFont: String, Codable, CaseIterable, Identifiable {
+    case system, rounded, serif, vazirmatn, atkinson, openDyslexic
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "System"
+        case .rounded: "Rounded"
+        case .serif: "Serif"
+        case .vazirmatn: "Vazirmatn"
+        case .atkinson: "Atkinson Hyperlegible"
+        case .openDyslexic: "OpenDyslexic"
+        }
+    }
+    private var regularName: String? {
+        switch self {
+        case .vazirmatn: "Vazirmatn-Regular"
+        case .atkinson: "AtkinsonHyperlegible-Regular"
+        case .openDyslexic: "OpenDyslexic-Regular"
+        default: nil
+        }
+    }
+    private var boldName: String? {
+        switch self {
+        case .vazirmatn: "Vazirmatn-Bold"
+        case .atkinson: "AtkinsonHyperlegible-Bold"
+        case .openDyslexic: "OpenDyslexic-Bold"
+        default: nil
+        }
+    }
+    /// Font file bundled in Resources/Fonts (used by the HTML renderer via @font-face).
+    var fileName: String? {
+        switch self {
+        case .vazirmatn: "Vazirmatn-Regular.ttf"
+        case .atkinson: "AtkinsonHyperlegible-Regular.ttf"
+        case .openDyslexic: "OpenDyslexic-Regular.otf"
+        default: nil
+        }
+    }
+    var cssFamily: String {
+        switch self {
+        case .system: "-apple-system, system-ui, sans-serif"
+        case .rounded: "ui-rounded, -apple-system, sans-serif"
+        case .serif: "ui-serif, 'New York', Georgia, serif"
+        case .vazirmatn: "'Vazirmatn', -apple-system, sans-serif"
+        case .atkinson: "'Atkinson Hyperlegible', -apple-system, sans-serif"
+        case .openDyslexic: "'OpenDyslexic', -apple-system, sans-serif"
+        }
+    }
+    var isInstalled: Bool { regularName.map { UIFont(name: $0, size: 12) != nil } ?? true }
+
+    func uiFont(size: CGFloat, bold: Bool = false) -> UIFont {
+        let system = UIFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+        switch self {
+        case .system:
+            return system
+        case .rounded, .serif:
+            guard let d = system.fontDescriptor.withDesign(self == .rounded ? .rounded : .serif) else { return system }
+            return UIFont(descriptor: d, size: size)
+        default:
+            let name = bold ? boldName : regularName
+            return name.flatMap { UIFont(name: $0, size: size) } ?? system
+        }
+    }
+
+    func font(_ style: Font.TextStyle, weight: Font.Weight) -> Font {
+        switch self {
+        case .system: return .system(style, weight: weight)
+        case .rounded: return .system(style, design: .rounded, weight: weight)
+        case .serif: return .system(style, design: .serif, weight: weight)
+        default:
+            let name = (weight == .bold || weight == .semibold || weight == .heavy) ? (boldName ?? regularName!) : regularName!
+            return .custom(name, size: style.baseSize, relativeTo: style)
+        }
+    }
+}
+
+extension Font.TextStyle {
+    var baseSize: CGFloat {
+        switch self {
+        case .largeTitle: 34
+        case .title: 28
+        case .title2: 22
+        case .title3: 20
+        case .headline, .body: 17
+        case .callout: 16
+        case .subheadline: 15
+        case .footnote: 13
+        case .caption: 12
+        case .caption2: 11
+        @unknown default: 17
+        }
+    }
+}
+
+struct ReadingSettings: Codable, Equatable {
+    var font: ReadingFont = .system
+    /// Multiplier applied on top of Dynamic Type.
+    var textScale: Double = 1.0
+    var lineSpacing: Double = 1.35
+    /// em. Never applied to Persian/Arabic paragraphs: tracking breaks cursive joining.
+    var letterSpacing: Double = 0
+    /// em, added to every space.
+    var wordSpacing: Double = 0
+    /// em, space after each paragraph.
+    var paragraphSpacing: Double = 0.5
+    /// points; long lines are hard to track for dyslexic readers.
+    var maxLineWidth: Double = 700
+    var readingRuler = false
+    var boldWordStarts = false
+    var alwaysReadingMode = false
+    var overrideEmailFonts = true
+    var forceThemeColors = false
+
+    static let standard = ReadingSettings()
+    static let dyslexiaFriendly = ReadingSettings(font: .openDyslexic, textScale: 1.15, lineSpacing: 1.75,
+                                                  letterSpacing: 0.05, wordSpacing: 0.3, paragraphSpacing: 1.0,
+                                                  maxLineWidth: 560, readingRuler: true, boldWordStarts: false,
+                                                  alwaysReadingMode: true, overrideEmailFonts: true, forceThemeColors: true)
+    static let lowVision = ReadingSettings(font: .atkinson, textScale: 1.6, lineSpacing: 1.5,
+                                           letterSpacing: 0.02, wordSpacing: 0.15, paragraphSpacing: 0.9,
+                                           maxLineWidth: 900, readingRuler: false, boldWordStarts: false,
+                                           alwaysReadingMode: true, overrideEmailFonts: true, forceThemeColors: true)
+}
+
+// MARK: - Persisted settings
+
+struct SettingsData: Codable, Equatable {
+    var appLanguage: AppLanguage = .system
+    var calendarSystem: CalendarSystem = .automatic
+    var appearance: AppearanceMode = .system
+    var lightThemeID: String = Theme.paper.id
+    var darkThemeID: String = Theme.midnight.id
+    var customThemes: [Theme] = []
+    var reading = ReadingSettings()
+    var useReadingFontInUI = false
+
+    var translationEngine: TranslationEngine = .ai
+    var translationTarget: String = "fa"
+    var offerTranslation = true
+
+    var aiProviders: [AIProviderConfig] = []
+    var defaultAIProviderID: UUID?
+    var mcpServers: [MCPServerConfig] = []
+    var useMCPInAssistant = true
+
+    var dictionarySources: [DictionarySource] = DictionarySource.defaults
+    var loadRemoteImages = false
+    var syncTasksToReminders = false
+    var speechRate: Double = 0.48
+
+    var googleClientID = ""
+    var microsoftClientID = ""
+    var microsoftRedirectURI = "nameh://oauth"
+}
+
+@Observable
+final class SettingsStore {
+    static let shared = SettingsStore()
+    private static let storageKey = "nameh.settings.v1"
+
+    var data: SettingsData {
+        didSet { save() }
+    }
+
+    private init() {
+        if let raw = UserDefaults.standard.data(forKey: Self.storageKey),
+           let decoded = try? JSONDecoder().decode(SettingsData.self, from: raw) {
+            data = decoded
+        } else {
+            data = SettingsData()
+        }
+    }
+
+    private func save() {
+        if let raw = try? JSONEncoder().encode(data) {
+            UserDefaults.standard.set(raw, forKey: Self.storageKey)
+        }
+    }
+
+    // MARK: Derived values
+
+    var allThemes: [Theme] { Theme.builtIns + data.customThemes }
+
+    func theme(for scheme: ColorScheme) -> Theme {
+        let id = scheme == .dark ? data.darkThemeID : data.lightThemeID
+        return allThemes.first { $0.id == id } ?? (scheme == .dark ? .midnight : .paper)
+    }
+
+    var locale: Locale {
+        let base = data.appLanguage.localeIdentifier.map(Locale.init(identifier:)) ?? .autoupdatingCurrent
+        guard let calendarID = data.calendarSystem.identifier else { return base }
+        var components = Locale.Components(locale: base)
+        components.calendar = calendarID
+        return Locale(components: components)
+    }
+
+    var calendar: Calendar {
+        var cal = locale.calendar
+        cal.locale = locale
+        return cal
+    }
+
+    /// Two-letter code of the UI language – used to ask AI models to answer in the user's language.
+    var uiLanguageCode: String {
+        if data.appLanguage != .system { return data.appLanguage.rawValue }
+        return String((Locale.preferredLanguages.first ?? "en").prefix(2))
+    }
+
+    var defaultAIProvider: AIProviderConfig? {
+        data.aiProviders.first { $0.id == data.defaultAIProviderID } ?? data.aiProviders.first
+    }
+
+    func format(_ date: Date, date dateStyle: Date.FormatStyle.DateStyle = .abbreviated,
+                time: Date.FormatStyle.TimeStyle = .shortened) -> String {
+        date.formatted(Date.FormatStyle(date: dateStyle, time: time, locale: locale, calendar: calendar))
+    }
+
+    func languageName(_ code: String) -> String {
+        locale.localizedString(forLanguageCode: code) ?? code
+    }
+}
+
+/// Languages offered for translation.
+let translationLanguages = ["fa", "en", "de", "fr", "es", "ar", "tr", "it", "ru", "zh", "ja"]
