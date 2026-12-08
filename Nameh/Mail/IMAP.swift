@@ -77,17 +77,25 @@ actor IMAPClient {
                 rawName = Self.unquote(c[3].trimmed)
             }
             let name = Self.decodeModifiedUTF7(rawName)
-            let role: MailboxRole
+            let delimiterField = c[2].trimmed
+            let delimiter: String? = delimiterField.uppercased() == "NIL" ? nil : Self.unquote(delimiterField)
+            let words = Set(flags.split(separator: " ").map(String.init))
+            var role: MailboxRole = .other
+            var fromServer = true
             if rawName.uppercased() == "INBOX" { role = .inbox }
-            else if flags.contains("\\sent") { role = .sent }
-            else if flags.contains("\\drafts") { role = .drafts }
-            else if flags.contains("\\trash") { role = .trash }
-            else if flags.contains("\\junk") { role = .junk }
-            else if flags.contains("\\archive") { role = .archive }
-            else if flags.contains("\\all") { role = .all }
-            else if flags.contains("\\flagged") { role = .starred }
-            else { role = MailboxRole.guess(from: name) }
-            result.append(RemoteMailbox(id: rawName, name: name, role: role))
+            else if words.contains("\\sent") { role = .sent }
+            else if words.contains("\\drafts") { role = .drafts }
+            else if words.contains("\\trash") { role = .trash }
+            else if words.contains("\\junk") { role = .junk }
+            else if words.contains("\\archive") { role = .archive }
+            else if words.contains("\\all") { role = .all }
+            else if words.contains("\\flagged") { role = .starred }
+            else {
+                fromServer = false
+                let last = delimiter.flatMap { d in name.components(separatedBy: d).last(where: { !$0.isEmpty }) } ?? name
+                role = MailboxRole.guess(from: last)
+            }
+            result.append(RemoteMailbox(id: rawName, name: name, role: role, delimiter: delimiter, roleFromServer: fromServer))
         }
         return result
     }

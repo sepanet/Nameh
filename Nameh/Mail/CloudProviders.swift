@@ -29,7 +29,7 @@ actor GmailProvider: MailProvider {
             case "STARRED": .starred
             default: .other
             }
-            return RemoteMailbox(id: id, name: name, role: role)
+            return RemoteMailbox(id: id, name: name, role: role, delimiter: "/", roleFromServer: role != .other)
         }
     }
 
@@ -142,7 +142,7 @@ actor GraphProvider: MailProvider {
         return json.arr("value").compactMap { f in
             guard let id = f.str("id"), let name = f.str("displayName") else { return nil }
             return RemoteMailbox(id: id, name: name, role: wellKnown[id] ?? MailboxRole.guess(from: name),
-                                 unread: f.int("unreadItemCount") ?? 0)
+                                 unread: f.int("unreadItemCount") ?? 0, delimiter: "", roleFromServer: wellKnown[id] != nil)
         }
     }
 

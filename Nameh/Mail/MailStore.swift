@@ -92,9 +92,7 @@ final class MailStore {
         syncing.insert(accountID)
         defer { syncing.remove(accountID) }
         do {
-            let boxes = try await provider.mailboxes().sorted {
-                ($0.role.sortOrder, $0.name.lowercased()) < ($1.role.sortOrder, $1.name.lowercased())
-            }
+            let boxes = RemoteMailbox.organize(try await provider.mailboxes())
             mailboxes[accountID] = boxes
             var targets = boxes.filter { $0.role == .inbox }
             if case .mailbox(let a, let id, _) = selection, a == accountID,

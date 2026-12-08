@@ -267,7 +267,9 @@ enum HTMLComposer {
         }.joined(separator: "\n")
         let fontRule = r.overrideEmailFonts ? "font-family: \(r.font.cssFamily) !important;" : ""
         let letter = dominantRTL ? 0 : r.letterSpacing
-        let colorRules = r.forceThemeColors ? """
+        // E-mails are designed for white paper: their dark text would vanish on a dark theme,
+        // so dark themes always repaint text and backgrounds with the theme's colours.
+        let colorRules = (r.forceThemeColors || theme.isDark) ? """
             * { color: \(theme.textHex) !important; background-color: transparent !important; border-color: \(theme.separatorHex) !important; }
             a, a * { color: \(theme.accentHex) !important; }
             """ : ""

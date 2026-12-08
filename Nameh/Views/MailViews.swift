@@ -57,6 +57,7 @@ struct MailboxSidebar: View {
                     ForEach(mail.mailboxes[account.id] ?? []) { box in
                         HStack {
                             Label { box.title } icon: { Image(systemName: box.role.symbol) }
+                                .padding(.leading, CGFloat(min(box.depth, 4)) * 18)
                             Spacer()
                             if box.unread > 0 {
                                 Text(box.unread, format: .number)

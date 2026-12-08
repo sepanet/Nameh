@@ -44,6 +44,8 @@ struct MessageDetailView: View {
         return !lang.hasPrefix(settings.data.translationTarget)
     }
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -70,6 +72,8 @@ struct MessageDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .toolbarBackground(theme.surface, for: .bottomBar)
+        // On iPhone the app's tab bar would cover the message toolbar, so it hides while a message is open.
+        .toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
         .task(id: message.uid) {
             mail.setRead(message, true)
             if !message.hasBody || mail.attachments[message.uid] == nil { await mail.loadBody(message) }

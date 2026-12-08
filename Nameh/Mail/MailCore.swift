@@ -132,15 +132,22 @@ enum MailboxRole: String, Codable, Sendable {
         }
     }
 
+    /// Guesses a folder's role from its own name (last path component) in the languages users are likely to have.
     static func guess(from name: String) -> MailboxRole {
-        let n = name.lowercased()
+        let n = name.lowercased().trimmingCharacters(in: .whitespaces)
+        func matches(_ names: [String]) -> Bool { names.contains(n) }
         if n == "inbox" { return .inbox }
-        if n.contains("sent") || n.contains("ارسال") { return .sent }
-        if n.contains("draft") || n.contains("پیش‌نویس") { return .drafts }
-        if n.contains("trash") || n.contains("deleted") || n.contains("bin") || n.contains("حذف") { return .trash }
-        if n.contains("junk") || n.contains("spam") { return .junk }
-        if n.contains("archive") || n.contains("بایگانی") { return .archive }
-        if n.contains("all mail") { return .all }
+        if matches(["sent", "sent items", "sent mail", "sent messages", "gesendet", "gesendete elemente",
+                    "gesendete objekte", "gesendete nachrichten", "envoyés", "éléments envoyés", "messages envoyés",
+                    "enviados", "elementos enviados", "ارسال‌شده", "ارسال شده"]) { return .sent }
+        if matches(["drafts", "draft", "entwürfe", "brouillons", "borradores", "پیش‌نویس‌ها", "پیش‌نویس"]) { return .drafts }
+        if matches(["trash", "deleted", "deleted items", "deleted messages", "bin", "papierkorb", "gelöscht",
+                    "gelöschte elemente", "gelöschte objekte", "corbeille", "éléments supprimés", "papelera",
+                    "elementos eliminados", "حذف‌شده", "زباله‌دان"]) { return .trash }
+        if matches(["junk", "junk e-mail", "junk email", "spam", "bulk mail", "spamverdacht", "courrier indésirable",
+                    "correo no deseado", "هرزنامه"]) { return .junk }
+        if matches(["archive", "archives", "archiv", "archivo", "بایگانی"]) { return .archive }
+        if matches(["all mail", "alle nachrichten"]) { return .all }
         return .other
     }
 }
@@ -150,10 +157,44 @@ struct RemoteMailbox: Identifiable, Hashable, Sendable {
     var name: String
     var role: MailboxRole
     var unread: Int = 0
+    /// Hierarchy separator reported by the server ("/" or "."), nil if unknown.
+    var delimiter: String? = nil
+    /// True when the server itself marked the role (IMAP SPECIAL-USE, Gmail/Graph system folders).
+    var roleFromServer = false
 
-    /// Last path component for hierarchical IMAP names like "[Gmail]/Sent Mail".
-    var displayName: String {
-        name.split(whereSeparator: { $0 == "/" || $0 == "." }).last.map(String.init) ?? name
+    var path: [String] {
+        let sep = delimiter ?? "/"
+        guard !sep.isEmpty else { return [name] }
+        let parts = name.components(separatedBy: sep).filter { !$0.isEmpty }
+        return parts.isEmpty ? [name] : parts
+    }
+    var depth: Int { path.count - 1 }
+    var displayName: String { path.last ?? name }
+
+    /// Keeps one folder per special role (so there is a single "Sent", "Archive" …),
+    /// and orders everything as a tree: special folders first, children right under their parent.
+    static func organize(_ boxes: [RemoteMailbox]) -> [RemoteMailbox] {
+        var result = boxes
+        var keeper: [MailboxRole: Int] = [:]
+        let ranked = result.indices.sorted { a, b in
+            let x = result[a], y = result[b]
+            return (x.roleFromServer ? 0 : 1, x.depth, x.name.count) < (y.roleFromServer ? 0 : 1, y.depth, y.name.count)
+        }
+        for i in ranked where result[i].role != .other {
+            if keeper[result[i].role] == nil { keeper[result[i].role] = i } else { result[i].role = .other }
+        }
+        // Rank of each top-level folder: its role order, plain folders after the special ones.
+        var rootRank: [String: Int] = [:]
+        for box in result where box.depth == 0 { rootRank[box.name.lowercased()] = box.role.sortOrder }
+        func key(_ box: RemoteMailbox) -> (Int, [String]) {
+            let lower = box.path.map { $0.lowercased() }
+            return (rootRank[lower[0]] ?? box.role.sortOrder, lower)
+        }
+        return result.sorted { a, b in
+            let ka = key(a), kb = key(b)
+            if ka.0 != kb.0 { return ka.0 < kb.0 }
+            return ka.1.lexicographicallyPrecedes(kb.1)
+        }
     }
 }
 

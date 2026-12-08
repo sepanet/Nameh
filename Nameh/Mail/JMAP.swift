@@ -66,7 +66,8 @@ actor JMAPProvider: MailProvider {
             default: MailboxRole.guess(from: m.str("name") ?? "")
             }
             return RemoteMailbox(id: m.str("id") ?? "", name: m.str("name") ?? "", role: role,
-                                 unread: m.int("unreadEmails") ?? 0)
+                                 unread: m.int("unreadEmails") ?? 0, delimiter: "",
+                                 roleFromServer: m.str("role") != nil)
         }
         return mailboxCache
     }
