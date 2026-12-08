@@ -42,6 +42,14 @@ struct SettingsScreen: View {
                 }
                 .listRowBackground(theme.surface)
 
+                Section("Notifications & backup") {
+                    NavigationLink { NotificationSettingsView() } label: { Label("Notifications", systemImage: "bell.badge") }
+                    NavigationLink { BackupSettingsView() } label: {
+                        Label("Backup & restore", systemImage: "externaldrive.badge.timemachine")
+                    }
+                }
+                .listRowBackground(theme.surface)
+
                 Section("Privacy & tasks") {
                     Toggle(isOn: $s.data.loadRemoteImages) {
                         Label("Load remote images", systemImage: "photo")

@@ -37,6 +37,12 @@ targets:
         CFBundleDevelopmentRegion: fa
         CFBundleLocalizations: [fa, en, de, fr, es]
         UILaunchScreen: {}
+        # Background mail check for notifications.
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [app.nameh.refresh]
+        # Backups appear in the Files app under On My iPhone › Nameh.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

@@ -131,6 +131,8 @@ final class MailMessage {
     var subject: String
     var preview: String
     var hasAttachments: Bool = false
+    /// Original RFC 822 source. Kept for POP3 mail, which may exist only on this device (used for mbox export and backups).
+    @Attribute(.externalStorage) var rawSource: Data? = nil
     var plainBody: String?
     var htmlBody: String?
     var date: Date

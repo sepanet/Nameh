@@ -7,6 +7,17 @@ struct NamehApp: App {
     @State private var mail = MailStore()
     @State private var calendar = CalendarService()
     @State private var mcp = MCPManager.shared
+    @Environment(\.scenePhase) private var scenePhase
+    private let container: ModelContainer
+
+    init() {
+        do {
+            container = try ModelContainer(for: MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self)
+        } catch {
+            fatalError("Could not open the database: \(error)")
+        }
+        NotificationService.shared.start()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -19,7 +30,29 @@ struct NamehApp: App {
                 .modifier(LanguageDirectionModifier(language: settings.data.appLanguage))
                 .preferredColorScheme(settings.data.appearance.colorScheme)
         }
-        .modelContainer(for: [MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self])
+        .modelContainer(container)
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .background else { return }
+            NotificationService.scheduleBackgroundRefresh()
+            mail.attach(container.mainContext)
+            Task {
+                await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
+            }
+            BackupService.shared.autoBackupIfDue(context: container.mainContext)
+        }
+        .backgroundTask(.appRefresh(NotificationService.refreshTaskID)) {
+            NotificationService.scheduleBackgroundRefresh()
+            await backgroundCheck()
+        }
+    }
+
+    /// New mail check while the app is in the background.
+    @MainActor private func backgroundCheck() async {
+        mail.attach(container.mainContext)
+        await NotificationService.shared.refreshStatus()
+        await mail.refreshAll()
+        await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
+        BackupService.shared.autoBackupIfDue(context: container.mainContext)
     }
 }
 
@@ -44,6 +77,7 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var lookup = LookupCoordinator()
     @State private var tab: AppTab = .mail
+    private var router: NotificationRouter { .shared }
 
     var body: some View {
         let theme = settings.theme(for: colorScheme)
@@ -81,9 +115,16 @@ struct RootView: View {
                 .environment(settings)
                 .environment(lookup)
         }
+        .onChange(of: router.tab) { _, new in
+            guard let new else { return }
+            tab = new
+            if new == .mail { mail.selection = .allInboxes }
+            router.tab = nil
+        }
         .task {
             mail.attach(context); AIService.shared.mail = mail
             await mail.refreshAll()
+            NotificationService.shared.updateBadge(context: context)
         }
     }
 }

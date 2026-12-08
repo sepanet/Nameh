@@ -29,6 +29,8 @@ final class MailStore {
         self.context = context
     }
 
+    var modelContext: ModelContext? { context }
+
     func accounts() -> [MailAccount] {
         (try? context?.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
     }
@@ -126,6 +128,7 @@ final class MailStore {
         let uids = remote.map { prefix + $0.remoteID }
         let existing = try context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { uids.contains($0.uid) }))
         var byUID = Dictionary(existing.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        var inserted: [MailMessage] = []
 
         for (r, uid) in zip(remote, uids) {
             if let m = byUID[uid] {
@@ -141,6 +144,7 @@ final class MailStore {
                 m.hasAttachments = r.hasAttachments
                 context.insert(m)
                 byUID[uid] = m
+                inserted.append(m)
             }
         }
 
@@ -155,8 +159,16 @@ final class MailStore {
         }
         try context.save()
 
+        if mailbox.role == .inbox {
+            NotificationService.shared.newMessages(inserted, account: account(accountID))
+        }
+
         // Prefetch the newest bodies so previews, translation and AI work instantly.
-        let needBodies = uids.prefix(12).compactMap { byUID[$0] }.filter { !$0.hasBody && $0.preview.isEmpty }
+        // POP3 mail is downloaded whole, because the server may not keep it.
+        let isPOP3 = provider is POP3Provider
+        let needBodies = isPOP3
+            ? uids.compactMap { byUID[$0] }.filter { $0.rawSource == nil }
+            : uids.prefix(12).compactMap { byUID[$0] }.filter { !$0.hasBody && $0.preview.isEmpty }
         for m in needBodies { await loadBody(m) }
     }
 
@@ -240,6 +252,7 @@ final class MailStore {
             var body = try await provider.body(of: m.remoteID, in: m.mailbox)
             m.plainBody = body.plain
             m.htmlBody = body.html
+            if let raw = body.raw { m.rawSource = raw }
             if !body.attachments.isEmpty { m.hasAttachments = true }
             if m.preview.isEmpty { m.preview = String(m.bodyText.collapsedWhitespace.prefix(220)) }
             body.attachments = body.attachments.map { Self.writeTemporary($0, uid: m.uid) }

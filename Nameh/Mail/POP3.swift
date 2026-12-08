@@ -114,8 +114,28 @@ actor POP3Provider: MailProvider {
             guard let n = try await c.uidl().first(where: { $0.uid == remoteID })?.number else {
                 throw MailError.parse(String(localized: "Message not found on server."))
             }
-            return MessageBody(parsed: MIME.parse(try await c.retrieve(n)))
+            let raw = try await c.retrieve(n)
+            var body = MessageBody(parsed: MIME.parse(raw))
+            body.raw = raw
+            return body
         }
+    }
+
+    /// Every message still on the server, as (UIDL, source), over one connection.
+    func downloadAll(skipping skip: Set<String>, progress: @Sendable (Int, Int) async -> Void,
+                     each: @Sendable (String, Data) async throws -> Void) async throws {
+        try await withConnection { c in
+            let list = try await c.uidl().filter { !skip.contains($0.uid) }
+            for (i, item) in list.enumerated() {
+                try Task.checkCancellation()
+                try await each(item.uid, try await c.retrieve(item.number))
+                await progress(i + 1, list.count)
+            }
+        }
+    }
+
+    func remoteIDs() async throws -> [String] {
+        try await withConnection { c in try await c.uidl().map(\.uid) }
     }
 
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {}

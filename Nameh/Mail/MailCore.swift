@@ -260,6 +260,8 @@ struct MessageBody: Sendable {
     var plain: String?
     var html: String?
     var attachments: [MailAttachment] = []
+    /// Original message source, when the provider downloads it whole (POP3).
+    var raw: Data? = nil
 
     init(plain: String?, html: String?, attachments: [MailAttachment] = []) {
         self.plain = plain
@@ -297,6 +299,9 @@ struct OutgoingMessage: Sendable {
     var htmlBody: String? = nil
     var inlineImages: [OutgoingPart] = []
     var attachments: [OutgoingPart] = []
+    /// Used when rebuilding a stored message for export; new mail gets the current time and a fresh ID.
+    var date: Date? = nil
+    var messageID: String? = nil
 
     var allRecipients: [String] { to + cc + bcc }
     /// HTML alternative with dir="auto" so Persian text renders right-to-left in every recipient's client.

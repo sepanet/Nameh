@@ -289,7 +289,7 @@ enum MIME {
 // MARK: - Builder
 
 enum MIMEBuilder {
-    private static let dateFormatter: DateFormatter = {
+    static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
@@ -302,8 +302,8 @@ enum MIMEBuilder {
         h.append("To: \(m.to.map { address(name: "", email: $0) }.joined(separator: ", "))")
         if !m.cc.isEmpty { h.append("Cc: \(m.cc.joined(separator: ", "))") }
         h.append("Subject: \(encodeWord(m.subject))")
-        h.append("Date: \(dateFormatter.string(from: Date()))")
-        h.append("Message-ID: <\(UUID().uuidString)@nameh.app>")
+        h.append("Date: \(dateFormatter.string(from: m.date ?? Date()))")
+        h.append("Message-ID: \(m.messageID ?? "<\(UUID().uuidString)@nameh.app>")")
         if let reply = m.inReplyTo {
             h.append("In-Reply-To: \(reply)")
             h.append("References: \(m.references ?? reply)")

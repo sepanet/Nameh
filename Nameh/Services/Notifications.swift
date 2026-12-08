@@ -1,0 +1,237 @@
+import Foundation
+import SwiftData
+import UserNotifications
+import UIKit
+import BackgroundTasks
+
+/// What the user wants to be told about. Stored inside SettingsData.
+struct NotificationSettings: Codable, Equatable {
+    var mail = true
+    /// Accounts that never notify.
+    var mutedAccounts: [UUID] = []
+    var showPreview = true
+    var sound = true
+    /// Unread messages in the inboxes as the app icon badge.
+    var badge = true
+    var events = false
+    /// Minutes before an event starts (0 = at start).
+    var eventLead = 10
+    var tasks = true
+    /// Minutes before a task is due (0 = at the due time).
+    var taskLead = 0
+    /// Tasks with only a date (00:00) are announced at this hour.
+    var taskDayHour = 9
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var d = NotificationSettings()
+        d.mail = c.value(.mail) ?? d.mail
+        d.mutedAccounts = c.value(.mutedAccounts) ?? d.mutedAccounts
+        d.showPreview = c.value(.showPreview) ?? d.showPreview
+        d.sound = c.value(.sound) ?? d.sound
+        d.badge = c.value(.badge) ?? d.badge
+        d.events = c.value(.events) ?? d.events
+        d.eventLead = c.value(.eventLead) ?? d.eventLead
+        d.tasks = c.value(.tasks) ?? d.tasks
+        d.taskLead = c.value(.taskLead) ?? d.taskLead
+        d.taskDayHour = c.value(.taskDayHour) ?? d.taskDayHour
+        self = d
+    }
+
+    static let leadChoices = [0, 5, 10, 15, 30, 60, 120, 1440]
+}
+
+/// Where a tapped notification should take the user.
+@MainActor @Observable
+final class NotificationRouter {
+    static let shared = NotificationRouter()
+    var tab: AppTab?
+    var messageUID: String?
+}
+
+/// Local notifications for new mail, upcoming events and due tasks, plus the background check that finds new mail.
+@MainActor @Observable
+final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NotificationService()
+    static let refreshTaskID = "app.nameh.refresh"
+
+    private(set) var status: UNAuthorizationStatus = .notDetermined
+    private var center: UNUserNotificationCenter { .current() }
+    private var settings: NotificationSettings { SettingsStore.shared.data.notifications }
+
+    func start() {
+        center.delegate = self
+        Task { await refreshStatus() }
+    }
+
+    func refreshStatus() async {
+        status = await center.notificationSettings().authorizationStatus
+    }
+
+    @discardableResult
+    func requestPermission() async -> Bool {
+        let ok = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        await refreshStatus()
+        return ok
+    }
+
+    var allowed: Bool { status == .authorized || status == .provisional || status == .ephemeral }
+
+    // MARK: Mail
+
+    private func seenKey(_ id: UUID) -> String { "notify.seen.\(id.uuidString)" }
+
+    /// Called after every inbox sync with the messages that were not stored before.
+    func newMessages(_ inserted: [MailMessage], account: MailAccount?) {
+        guard let account, !inserted.isEmpty else { return }
+        let key = seenKey(account.id)
+        let newest = inserted.map(\.date).max() ?? .now
+        let last = UserDefaults.standard.object(forKey: key) as? Date
+        UserDefaults.standard.set(max(newest, last ?? .distantPast), forKey: key)
+        // The first sync of an account fills the list with old mail: nothing to announce.
+        guard let last else { return }
+        let fresh = inserted.filter { $0.date > last && !$0.isRead }.sorted { $0.date > $1.date }
+        guard !fresh.isEmpty, settings.mail, allowed,
+              !settings.mutedAccounts.contains(account.id),
+              !SettingsStore.shared.isHidden(account: account.id),
+              UIApplication.shared.applicationState != .active else { return }
+
+        for m in fresh.prefix(fresh.count > 4 ? 0 : 4) {
+            let content = UNMutableNotificationContent()
+            content.title = m.senderDisplay
+            content.subtitle = m.subject
+            if settings.showPreview { content.body = String(m.preview.collapsedWhitespace.prefix(180)) }
+            content.threadIdentifier = account.id.uuidString
+            content.sound = settings.sound ? .default : nil
+            content.userInfo = ["kind": "mail", "uid": m.uid]
+            post("mail.\(m.uid)", content)
+        }
+        if fresh.count > 4 {
+            let content = UNMutableNotificationContent()
+            content.title = account.displayName.isEmpty ? account.email : account.displayName
+            content.body = String(localized: "\(fresh.count) new messages")
+            if settings.showPreview {
+                content.body += "\n" + fresh.prefix(3).map { "\($0.senderDisplay): \($0.subject)" }.joined(separator: "\n")
+            }
+            content.threadIdentifier = account.id.uuidString
+            content.sound = settings.sound ? .default : nil
+            content.userInfo = ["kind": "mail"]
+            post("mail.batch.\(account.id.uuidString)", content)
+        }
+    }
+
+    private func post(_ id: String, _ content: UNMutableNotificationContent, trigger: UNNotificationTrigger? = nil) {
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    func updateBadge(context: ModelContext?) {
+        guard let context else { return }
+        guard settings.badge, allowed else { center.setBadgeCount(0); return }
+        let inbox = MailboxRole.inbox.rawValue
+        let unread = (try? context.fetch(FetchDescriptor<MailMessage>(
+            predicate: #Predicate { !$0.isRead && $0.mailboxRole == inbox }))) ?? []
+        center.setBadgeCount(unread.filter { !SettingsStore.shared.isHidden($0) }.count)
+    }
+
+    // MARK: Tasks and events
+
+    private func removePending(prefix: String) async {
+        let ids = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(prefix) }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
+    private func calendarTrigger(_ date: Date) -> UNCalendarNotificationTrigger {
+        UNCalendarNotificationTrigger(dateMatching: Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date),
+                                      repeats: false)
+    }
+
+    /// iOS keeps at most 64 scheduled notifications per app, so tasks and events get 30 each.
+    func rescheduleTasks(context: ModelContext?) async {
+        await removePending(prefix: "task.")
+        guard settings.tasks, allowed, let context else { return }
+        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isDone && $0.dueDate != nil },
+                                                                   sortBy: [SortDescriptor(\.dueDate)]))) ?? []
+        let cal = Calendar.current
+        var count = 0
+        for t in tasks {
+            guard var due = t.dueDate else { continue }
+            let parts = cal.dateComponents([.hour, .minute], from: due)
+            if parts.hour == 0 && parts.minute == 0 {
+                due = cal.date(bySettingHour: settings.taskDayHour, minute: 0, second: 0, of: due) ?? due
+            }
+            let fire = due.addingTimeInterval(-Double(settings.taskLead) * 60)
+            guard fire > .now else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = t.title.isEmpty ? String(localized: "Task") : t.title
+            content.body = settings.taskLead == 0
+                ? String(localized: "Due now")
+                : String(localized: "Due \(due.formatted(date: .omitted, time: .shortened))")
+            if !t.notes.trimmed.isEmpty { content.body += " · " + String(t.notes.trimmed.prefix(120)) }
+            content.sound = settings.sound ? .default : nil
+            content.userInfo = ["kind": "task", "id": t.id.uuidString]
+            post("task.\(t.id.uuidString)", content, trigger: calendarTrigger(fire))
+            count += 1
+            if count >= 30 { break }
+        }
+    }
+
+    func rescheduleEvents(calendar: CalendarService) async {
+        await removePending(prefix: "event.")
+        guard settings.events, allowed, calendar.eventsAccess else { return }
+        let lead = Double(settings.eventLead) * 60
+        let events = calendar.events(from: .now, to: .now.addingTimeInterval(8 * 86400))
+            .filter { !$0.isAllDay && $0.startDate.addingTimeInterval(-lead) > .now }
+            .prefix(30)
+        for e in events {
+            let content = UNMutableNotificationContent()
+            content.title = e.title ?? String(localized: "Event")
+            var body = settings.eventLead == 0 ? String(localized: "Starting now")
+                : String(localized: "Starts at \(e.startDate.formatted(date: .omitted, time: .shortened))")
+            if let place = e.location, !place.isEmpty { body += " · " + place }
+            content.body = body
+            content.sound = settings.sound ? .default : nil
+            content.userInfo = ["kind": "event"]
+            let id = "event.\(e.eventIdentifier ?? UUID().uuidString).\(Int(e.startDate.timeIntervalSince1970))"
+            post(id, content, trigger: calendarTrigger(e.startDate.addingTimeInterval(-lead)))
+        }
+    }
+
+    /// Re-plans everything; called when the app goes to the background, after a background check and when settings change.
+    func rescheduleAll(context: ModelContext?, calendar: CalendarService) async {
+        await refreshStatus()
+        await rescheduleTasks(context: context)
+        await rescheduleEvents(calendar: calendar)
+        updateBadge(context: context)
+    }
+
+    // MARK: Background mail check
+
+    /// iOS decides when this runs (usually every 15 minutes to a few hours, depending on how often the app is used).
+    nonisolated static func scheduleBackgroundRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: refreshTaskID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    // MARK: Delegate
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        let kind = info["kind"] as? String
+        let uid = info["uid"] as? String
+        await MainActor.run {
+            let router = NotificationRouter.shared
+            switch kind {
+            case "task": router.tab = .tasks
+            case "event": router.tab = .calendar
+            default: router.tab = .mail; router.messageUID = uid
+            }
+        }
+    }
+}

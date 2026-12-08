@@ -247,6 +247,9 @@ struct SettingsData: Codable, Equatable {
     var speechLanguage = "auto"
     var azureSpeechRegion = ""
 
+    var notifications = NotificationSettings()
+    var autoBackup: AutoBackupInterval = .weekly
+
     var googleClientID = ""
     var microsoftClientID = ""
     var microsoftRedirectURI = "nameh://oauth"
@@ -288,6 +291,8 @@ extension SettingsData {
         d.speechEngine = c.value(.speechEngine) ?? d.speechEngine
         d.speechLanguage = c.value(.speechLanguage) ?? d.speechLanguage
         d.azureSpeechRegion = c.value(.azureSpeechRegion) ?? d.azureSpeechRegion
+        d.notifications = c.value(.notifications) ?? d.notifications
+        d.autoBackup = c.value(.autoBackup) ?? d.autoBackup
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
