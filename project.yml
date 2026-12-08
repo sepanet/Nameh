@@ -32,6 +32,8 @@ targets:
       path: Nameh/Info.plist
       properties:
         CFBundleDisplayName: Nameh
+        # Only standard HTTPS/TLS is used, so TestFlight does not ask about export compliance on every upload.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleDevelopmentRegion: fa
         CFBundleLocalizations: [fa, en, de, fr, es]
         UILaunchScreen: {}
