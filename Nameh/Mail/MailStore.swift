@@ -65,6 +65,52 @@ final class MailStore {
         errors[id] = nil
     }
 
+    // MARK: Live updates (IMAP IDLE while the app is open)
+
+    @ObservationIgnored private var liveTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var liveClients: [UUID: IMAPClient] = [:]
+
+    /// Keeps one IDLE connection per IMAP inbox, so new mail appears within seconds while Nameh is open.
+    func startLiveUpdates() {
+        for account in accounts() where account.kind == .imap && !SettingsStore.shared.isHidden(account: account.id) {
+            let id = account.id
+            guard liveTasks[id] == nil else { continue }
+            let snap = account.snapshot
+            liveTasks[id] = Task { [weak self] in
+                var failures = 0
+                while !Task.isCancelled {
+                    guard let secret = snap.secret else { return }
+                    let client = IMAPClient(host: snap.incomingHost, port: snap.incomingPort, security: snap.incomingSecurity)
+                    self?.liveClients[id] = client
+                    do {
+                        try await client.connect(username: snap.username, password: secret)
+                        _ = try await client.select("INBOX")
+                        failures = 0
+                        while !Task.isCancelled {
+                            if try await client.idle() { await self?.refresh(accountID: id) }
+                        }
+                    } catch MailError.unsupported {
+                        await client.disconnect()
+                        return
+                    } catch {
+                        await client.disconnect()
+                        if Task.isCancelled { return }
+                        failures += 1
+                        try? await Task.sleep(for: .seconds(min(300, 15 * failures)))
+                    }
+                }
+            }
+        }
+    }
+
+    func stopLiveUpdates() {
+        liveTasks.values.forEach { $0.cancel() }
+        liveTasks = [:]
+        let clients = liveClients.values
+        liveClients = [:]
+        Task { for c in clients { await c.disconnect() } }
+    }
+
     // MARK: Sync
 
     func refreshAll() async {

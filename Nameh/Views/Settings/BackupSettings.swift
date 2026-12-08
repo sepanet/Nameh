@@ -351,6 +351,8 @@ struct NotificationSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
+            pushSection
+
             Section {
                 Toggle("Upcoming events", isOn: n.events)
                 if settings.data.notifications.events {
@@ -405,5 +407,48 @@ struct NotificationSettingsView: View {
 
     private func reschedule() async {
         await service.rescheduleAll(context: context, calendar: calendar)
+    }
+
+    @State private var pushURL = SettingsStore.shared.data.pushServerURL
+    @State private var pushSecret = Keychain.get(PushService.tokenKey) ?? ""
+    private var push: PushService { .shared }
+
+    @ViewBuilder private var pushSection: some View {
+        Section {
+            TextField("Server address", text: $pushURL, prompt: Text(verbatim: "https://push.example.com"))
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .environment(\.layoutDirection, .leftToRight)
+            SecureField("Secret", text: $pushSecret)
+                .environment(\.layoutDirection, .leftToRight)
+            Button {
+                settings.data.pushServerURL = pushURL.trimmed
+                Keychain.set(pushSecret.trimmed, for: PushService.tokenKey)
+                Task { await push.connect(context: context) }
+            } label: {
+                HStack {
+                    Label(push.enabled ? "Update" : "Connect", systemImage: "bolt.horizontal.circle")
+                    if push.working { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(pushURL.trimmed.isEmpty || pushSecret.isEmpty || push.working)
+            if let error = push.lastError {
+                Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+            } else if push.enabled, let date = push.lastRegistered {
+                Label {
+                    Text("Connected – \(push.registeredAccounts) accounts watched (\(settings.format(date)))")
+                } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                .font(.footnote)
+            }
+            if push.enabled {
+                Button("Disconnect", role: .destructive) {
+                    Task { await push.disconnect(); pushURL = "" }
+                }
+            }
+        } header: {
+            Text("Instant notifications (push server)")
+        } footer: {
+            Text("For notifications within seconds, run the small Nameh push server (folder server/ in the project) on a machine that is always on. It watches your IMAP inboxes and therefore receives their passwords – use only a server you control, with HTTPS. Accounts signed in with Google or Microsoft are not watched; POP3 is not supported.")
+        }
+        .listRowBackground(theme.surface)
     }
 }

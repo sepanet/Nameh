@@ -18,6 +18,13 @@ if [ ! -f Config/Local.xcconfig ]; then
   fi
 fi
 
+# Instant notifications need the Push Notifications entitlement (paid developer account).
+if [ "$1" = "--enable-push" ]; then
+  touch Config/Local.xcconfig
+  grep -q NAMEH_ENTITLEMENTS Config/Local.xcconfig || echo "NAMEH_ENTITLEMENTS = Config/Nameh-Push.entitlements" >> Config/Local.xcconfig
+  echo "→ Push notifications enabled."
+fi
+
 echo "→ Generating the Xcode project…"
 xcodegen generate --quiet
 

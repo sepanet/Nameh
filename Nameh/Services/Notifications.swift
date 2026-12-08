@@ -96,6 +96,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         guard !fresh.isEmpty, settings.mail, allowed,
               !settings.mutedAccounts.contains(account.id),
               !SettingsStore.shared.isHidden(account: account.id),
+              !(PushService.shared.enabled && PushService.shared.coveredAccounts.contains(account.id)),
               UIApplication.shared.applicationState != .active else { return }
 
         for m in fresh.prefix(fresh.count > 4 ? 0 : 4) {
@@ -225,7 +226,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     // MARK: Delegate
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        // New mail is already on screen while the app is open (live updates); keep it in Notification Center only.
+        if notification.request.content.userInfo["kind"] as? String == "mail" { return [.list] }
+        return [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

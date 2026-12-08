@@ -141,6 +141,7 @@ final class BackupService {
             keys += settings.translators.map(\.keychainKey)
             keys += SpeechEngine.allCases.map(\.keychainKey)
             keys += settings.davAccounts.map(\.secretKey)
+            keys.append(PushService.tokenKey)
             secrets = Dictionary(keys.compactMap { k in Keychain.get(k).map { (k, $0) } }, uniquingKeysWith: { a, _ in a })
         }
 

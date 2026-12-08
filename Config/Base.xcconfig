@@ -1,3 +1,9 @@
 // Shared build settings. Personal values (signing team) go in Local.xcconfig,
 // which update.sh creates and git ignores.
+
+// Push notifications need a paid developer account, so the entitlement is opt-in:
+// `update.sh --enable-push` writes NAMEH_ENTITLEMENTS = Config/Nameh-Push.entitlements into Local.xcconfig.
+NAMEH_ENTITLEMENTS =
+CODE_SIGN_ENTITLEMENTS = $(NAMEH_ENTITLEMENTS)
+
 #include? "Local.xcconfig"

@@ -34,6 +34,39 @@ actor IMAPClient {
         await connection.close()
     }
 
+    /// Drops the connection at once (used to end IDLE when the app leaves the foreground).
+    func disconnect() async {
+        await connection.close()
+    }
+
+    /// IMAP IDLE (RFC 2177): waits until the selected mailbox changes or `seconds` pass. Returns true on a change.
+    func idle(seconds: TimeInterval = 25 * 60) async throws -> Bool {
+        tagCounter += 1
+        let tag = "N\(tagCounter)"
+        try await connection.send("\(tag) IDLE\r\n")
+        let first = try await connection.readLine()
+        guard first.hasPrefix("+") else { throw MailError.unsupported("IDLE") }
+        await connection.setReadTimeout(seconds)
+        var changed = false
+        do {
+            while !changed {
+                let line = try await connection.readLine().uppercased()
+                if line.hasPrefix("* ") && (line.hasSuffix(" EXISTS") || line.hasSuffix(" EXPUNGE") || line.contains(" FETCH ")) {
+                    changed = true
+                }
+            }
+        } catch let error as URLError where error.code == .timedOut {
+            // No change within the period: renew IDLE, as servers drop idle connections after ~30 minutes.
+        }
+        await connection.setReadTimeout(30)
+        try await connection.send("DONE\r\n")
+        while true {
+            let line = try await connection.readLine()
+            if line.hasPrefix(tag + " ") { break }
+        }
+        return changed
+    }
+
     @discardableResult
     func command(_ cmd: String) async throws -> [Response] {
         tagCounter += 1

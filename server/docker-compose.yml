@@ -1,0 +1,19 @@
+# 1. Put AuthKey_XXXXXXXXXX.p8 next to this file and rename it to AuthKey.p8
+# 2. Fill in the values below (or in a .env file)
+# 3. docker compose up -d
+# Put it behind HTTPS (Caddy example in README.md); the app sends mail passwords to this server.
+services:
+  nameh-push:
+    build: .
+    restart: unless-stopped
+    environment:
+      APNS_KEY_FILE: /run/secrets/AuthKey.p8
+      APNS_KEY_ID: ${APNS_KEY_ID}
+      APNS_TEAM_ID: ${APNS_TEAM_ID}
+      APNS_TOPIC: app.nameh.ios
+      REGISTER_SECRET: ${REGISTER_SECRET}
+    volumes:
+      - ./data:/data
+      - ./AuthKey.p8:/run/secrets/AuthKey.p8:ro
+    ports:
+      - "127.0.0.1:8787:8787"

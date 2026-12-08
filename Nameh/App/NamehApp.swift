@@ -8,6 +8,7 @@ struct NamehApp: App {
     @State private var calendar = CalendarService()
     @State private var mcp = MCPManager.shared
     @Environment(\.scenePhase) private var scenePhase
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let container: ModelContainer
 
     init() {
@@ -32,7 +33,13 @@ struct NamehApp: App {
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                mail.attach(container.mainContext)
+                mail.startLiveUpdates()
+                Task { await PushService.shared.registerIfEnabled(context: container.mainContext) }
+            }
             guard phase == .background else { return }
+            mail.stopLiveUpdates()
             NotificationService.scheduleBackgroundRefresh()
             mail.attach(container.mainContext)
             Task {

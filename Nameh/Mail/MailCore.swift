@@ -62,7 +62,10 @@ func withTimeout<T>(_ seconds: Int, _ operation: @escaping () async throws -> T)
 actor LineConnection {
     private let task: URLSessionStreamTask
     private var buffer = Data()
-    private let timeout: TimeInterval = 30
+    private var timeout: TimeInterval = 30
+
+    /// Longer reads are needed while waiting in IMAP IDLE.
+    func setReadTimeout(_ seconds: TimeInterval) { timeout = seconds }
 
     init(host: String, port: Int) {
         task = URLSession.shared.streamTask(withHostName: host, port: port)
