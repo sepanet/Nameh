@@ -9,8 +9,10 @@ settings:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "1.0.0"
+    # Version shown to users: MAJOR.MINOR (see CLAUDE.md). The build number is set automatically from git.
+    MARKETING_VERSION: "2.0"
     CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
 targets:
   Nameh:
     type: application
@@ -24,6 +26,13 @@ targets:
         CODE_SIGN_STYLE: Automatic
         # Newer system frameworks load only where available, so iOS 17 still runs the app.
         OTHER_LDFLAGS: ["-weak_framework", "FoundationModels", "-weak_framework", "Translation"]
+    postBuildScripts:
+      - name: Build number from git
+        basedOnDependencyAnalysis: false
+        script: |
+          # Every commit gets a higher build number, so each build can go to TestFlight without editing anything.
+          n=$(git -C "$SRCROOT" rev-list --count HEAD 2>/dev/null || echo 1)
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $n" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
     # Your signing team lives in Config/Local.xcconfig (created by update.sh, not committed).
     configFiles:
       Debug: Config/Base.xcconfig

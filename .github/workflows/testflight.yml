@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # full history: the build number is the commit count
 
       - name: Check secrets
         env:
@@ -48,7 +50,7 @@ jobs:
             -project Nameh.xcodeproj -scheme Nameh -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Nameh.xcarchive \
             DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$PWD/private_keys/AuthKey.p8" \
             -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" | tail -40
