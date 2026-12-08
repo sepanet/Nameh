@@ -54,7 +54,7 @@ actor GmailProvider: MailProvider {
         }
     }
 
-    private func metadata(_ id: String, mailbox wanted: String?) async throws -> RemoteMessage? {
+    private func metadata(_ id: String, mailbox fixedMailbox: String?) async throws -> RemoteMessage? {
         let wanted = ["From", "To", "Cc", "Subject", "Date", "Message-ID"]
         let query = [URLQueryItem(name: "format", value: "metadata")]
             + wanted.map { URLQueryItem(name: "metadataHeaders", value: $0) }
@@ -64,7 +64,7 @@ actor GmailProvider: MailProvider {
             if let n = header.str("name"), let v = header.str("value") { h[n.lowercased()] = v }
         }
         let labels = m["labelIds"] as? [String] ?? []
-        let mailbox = wanted ?? (labels.contains("INBOX") ? "INBOX" : labels.contains("SENT") ? "SENT"
+        let mailbox = fixedMailbox ?? (labels.contains("INBOX") ? "INBOX" : labels.contains("SENT") ? "SENT"
             : labels.first { !["UNREAD", "IMPORTANT", "STARRED"].contains($0) && !$0.hasPrefix("CATEGORY_") } ?? "")
         let payload = m.dict("payload")
         let attached = payload?.str("mimeType")?.lowercased() == "multipart/mixed"
