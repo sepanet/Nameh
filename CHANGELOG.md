@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.1
+- The app's tab bar stays visible while an e-mail is open on iPhone; the message's bottom bar sits above it (can be turned off in Settings › Mail list & gestures).
+- E-mail notes: a delete button on each note, long-press to copy, edit or delete, and "Delete all notes" on the notes card.
+- HTML e-mails that set tiny fonts now read at the app's text size (Settings › Reading: "Same text size in every e-mail").
+- Colour menus (note editor, tags) show each colour instead of the same blue dot.
+
 ## 4.0
 - Notes (in the Tasks tab): formatted text (font, size, colour, bold, lists, alignment, right-to-left / left-to-right), pictures, dictation in Persian and other languages, read aloud, translation, AI writing help, swipe between notes.
 - AI chat: attach pictures (the model sees them) and files (PDF, Word, Excel …).

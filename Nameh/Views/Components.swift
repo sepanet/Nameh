@@ -182,6 +182,26 @@ struct TagChips: View {
     }
 }
 
+/// iOS paints every menu icon in the tint colour; a pre-rendered image keeps its own colour.
+extension Image {
+    static func swatch(_ color: UIColor, checked: Bool = false, size: CGFloat = 20) -> Image {
+        let rect = CGRect(x: 0, y: 0, width: size, height: size)
+        let image = UIGraphicsImageRenderer(size: rect.size).image { _ in
+            color.setFill()
+            UIBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
+            if checked {
+                let check = UIImage(systemName: "checkmark",
+                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.5, weight: .bold))?
+                    .withTintColor(.white, renderingMode: .alwaysOriginal)
+                if let check {
+                    check.draw(at: CGPoint(x: (size - check.size.width) / 2, y: (size - check.size.height) / 2))
+                }
+            }
+        }
+        return Image(uiImage: image.withRenderingMode(.alwaysOriginal))
+    }
+}
+
 /// Toggles for every tag, for context menus.
 struct TagMenuItems: View {
     let messages: [MailMessage]
@@ -194,7 +214,7 @@ struct TagMenuItems: View {
             Button {
                 for m in messages { mail.setTag(tag, on: !on, for: m) }
             } label: {
-                Label { Text(verbatim: tag.name) } icon: { Image(systemName: on ? "checkmark.circle.fill" : "tag") }
+                Label { Text(verbatim: tag.name) } icon: { Image.swatch(UIColor(tag.color), checked: on) }
             }
         }
     }

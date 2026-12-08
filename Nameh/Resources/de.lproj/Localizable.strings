@@ -764,3 +764,9 @@
 "e.g. Make a shopping list from this" = "z. B. Mach daraus eine Einkaufsliste";
 "Pin" = "Anheften";
 "Unpin" = "Lösen";
+
+/* 4.1 */
+"Edit notes" = "Notizen bearbeiten";
+"Delete all notes" = "Alle Notizen löschen";
+"Same text size in every e-mail" = "Gleiche Textgröße in jeder E-Mail";
+"Keep the tab bar while reading" = "Tableiste beim Lesen anzeigen";

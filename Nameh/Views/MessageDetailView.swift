@@ -133,9 +133,9 @@ struct MessageDetailView: View {
         .foregroundStyle(theme.text)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .toolbarBackground(theme.surface, for: .bottomBar)
-        // On iPhone the app's tab bar would cover the message toolbar, so it hides while a message is open.
-        .toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
+        // The message's own bottom bar sits above the app's tab bar, so both stay reachable.
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .toolbar(sizeClass == .compact && !settings.data.tabBarInMessage ? .hidden : .automatic, for: .tabBar)
         .task(id: message.uid) {
             mail.setRead(message, true)
             if !message.hasBody || mail.attachments[message.uid] == nil { await mail.loadBody(message) }
@@ -345,8 +345,16 @@ struct MessageDetailView: View {
             .overlay(alignment: .leading) {
                 UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16).fill(Self.notesColor).frame(width: 4)
             }
+            .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button { showComments = true } label: { Label("Edit notes", systemImage: "pencil") }
+            Button(role: .destructive) {
+                for comment in Array(message.comments) { context.delete(comment) }
+                try? context.save()
+            } label: { Label("Delete all notes", systemImage: "trash") }
+        }
     }
 
     // MARK: Toolbar
@@ -358,17 +366,19 @@ struct MessageDetailView: View {
                 actionButton(action, bar: .top)
             }
         }
-        ToolbarItemGroup(placement: .bottomBar) {
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 0) {
             if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
                let inbox = mail.mailboxes[message.accountID]?.first(where: { $0.role == .inbox }) {
                 Button { mail.move(message, to: inbox.id); onClose() } label: {
                     Label("Move to Inbox", systemImage: "tray.and.arrow.down")
                 }
-                Spacer()
+                .frame(maxWidth: .infinity)
             }
             ForEach(settings.data.bottomToolbar.filter(isAvailable)) { action in
-                actionButton(action, bar: .bottom)
-                Spacer()
+                actionButton(action, bar: .bottom).frame(maxWidth: .infinity)
             }
             Menu {
                 moreMenu
@@ -376,7 +386,15 @@ struct MessageDetailView: View {
                     Button { settingsPage = .buttons(.bottom) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
                 }
             } label: { Label("More", systemImage: "ellipsis.circle") }
+            .frame(maxWidth: .infinity)
         }
+        .labelStyle(.iconOnly)
+        .font(.title3)
+        .tint(theme.accent)
+        .frame(height: 50)
+        .padding(.horizontal, 8)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
     /// Buttons that make no sense for this message are left out.
@@ -724,16 +742,26 @@ struct CommentsSheet: View {
                         .font(.footnote).foregroundStyle(theme.secondaryText)
                 }
                 ForEach(message.comments.sorted { $0.createdAt < $1.createdAt }) { comment in
-                    VStack(alignment: .leading, spacing: 4) {
-                        BidiText(comment.text)
-                        Text(settings.format(comment.createdAt)).font(.caption).foregroundStyle(theme.secondaryText)
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            BidiText(comment.text)
+                            Text(settings.format(comment.createdAt)).font(.caption).foregroundStyle(theme.secondaryText)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Button(role: .destructive) { delete(comment) } label: {
+                            Image(systemName: "trash").foregroundStyle(.red)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("Delete"))
                     }
                     .listRowBackground(theme.surface)
+                    .contextMenu {
+                        Button { UIPasteboard.general.string = comment.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+                        Button { draft = comment.text; delete(comment); focused = true } label: { Label("Edit", systemImage: "pencil") }
+                        Button(role: .destructive) { delete(comment) } label: { Label("Delete", systemImage: "trash") }
+                    }
                     .swipeActions {
-                        Button(role: .destructive) {
-                            context.delete(comment)
-                            try? context.save()
-                        } label: { Label("Delete", systemImage: "trash") }
+                        Button(role: .destructive) { delete(comment) } label: { Label("Delete", systemImage: "trash") }
                     }
                 }
             }
@@ -759,6 +787,11 @@ struct CommentsSheet: View {
             .onAppear { focused = message.comments.isEmpty }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func delete(_ comment: MailComment) {
+        context.delete(comment)
+        try? context.save()
     }
 
     private func add() {

@@ -191,6 +191,8 @@ struct ReadingSettings: Codable, Equatable {
     var alwaysReadingMode = false
     var overrideEmailFonts = true
     var forceThemeColors = false
+    /// Ignores the small font sizes many HTML e-mails set, so all text reads at the app's size.
+    var evenTextSize = true
 
     static let standard = ReadingSettings()
     static let dyslexiaFriendly = ReadingSettings(font: .openDyslexic, textScale: 1.15, lineSpacing: 1.75,
@@ -201,6 +203,28 @@ struct ReadingSettings: Codable, Equatable {
                                            letterSpacing: 0.02, wordSpacing: 0.15, paragraphSpacing: 0.9,
                                            maxLineWidth: 900, readingRuler: false, boldWordStarts: false,
                                            alwaysReadingMode: true, overrideEmailFonts: true, forceThemeColors: true)
+}
+
+/// Reads whatever it can, so a new reading option never resets the others.
+extension ReadingSettings {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var d = ReadingSettings()
+        d.font = c.value(.font) ?? d.font
+        d.textScale = c.value(.textScale) ?? d.textScale
+        d.lineSpacing = c.value(.lineSpacing) ?? d.lineSpacing
+        d.letterSpacing = c.value(.letterSpacing) ?? d.letterSpacing
+        d.wordSpacing = c.value(.wordSpacing) ?? d.wordSpacing
+        d.paragraphSpacing = c.value(.paragraphSpacing) ?? d.paragraphSpacing
+        d.maxLineWidth = c.value(.maxLineWidth) ?? d.maxLineWidth
+        d.readingRuler = c.value(.readingRuler) ?? d.readingRuler
+        d.boldWordStarts = c.value(.boldWordStarts) ?? d.boldWordStarts
+        d.alwaysReadingMode = c.value(.alwaysReadingMode) ?? d.alwaysReadingMode
+        d.overrideEmailFonts = c.value(.overrideEmailFonts) ?? d.overrideEmailFonts
+        d.forceThemeColors = c.value(.forceThemeColors) ?? d.forceThemeColors
+        d.evenTextSize = c.value(.evenTextSize) ?? d.evenTextSize
+        self = d
+    }
 }
 
 // MARK: - Persisted settings
@@ -279,6 +303,8 @@ struct SettingsData: Codable, Equatable {
     var swipeBetweenMessages = true
     var reverseSwipe = false
     var pullDownToClose = true
+    /// iPhone: keep the app's tab bar visible while an e-mail is open.
+    var tabBarInMessage = true
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -340,6 +366,7 @@ extension SettingsData {
         d.swipeBetweenMessages = c.value(.swipeBetweenMessages) ?? d.swipeBetweenMessages
         d.reverseSwipe = c.value(.reverseSwipe) ?? d.reverseSwipe
         d.pullDownToClose = c.value(.pullDownToClose) ?? d.pullDownToClose
+        d.tabBarInMessage = c.value(.tabBarInMessage) ?? d.tabBarInMessage
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

@@ -254,6 +254,7 @@ struct MailListSettingsView: View {
                     Toggle("Reverse swipe direction", isOn: $s.data.reverseSwipe)
                 }
                 Toggle("Pull down far to go back to the list", isOn: $s.data.pullDownToClose)
+                Toggle("Keep the tab bar while reading", isOn: $s.data.tabBarInMessage)
             } header: {
                 Text("Gestures")
             } footer: {

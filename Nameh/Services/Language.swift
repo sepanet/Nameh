@@ -265,6 +265,7 @@ enum HTMLComposer {
           overflow-wrap: anywhere;
         }
         body * { \(fontRule) }
+        \(r.evenTextSize ? "body :not(h1,h2,h3,h4,h5,h6,small,sub,sup,small *) { font-size: inherit !important; } h1,h2,h3 { font-size: 1.25em !important; } h4,h5,h6 { font-size: 1.1em !important; }" : "")
         /* Every block decides its own direction from its first strong letter. */
         p, div, td, th, li, blockquote, h1, h2, h3, h4, h5, h6, pre, dd, dt, section, article {
           unicode-bidi: plaintext; text-align: start;

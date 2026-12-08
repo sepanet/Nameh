@@ -764,3 +764,9 @@
 "e.g. Make a shopping list from this" = "مثلاً از این یک فهرست خرید بساز";
 "Pin" = "سنجاق";
 "Unpin" = "برداشتن سنجاق";
+
+/* 4.1 */
+"Edit notes" = "ویرایش یادداشت‌ها";
+"Delete all notes" = "حذف همهٔ یادداشت‌ها";
+"Same text size in every e-mail" = "اندازهٔ یکسان متن در همهٔ ایمیل‌ها";
+"Keep the tab bar while reading" = "نمایش نوار پایین برنامه هنگام خواندن ایمیل";

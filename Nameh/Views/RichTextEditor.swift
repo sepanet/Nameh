@@ -609,8 +609,7 @@ struct FormattingBar<Leading: View>: View {
                     ForEach(Array(RichTextController.colors.enumerated()), id: \.offset) { _, c in
                         Button { controller.setColor(c.color) } label: {
                             Label { Text(c.name) } icon: {
-                                Image(systemName: "circle.fill")
-                                    .foregroundStyle(Color(c.color ?? .label))
+                                Image.swatch((c.color ?? .label).resolvedColor(with: UITraitCollection.current))
                             }
                         }
                     }
