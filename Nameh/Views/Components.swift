@@ -144,3 +144,135 @@ struct ToastModifier: ViewModifier {
 extension View {
     func toast(_ message: Binding<String?>) -> some View { modifier(ToastModifier(message: message)) }
 }
+
+// MARK: - Tags
+
+extension MailTag {
+    func matches(_ value: String) -> Bool {
+        value.caseInsensitiveCompare(keyword) == .orderedSame || value.caseInsensitiveCompare(name) == .orderedSame
+    }
+}
+
+extension SettingsData {
+    /// The defined tags this message carries, in the user's order.
+    func tags(of message: MailMessage) -> [MailTag] {
+        guard !message.tags.isEmpty else { return [] }
+        return mailTags.filter { t in message.tags.contains { t.matches($0) } }
+    }
+}
+
+/// Small coloured labels shown under a message's subject.
+struct TagChips: View {
+    let tags: [MailTag]
+    var small = true
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(tags) { tag in
+                HStack(spacing: 4) {
+                    Circle().fill(tag.color).frame(width: small ? 6 : 8, height: small ? 6 : 8)
+                    Text(verbatim: tag.name).lineLimit(1)
+                }
+                .font(small ? .caption2.weight(.medium) : .caption.weight(.medium))
+                .padding(.horizontal, small ? 6 : 8).padding(.vertical, small ? 2 : 3)
+                .background(tag.color.opacity(0.15), in: Capsule())
+                .foregroundStyle(tag.color)
+            }
+        }
+    }
+}
+
+/// Toggles for every tag, for context menus.
+struct TagMenuItems: View {
+    let messages: [MailMessage]
+    @Environment(MailStore.self) private var mail
+    @Environment(SettingsStore.self) private var settings
+
+    var body: some View {
+        ForEach(settings.data.mailTags) { tag in
+            let on = !messages.isEmpty && messages.allSatisfy { mail.hasTag($0, tag) }
+            Button {
+                for m in messages { mail.setTag(tag, on: !on, for: m) }
+            } label: {
+                Label { Text(verbatim: tag.name) } icon: { Image(systemName: on ? "checkmark.circle.fill" : "tag") }
+            }
+        }
+    }
+}
+
+/// Sheet to pick tags for one message.
+struct TagPickerSheet: View {
+    let message: MailMessage
+    @Environment(MailStore.self) private var mail
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(settings.data.mailTags) { tag in
+                        let on = mail.hasTag(message, tag)
+                        Button { mail.setTag(tag, on: !on, for: message) } label: {
+                            HStack {
+                                Circle().fill(tag.color).frame(width: 14, height: 14)
+                                Text(verbatim: tag.name).foregroundStyle(theme.text)
+                                Spacer()
+                                if on { Image(systemName: "checkmark").foregroundStyle(theme.accent) }
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    NavigationLink { TagSettingsView() } label: { Label("Edit tags…", systemImage: "pencil") }
+                }
+                .listRowBackground(theme.surface)
+            }
+            .themedList(theme)
+            .navigationTitle("Tags")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Undo bar
+
+/// "Deleted · Undo" / "Sending… 4 · Undo" at the bottom of the screen, with a countdown.
+struct UndoBar: View {
+    let banner: UndoBanner
+    var onClose: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let left = max(0, banner.deadline.timeIntervalSince(context.date))
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.25), lineWidth: 3)
+                    Text(verbatim: "\(Int(left.rounded(.up)))").font(.caption.weight(.bold).monospacedDigit())
+                }
+                .frame(width: 26, height: 26)
+                Text(verbatim: banner.title).font(.subheadline).lineLimit(2)
+                Spacer(minLength: 8)
+                Button {
+                    banner.action()
+                    onClose()
+                } label: {
+                    Text(verbatim: banner.actionTitle).font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(theme.accent.opacity(0.9))
+                .tint(.white)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(radius: 8, y: 3)
+            .onChange(of: left <= 0) { _, done in if done { onClose() } }
+        }
+        .frame(maxWidth: 520)
+    }
+}

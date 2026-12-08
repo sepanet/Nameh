@@ -39,6 +39,7 @@ struct NamehApp: App {
                 Task { await PushService.shared.registerIfEnabled(context: container.mainContext) }
             }
             guard phase == .background else { return }
+            mail.flushPending()
             mail.stopLiveUpdates()
             NotificationService.scheduleBackgroundRefresh()
             mail.attach(container.mainContext)
@@ -122,6 +123,19 @@ struct RootView: View {
                 .environment(settings)
                 .environment(lookup)
         }
+        .overlay(alignment: .bottom) {
+            if let banner = mail.undoBanner {
+                UndoBar(banner: banner) { mail.undoBanner = nil }
+                    .environment(\.theme, theme)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 64)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .id(banner.id)
+            }
+        }
+        .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
+        .sheet(item: Bindable(mail).reopenCompose) { ComposeView(context: $0).environment(\.theme, theme) }
+        .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
             tab = new

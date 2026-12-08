@@ -106,7 +106,8 @@ actor JMAPProvider: MailProvider {
                 isRead: keywords["$seen"] != nil,
                 isFlagged: keywords["$flagged"] != nil,
                 messageID: (e["messageId"] as? [String])?.first.map { "<\($0)>" },
-                hasAttachments: e.bool("hasAttachment") ?? false)
+                hasAttachments: e.bool("hasAttachment") ?? false,
+                keywords: SystemKeywords.filter(Array(keywords.keys)))
         }
     }
 
@@ -144,6 +145,10 @@ actor JMAPProvider: MailProvider {
 
     func move(_ remoteID: String, from: String, to: String) async throws {
         try await update(remoteID, ["mailboxIds": [to: true]])
+    }
+
+    func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {
+        try await update(remoteID, ["keywords/\(tag.keyword.lowercased())": on ? true : NSNull()])
     }
 
     func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {

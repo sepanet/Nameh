@@ -249,6 +249,19 @@ struct RemoteMessage: Sendable {
     var isFlagged: Bool
     var messageID: String?
     var hasAttachments = false
+    /// Tags on the server (IMAP/JMAP keywords, Gmail label names, Outlook categories); nil when the provider has none.
+    var keywords: [String]? = nil
+}
+
+/// Keywords servers set themselves; they are not tags the user chose.
+enum SystemKeywords {
+    static let ignored: Set<String> = ["$forwarded", "$mdnsent", "$junk", "$notjunk", "junk", "nonjunk", "notjunk", "$phishing",
+                                       "$submitpending", "$submitted", "$hasattachment", "$hasnoattachment", "$seen", "$flagged",
+                                       "$answered", "$draft", "$recent", "$important", "$autosent", "$unsubscribed", "$muted",
+                                       "$followed", "$memo", "$hasmemo", "$imported", "$istrusted", "$notify", "$canunsubscribe"]
+    static func filter(_ words: [String]) -> [String] {
+        words.filter { !$0.hasPrefix("\\") && !$0.isEmpty && !ignored.contains($0.lowercased()) }
+    }
 }
 
 struct MailAttachment: Identifiable, Sendable {
@@ -327,9 +340,14 @@ protocol MailProvider: Sendable {
     func send(_ message: OutgoingMessage) async throws
     /// Stores the message in the server's Drafts folder.
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws
+    /// Adds or removes a tag on the server. `all` is the message's full tag list after the change.
+    func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws
 }
 
 extension MailProvider {
+    /// POP3 has no tags on the server; they stay on this device.
+    func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {}
+
     func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
         try await messages(in: mailbox, limit: limit, offset: 0, before: nil)
     }

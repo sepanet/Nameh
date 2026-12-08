@@ -165,30 +165,81 @@ struct TranslationSettingsView: View {
 
 // MARK: - Buttons on an open e-mail
 
+enum MessageBar: String, CaseIterable, Identifiable {
+    case top, floating, bottom
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .top: "Top"
+        case .floating: "Floating"
+        case .bottom: "Bottom"
+        }
+    }
+}
+
 struct MessageToolbarSettingsView: View {
+    var bar: MessageBar = .top
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
+    @State private var selected: MessageBar = .top
+
+    private var list: Binding<[MessageAction]> {
+        @Bindable var s = settings
+        switch selected {
+        case .top: return $s.data.messageToolbar
+        case .floating: return $s.data.floatingToolbar
+        case .bottom: return $s.data.bottomToolbar
+        }
+    }
+
+    private var defaults: [MessageAction] {
+        switch selected {
+        case .top: SettingsData().messageToolbar
+        case .floating: SettingsData().floatingToolbar
+        case .bottom: SettingsData().bottomToolbar
+        }
+    }
 
     var body: some View {
+        @Bindable var s = settings
         List {
             Section {
-                ForEach(settings.data.messageToolbar) { action in
+                Picker("Bar", selection: $selected) {
+                    ForEach(MessageBar.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+            }
+            if selected == .floating {
+                Section {
+                    Toggle("Show the floating bar", isOn: $s.data.showFloatingToolbar)
+                } footer: {
+                    Text("A small bar in the middle of an open e-mail. Translate appears only when the e-mail is in another language.")
+                }
+                .listRowBackground(theme.surface)
+            }
+            Section {
+                ForEach(list.wrappedValue) { action in
                     Label { Text(action.title) } icon: { Image(systemName: action.icon).foregroundStyle(theme.accent) }
                 }
-                .onMove { settings.data.messageToolbar.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { settings.data.messageToolbar.remove(atOffsets: $0) }
+                .onMove { list.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { list.wrappedValue.remove(atOffsets: $0) }
             } header: {
-                Text("Shown at the top of an e-mail")
+                switch selected {
+                case .top: Text("Shown at the top of an e-mail")
+                case .floating: Text("Shown in the floating bar")
+                case .bottom: Text("Shown at the bottom of an e-mail")
+                }
             } footer: {
-                Text("Drag to reorder, swipe to remove. On iPhone three or four buttons fit best; everything else stays in the ••• menu at the bottom.")
+                Text("Drag to reorder, swipe to remove. Three or four buttons fit best on iPhone. Everything stays in the ••• menu, which is always at the bottom. Hold any button to reach its settings.")
             }
             .listRowBackground(theme.surface)
 
-            let unused = MessageAction.allCases.filter { !settings.data.messageToolbar.contains($0) }
+            let unused = MessageAction.allCases.filter { !list.wrappedValue.contains($0) }
             if !unused.isEmpty {
                 Section("Add a button") {
                     ForEach(unused) { action in
-                        Button { settings.data.messageToolbar.append(action) } label: {
+                        Button { list.wrappedValue.append(action) } label: {
                             HStack {
                                 Label { Text(action.title).foregroundStyle(theme.text) } icon: { Image(systemName: action.icon) }
                                 Spacer()
@@ -200,12 +251,13 @@ struct MessageToolbarSettingsView: View {
                 .listRowBackground(theme.surface)
             }
             Section {
-                Button("Restore default buttons") { settings.data.messageToolbar = SettingsData().messageToolbar }
+                Button("Restore default buttons") { list.wrappedValue = defaults }
             }
             .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .environment(\.editMode, .constant(.active))
         .navigationTitle("E-mail buttons")
+        .onAppear { selected = bar }
     }
 }

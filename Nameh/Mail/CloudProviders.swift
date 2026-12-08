@@ -6,7 +6,31 @@ actor GmailProvider: MailProvider {
     let account: AccountSnapshot
     private let base = "https://gmail.googleapis.com/gmail/v1/users/me/"
 
+    /// User label id → name, for tags.
+    private var labelNames: [String: String] = [:]
+
     init(account: AccountSnapshot) { self.account = account }
+
+    private func loadLabels() async throws {
+        guard labelNames.isEmpty else { return }
+        for label in try await call("labels").arr("labels") where label.str("type") == "user" {
+            if let id = label.str("id"), let name = label.str("name") { labelNames[id] = name }
+        }
+    }
+
+    /// Tags are Gmail labels with the tag's name; a missing label is created.
+    func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {
+        try await loadLabels()
+        var id = labelNames.first { $0.value.caseInsensitiveCompare(tag.name) == .orderedSame }?.key
+        if id == nil, on {
+            let created = try await call("labels", method: "POST",
+                                         body: ["name": tag.name, "labelListVisibility": "labelShow", "messageListVisibility": "show"])
+            id = created.str("id")
+            if let id { labelNames[id] = tag.name }
+        }
+        guard let id else { return }
+        try await modify(remoteID, add: on ? [id] : [], remove: on ? [] : [id])
+    }
 
     private func call(_ path: String, method: String = "GET", query: [URLQueryItem] = [],
                       body: [String: Any]? = nil) async throws -> [String: Any] {
@@ -45,6 +69,7 @@ actor GmailProvider: MailProvider {
 
     private func list(_ query: [URLQueryItem], mailbox: String?) async throws -> [RemoteMessage] {
         let list = try await call("messages", query: query)
+        try? await loadLabels()
         let ids = list.arr("messages").compactMap { $0.str("id") }
         return try await withThrowingTaskGroup(of: RemoteMessage?.self) { group in
             for id in ids { group.addTask { try await self.metadata(id, mailbox: mailbox) } }
@@ -82,7 +107,8 @@ actor GmailProvider: MailProvider {
             isRead: !labels.contains("UNREAD"),
             isFlagged: labels.contains("STARRED"),
             messageID: h["message-id"],
-            hasAttachments: attached)
+            hasAttachments: attached,
+            keywords: labels.compactMap { labelNames[$0] })
     }
 
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
@@ -166,7 +192,7 @@ actor GraphProvider: MailProvider {
         }
     }
 
-    private static let listFields = "id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,flag,internetMessageId,hasAttachments,parentFolderId"
+    private static let listFields = "id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,flag,internetMessageId,hasAttachments,parentFolderId,categories"
 
     func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
         var query: [URLQueryItem] = [
@@ -205,7 +231,8 @@ actor GraphProvider: MailProvider {
                 isRead: m.bool("isRead") ?? false,
                 isFlagged: m.dict("flag")?.str("flagStatus") == "flagged",
                 messageID: m.str("internetMessageId"),
-                hasAttachments: m.bool("hasAttachments") ?? false)
+                hasAttachments: m.bool("hasAttachments") ?? false,
+                keywords: m["categories"] as? [String] ?? [])
         }
     }
 
@@ -227,6 +254,11 @@ actor GraphProvider: MailProvider {
 
     func move(_ remoteID: String, from: String, to: String) async throws {
         _ = try await call("messages/\(Self.escape(remoteID))/move", method: "POST", body: ["destinationId": to])
+    }
+
+    /// Tags are Outlook categories (by name); the whole list is replaced.
+    func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {
+        _ = try await call("messages/\(Self.escape(remoteID))", method: "PATCH", body: ["categories": all])
     }
 
     func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {

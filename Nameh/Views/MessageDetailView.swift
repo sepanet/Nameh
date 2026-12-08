@@ -6,6 +6,9 @@ import EventKitUI
 struct MessageDetailView: View {
     @Bindable var message: MailMessage
     var onClose: () -> Void = {}
+    /// The message before (-1) or after (+1) this one in the list.
+    var neighbor: (Int) -> MailMessage? = { _ in nil }
+    var onNavigate: (MailMessage) -> Void = { _ in }
 
     @Environment(MailStore.self) private var mail
     @Environment(SettingsStore.self) private var settings
@@ -32,6 +35,8 @@ struct MessageDetailView: View {
     @State private var webHeight: CGFloat = 300
     @State private var allowImagesOnce = false
     @State private var showMove = false
+    @State private var showTags = false
+    @State private var settingsPage: SettingsPage?
 
     private var effectiveMode: BodyMode {
         if showTranslation || message.htmlBody == nil { return .reading }
@@ -40,6 +45,38 @@ struct MessageDetailView: View {
     }
 
     private var detectedLanguage: String? { message.bodyText.dominantLanguageCode }
+
+    private var showsFloatingBar: Bool { settings.data.showFloatingToolbar && !floatingActions.isEmpty }
+
+    /// Remote pictures are off and this e-mail has some.
+    private var blocksImages: Bool {
+        guard effectiveMode == .original, let html = message.htmlBody, !settings.data.loadRemoteImages, !allowImagesOnce,
+              !settings.data.trustedImageSenders.contains(message.fromAddress.lowercased()) else { return false }
+        return html.range(of: #"<img[^>]+src\s*=\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
+            || html.range(of: #"url\(\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private var imagesBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "photo.badge.exclamationmark").font(.title3).foregroundStyle(theme.accent)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Pictures are hidden to protect your privacy. Show them?").font(.footnote)
+                HStack(spacing: 8) {
+                    Button("Show pictures") { withAnimation { allowImagesOnce = true } }
+                        .buttonStyle(.borderedProminent)
+                    Button("Always from this sender") {
+                        withAnimation { settings.data.trustedImageSenders.append(message.fromAddress.lowercased()) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.footnote)
+                .controlSize(.small)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
 
     private var shouldOfferTranslation: Bool {
         guard settings.data.offerTranslation, !showTranslation, let lang = detectedLanguage else { return false }
@@ -53,6 +90,7 @@ struct MessageDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 if shouldOfferTranslation, let lang = detectedLanguage { translationBanner(lang) }
+                if blocksImages { imagesBanner }
                 if let busy { busyRow(busy) }
                 if let errorText {
                     Label(errorText, systemImage: "exclamationmark.triangle")
@@ -66,8 +104,12 @@ struct MessageDetailView: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
+            .padding(.bottom, showsFloatingBar ? 56 : 0)
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
+        }
+        .overlay(alignment: .bottom) {
+            if showsFloatingBar { floatingBar.padding(.bottom, 10) }
         }
         .background(theme.readingBackground.ignoresSafeArea())
         .foregroundStyle(theme.text)
@@ -83,6 +125,14 @@ struct MessageDetailView: View {
         .sheet(item: $composing) { ComposeView(context: $0) }
         .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { onClose() } }
         .sheet(isPresented: $showComments) { CommentsSheet(message: message) }
+        .sheet(isPresented: $showTags) { TagPickerSheet(message: message) }
+        .sheet(item: $settingsPage) { page in
+            NavigationStack {
+                page.view
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { settingsPage = nil } } }
+            }
+            .environment(\.theme, theme)
+        }
         .sheet(item: $taskDraft) { TaskEditorSheet(draft: $0) }
         .sheet(isPresented: $showEventEditor) {
             EventEditView(store: calendar.store, title: message.subject, notes: message.bodyText) {
@@ -112,6 +162,11 @@ struct MessageDetailView: View {
             BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
                 .appFont(.title2, weight: .bold)
                 .textSelection(.enabled)
+            let tags = settings.data.tags(of: message)
+            if !tags.isEmpty {
+                Button { showTags = true } label: { TagChips(tags: tags, small: false) }
+                    .buttonStyle(.plain)
+            }
 
             HStack(alignment: .center, spacing: 12) {
                 Avatar(name: message.senderDisplay, email: message.fromAddress, size: 44)
@@ -213,7 +268,7 @@ struct MessageDetailView: View {
             ReadingView(text: showQuoted ? content.full : content.main)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
         } else if let html = message.htmlBody {
-            let allowRemote = settings.data.loadRemoteImages || allowImagesOnce
+            let allowRemote = !blocksImages
             let hasQuoted = HTMLComposer.hasQuotedParts(html)
             HTMLMessageView(html: html, reading: settings.data.reading, theme: theme,
                             dominantRTL: message.bodyText.isRTL, allowRemoteContent: allowRemote,
@@ -226,13 +281,6 @@ struct MessageDetailView: View {
             }
             .frame(height: webHeight)
             if hasQuoted { quotedToggle(signature: false, quoted: true) }
-            if !allowRemote, html.range(of: "<img", options: .caseInsensitive) != nil {
-                Button { allowImagesOnce = true } label: {
-                    Label("Load remote images", systemImage: "photo")
-                }
-                .font(.footnote)
-                .buttonStyle(.bordered)
-            }
         }
     }
 
@@ -288,11 +336,8 @@ struct MessageDetailView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            ForEach(settings.data.messageToolbar) { action in
-                if action != .readingMode || message.htmlBody != nil {
-                    Button { perform(action) } label: { Image(systemName: icon(for: action)) }
-                        .accessibilityLabel(Text(action.title))
-                }
+            ForEach(settings.data.messageToolbar.filter(isAvailable)) { action in
+                actionButton(action, bar: .top)
             }
         }
         ToolbarItemGroup(placement: .bottomBar) {
@@ -303,40 +348,149 @@ struct MessageDetailView: View {
                 }
                 Spacer()
             }
-            if message.mailboxRole == MailboxRole.drafts.rawValue {
-                Button { composing = .editDraft(message) } label: {
-                    Label("Edit draft", systemImage: "square.and.pencil")
-                }
-            } else {
-                Button { composing = .reply(to: message, all: false, account: mail.account(message.accountID)) } label: {
-                    Label("Reply", systemImage: "arrowshape.turn.up.left")
-                }
+            ForEach(settings.data.bottomToolbar.filter(isAvailable)) { action in
+                actionButton(action, bar: .bottom)
+                Spacer()
             }
-            Spacer()
-            Button { toggleTranslation() } label: {
-                Label("Translate", systemImage: "translate")
-            }
-            Spacer()
             Menu {
-                Button { summarize() } label: { Label("Summarize", systemImage: "text.badge.star") }
-                Button { showReplyPrompt = true } label: { Label("Reply with AI", systemImage: "wand.and.stars") }
-                Button { extractTasks() } label: { Label("Find tasks", systemImage: "checklist") }
+                moreMenu
+                Section {
+                    Button { settingsPage = .buttons(.bottom) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
+                }
+            } label: { Label("More", systemImage: "ellipsis.circle") }
+        }
+    }
+
+    /// Buttons that make no sense for this message are left out.
+    private func isAvailable(_ action: MessageAction) -> Bool {
+        switch action {
+        case .readingMode: message.htmlBody != nil
+        case .tags: !settings.data.mailTags.isEmpty
+        default: true
+        }
+    }
+
+    private func title(for action: MessageAction) -> LocalizedStringKey {
+        if action == .reply && message.mailboxRole == MailboxRole.drafts.rawValue { return "Edit draft" }
+        return action.title
+    }
+
+    /// Tap runs the action; holding the button opens its settings.
+    @ViewBuilder
+    private func actionButton(_ action: MessageAction, bar: MessageBar) -> some View {
+        if action == .ai {
+            Menu {
+                aiMenuItems
+                Section {
+                    Button { settingsPage = .ai } label: { Label("AI providers", systemImage: "gearshape") }
+                    Button { settingsPage = .buttons(bar) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
+                }
             } label: {
                 Label("AI", systemImage: "sparkles")
             }
-            Spacer()
-            Menu { moreMenu } label: { Label("More", systemImage: "ellipsis.circle") }
+        } else {
+            Menu {
+                if let page = SettingsPage.for(action) {
+                    Button { settingsPage = page } label: { Label(page.title, systemImage: "gearshape") }
+                }
+                Button { settingsPage = .buttons(bar) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
+            } label: {
+                Label { Text(title(for: action)) } icon: { Image(systemName: icon(for: action)) }
+            } primaryAction: {
+                perform(action)
+            }
+            .disabled((action == .previous || action == .next) && neighbor(action == .previous ? -1 : 1) == nil)
+            .accessibilityLabel(Text(title(for: action)))
         }
+    }
+
+    @ViewBuilder
+    private var aiMenuItems: some View {
+        Button { summarize() } label: { Label("Summarize", systemImage: "text.badge.star") }
+        Button { showReplyPrompt = true } label: { Label("Reply with AI", systemImage: "wand.and.stars") }
+        Button { extractTasks() } label: { Label("Find tasks", systemImage: "checklist") }
+        Button { toggleTranslation() } label: { Label("Translate", systemImage: "translate") }
+    }
+
+    // MARK: Floating bar
+
+    /// Buttons shown in the floating bar right now (translate only for mail in another language).
+    private var floatingActions: [MessageAction] {
+        settings.data.floatingToolbar.filter(isAvailable).filter { action in
+            switch action {
+            case .translate: showTranslation || shouldOfferTranslation || (detectedLanguage.map { !$0.hasPrefix(settings.data.translationTarget) } ?? false)
+            case .previous, .next: !(neighbor(-1) == nil && neighbor(1) == nil)
+            default: true
+            }
+        }
+    }
+
+    private var floatingBar: some View {
+        HStack(spacing: 2) {
+            ForEach(floatingActions) { action in
+                if action == .ai {
+                    actionButton(action, bar: .floating)
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 40)
+                } else {
+                    Menu {
+                        if let page = SettingsPage.for(action) {
+                            Button { settingsPage = page } label: { Label(page.title, systemImage: "gearshape") }
+                        }
+                        Button { settingsPage = .buttons(.floating) } label: {
+                            Label("Customize buttons…", systemImage: "slider.horizontal.3")
+                        }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: icon(for: action))
+                            // Language-aware: shows which language the e-mail is in.
+                            if action == .translate, let lang = detectedLanguage, !showTranslation {
+                                Text(verbatim: String(lang.prefix(2)).uppercased()).font(.caption2.weight(.bold))
+                            }
+                        }
+                        .frame(minWidth: 44, minHeight: 40)
+                    } primaryAction: {
+                        perform(action)
+                    }
+                    .disabled((action == .previous || action == .next) && neighbor(action == .previous ? -1 : 1) == nil)
+                    .accessibilityLabel(Text(title(for: action)))
+                }
+            }
+        }
+        .font(.system(size: 17, weight: .medium))
+        .foregroundStyle(theme.accent)
+        .padding(.horizontal, 8)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(theme.separator.opacity(0.5), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
     }
 
     @ViewBuilder
     private var moreMenu: some View {
         Section {
+            if message.mailboxRole == MailboxRole.drafts.rawValue {
+                Button { composing = .editDraft(message) } label: { Label("Edit draft", systemImage: "square.and.pencil") }
+            }
+            Button { composing = .reply(to: message, all: false, account: mail.account(message.accountID)) } label: {
+                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            }
             Button { composing = .reply(to: message, all: true, account: mail.account(message.accountID)) } label: {
                 Label("Reply all", systemImage: "arrowshape.turn.up.left.2")
             }
             Button { composing = .forward(message, account: mail.account(message.accountID)) } label: {
                 Label("Forward", systemImage: "arrowshape.turn.up.right")
+            }
+        }
+        Section {
+            Menu { aiMenuItems } label: { Label("AI", systemImage: "sparkles") }
+            Button { mail.toggleFlag(message) } label: {
+                Label(message.isFlagged ? "Unflag" : "Flag", systemImage: message.isFlagged ? "flag.slash" : "flag")
+            }
+            if neighbor(-1) != nil || neighbor(1) != nil {
+                Button { perform(.previous) } label: { Label("Previous e-mail", systemImage: "chevron.up") }
+                    .disabled(neighbor(-1) == nil)
+                Button { perform(.next) } label: { Label("Next e-mail", systemImage: "chevron.down") }
+                    .disabled(neighbor(1) == nil)
             }
         }
         Section {
@@ -348,6 +502,7 @@ struct MessageDetailView: View {
                 Task { await calendar.requestAccess(); showEventEditor = true }
             } label: { Label("Add to calendar", systemImage: "calendar.badge.plus") }
             Button { showComments = true } label: { Label("Add comment", systemImage: "text.bubble") }
+            Button { showTags = true } label: { Label("Tags", systemImage: "tag") }
         }
         Section {
             Button {
@@ -412,9 +567,14 @@ struct MessageDetailView: View {
                                   sourceUID: message.uid, sourceSubject: message.subject)
         case .replyAll: composing = .reply(to: message, all: true, account: mail.account(message.accountID))
         case .forward: composing = .forward(message, account: mail.account(message.accountID))
-        case .reply: composing = .reply(to: message, all: false, account: mail.account(message.accountID))
+        case .reply:
+            composing = message.mailboxRole == MailboxRole.drafts.rawValue
+                ? .editDraft(message) : .reply(to: message, all: false, account: mail.account(message.accountID))
         case .calendar: Task { await calendar.requestAccess(); showEventEditor = true }
-        case .ai, .previous, .next, .tags: break
+        case .tags: showTags = true
+        case .previous: if let m = neighbor(-1) { onNavigate(m) }
+        case .next: if let m = neighbor(1) { onNavigate(m) }
+        case .ai: summarize()
         }
     }
 
@@ -588,6 +748,58 @@ struct EventEditView: UIViewControllerRepresentable {
         init(onDone: @escaping () -> Void) { self.onDone = onDone }
         func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
             onDone()
+        }
+    }
+}
+
+// MARK: - Settings reached by holding a button
+
+enum SettingsPage: Identifiable {
+    case translation, speech, ai, tags, undo, reading, signatures
+    case buttons(MessageBar)
+
+    var id: String {
+        if case .buttons(let bar) = self { return "buttons-\(bar.rawValue)" }
+        return String(describing: self)
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .translation: "Translation settings"
+        case .speech: "Read aloud settings"
+        case .ai: "AI providers"
+        case .tags: "Edit tags…"
+        case .undo: "Undo settings"
+        case .reading: "Reading settings"
+        case .signatures: "Signatures"
+        case .buttons: "Customize buttons…"
+        }
+    }
+
+    static func `for`(_ action: MessageAction) -> SettingsPage? {
+        switch action {
+        case .translate: .translation
+        case .readAloud: .speech
+        case .summarize, .ai: .ai
+        case .tags: .tags
+        case .delete, .archive, .move: .undo
+        case .readingMode: .reading
+        case .reply, .replyAll, .forward: .signatures
+        default: nil
+        }
+    }
+
+    @MainActor @ViewBuilder
+    var view: some View {
+        switch self {
+        case .translation: TranslationSettingsView()
+        case .speech: SpeechSettingsView()
+        case .ai: AIProvidersView()
+        case .tags: TagSettingsView()
+        case .undo: UndoSettingsView()
+        case .reading: ReadingSettingsView()
+        case .signatures: SignaturesSettingsView()
+        case .buttons(let bar): MessageToolbarSettingsView(bar: bar)
         }
     }
 }

@@ -193,7 +193,8 @@ actor IMAPClient {
                 isRead: flags.contains("\\Seen"),
                 isFlagged: flags.contains("\\Flagged"),
                 messageID: h["message-id"],
-                hasAttachments: attached)
+                hasAttachments: attached,
+                keywords: SystemKeywords.filter(flags.split(separator: " ").map(String.init)))
         }
         .sorted { $0.date > $1.date }
     }
@@ -356,6 +357,10 @@ actor IMAPProvider: MailProvider {
 
     func move(_ remoteID: String, from: String, to: String) async throws {
         try await withSession { try await $0.move(uid: remoteID, from: from, to: to) }
+    }
+
+    func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {
+        try await withSession { try await $0.store(uid: remoteID, mailbox: mailbox, flag: tag.keyword, add: on) }
     }
 
     func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {

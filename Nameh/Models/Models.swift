@@ -142,6 +142,8 @@ final class MailMessage {
     var translatedText: String?
     var translatedLanguage: String?
     var aiSummary: String?
+    /// Tags as the server stores them (keywords, label or category names).
+    var tags: [String] = []
     @Relationship(deleteRule: .cascade, inverse: \MailComment.message) var comments: [MailComment] = []
 
     init(uid: String, accountID: UUID, remoteID: String, mailbox: String, mailboxRole: String,

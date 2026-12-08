@@ -270,6 +270,8 @@ struct SettingsData: Codable, Equatable {
     var showFloatingToolbar = true
     /// Buttons at the bottom of an open e-mail (the ••• menu is always last).
     var bottomToolbar: [MessageAction] = [.reply, .translate, .ai]
+    /// Senders whose e-mails always load remote images (lowercased addresses).
+    var trustedImageSenders: [String] = []
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -325,6 +327,7 @@ extension SettingsData {
         d.floatingToolbar = c.value(.floatingToolbar) ?? d.floatingToolbar
         d.showFloatingToolbar = c.value(.showFloatingToolbar) ?? d.showFloatingToolbar
         d.bottomToolbar = c.value(.bottomToolbar) ?? d.bottomToolbar
+        d.trustedImageSenders = c.value(.trustedImageSenders) ?? d.trustedImageSenders
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

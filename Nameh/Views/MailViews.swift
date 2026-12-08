@@ -74,7 +74,9 @@ struct MailRootView: View {
                 }
         } detail: {
             if let message = selectedMessage {
-                MessageDetailView(message: message) { selectedMessage = nil }
+                MessageDetailView(message: message, onClose: { selectedMessage = nil },
+                                  neighbor: { step in neighbor(of: message, step: step) },
+                                  onNavigate: { selectedMessage = $0 })
                     .id(message.uid)
             } else {
                 ContentUnavailableView("No message selected", systemImage: "envelope.open")
@@ -82,6 +84,14 @@ struct MailRootView: View {
         }
         .sheet(item: $composing) { ComposeView(context: $0) }
         .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
+    }
+
+    /// The message before (-1) or after (+1) this one in the list on screen.
+    private func neighbor(of message: MailMessage, step: Int) -> MailMessage? {
+        let order = mail.listOrder
+        guard let i = order.firstIndex(of: message.uid), order.indices.contains(i + step) else { return nil }
+        let uid = order[i + step]
+        return try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
     }
 
     /// Opens the e-mail a notification or an assistant link points to.
@@ -113,6 +123,18 @@ struct MailboxSidebar: View {
                 Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
             }
             .listRowBackground(theme.surface)
+
+            if !settings.data.mailTags.isEmpty {
+                Section(isExpanded: expansion("tags", Self.tagsSectionID, default: true)) {
+                    ForEach(settings.data.mailTags) { tag in
+                        Label { Text(verbatim: tag.name) } icon: { Image(systemName: "tag.fill").foregroundStyle(tag.color) }
+                            .tag(MailboxSelection.tag(tag.id))
+                    }
+                } header: {
+                    Text("Tags")
+                }
+                .listRowBackground(theme.surface)
+            }
 
             ForEach(accounts) { account in
                 let boxes = mail.mailboxes[account.id] ?? []
@@ -216,6 +238,8 @@ struct MailboxSidebar: View {
         }
     }
 
+    private static let tagsSectionID = UUID(uuidString: "00000000-0000-0000-0000-000000007A65")!
+
     /// Open/closed state of account sections and folder groups, remembered between launches.
     private func expansion(_ kind: String, _ id: UUID, default open: Bool) -> Binding<Bool> {
         let key = "\(kind):\(id.uuidString)"
@@ -258,6 +282,9 @@ struct MessageListView: View {
             predicate = #Predicate { $0.isFlagged == true }
         case .mailbox(let accountID, let id, _):
             predicate = #Predicate { $0.accountID == accountID && $0.mailbox == id }
+        case .tag:
+            // Tags are a list; SwiftData cannot search inside it, so the filtering happens below.
+            predicate = #Predicate { !$0.tags.isEmpty }
         }
         _messages = Query(filter: predicate, sort: \MailMessage.date, order: .reverse)
     }
@@ -265,11 +292,19 @@ struct MessageListView: View {
     private var filtered: [MailMessage] {
         let q = search.trimmed.persianNormalized
         // Hidden accounts/folders stay out of combined views and search; opening the folder itself still shows it.
-        let base: [MailMessage]
+        var base: [MailMessage]
         if case .mailbox(let a, let id, _) = selection, settings.isHidden(account: a, mailbox: id) {
             base = messages
         } else {
             base = messages.filter { !settings.isHidden($0) }
+        }
+        let undoable = mail.hiddenUIDs
+        if !undoable.isEmpty { base = base.filter { !undoable.contains($0.uid) } }
+        if case .tag(let id) = selection {
+            guard let tag = settings.data.mailTags.first(where: { $0.id == id }) else { return [] }
+            return base.filter { m in m.tags.contains { tag.matches($0) } }.filter { m in
+                q.isEmpty || [m.subject, m.senderDisplay, m.fromAddress, m.preview].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
+            }
         }
         guard !q.isEmpty else { return base }
         return base.filter { m in
@@ -285,6 +320,7 @@ struct MessageListView: View {
         switch selection {
         case .allInboxes: Text("All Inboxes")
         case .flagged: Text("Flagged")
+        case .tag(let id): Text(verbatim: settings.data.mailTags.first { $0.id == id }?.name ?? "")
         case .mailbox(let accountID, let id, _):
             mail.mailboxes[accountID]?.first { $0.id == id }?.title ?? Text(verbatim: id)
         }
@@ -465,6 +501,10 @@ struct MessageListView: View {
         .onChange(of: selection) { selecting = false; picked = [] }
         .refreshable { await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
+        // The order on screen, for "previous / next e-mail" in the message view.
+        .onChange(of: groups.flatMap { $0.threads.flatMap { $0.messages.map(\.uid) } }, initial: true) { _, order in
+            mail.listOrder = order
+        }
         .sheet(item: $senderQuery) { SenderMessagesView(query: $0) }
     }
 
@@ -492,11 +532,18 @@ struct MessageListView: View {
                 Spacer()
                 bulkButton("folder", "Move to…") { moving = items }
                 Spacer()
-                bulkButton("archivebox", "Archive") { for m in items { mail.archive(m) }; done() }
+                if !settings.data.mailTags.isEmpty {
+                    Menu { TagMenuItems(messages: items) } label: {
+                        Image(systemName: "tag").font(.system(size: 20))
+                    }
+                    .accessibilityLabel(Text("Tags"))
+                    Spacer()
+                }
+                bulkButton("archivebox", "Archive") { mail.archive(items); done() }
                 Spacer()
                 bulkButton("trash", "Delete", role: .destructive) {
                     if let s = selectedMessage, picked.contains(s) { selectedMessage = nil }
-                    for m in items { mail.delete(m) }
+                    mail.delete(items)
                     done()
                 }
             }
@@ -571,6 +618,9 @@ struct MessageListView: View {
                     Button { mail.move(message, to: inbox.id) } label: { Label("Move to Inbox", systemImage: "tray.and.arrow.down") }
                 }
                 Button { moving = [message] } label: { Label("Move to…", systemImage: "folder") }
+                if !settings.data.mailTags.isEmpty {
+                    Menu { TagMenuItems(messages: [message]) } label: { Label("Tags", systemImage: "tag") }
+                }
                 Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
                 Button(role: .destructive) {
                     if selectedMessage == message { selectedMessage = nil }
@@ -649,6 +699,8 @@ struct MessageRow: View {
                 BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
                     .appFont(.subheadline, weight: message.isRead ? .regular : .medium)
                     .lineLimit(1)
+                let tags = settings.data.tags(of: message)
+                if !tags.isEmpty { TagChips(tags: tags) }
                 if !message.preview.isEmpty, previewLines > 0 {
                     BidiText(message.preview)
                         .appFont(.subheadline)
@@ -780,7 +832,7 @@ struct MoveToFolderSheet: View {
                     Section {
                         ForEach(mail.mailboxes[accountID] ?? []) { box in
                             Button {
-                                for m in messages where m.accountID == accountID && m.mailbox != box.id { mail.move(m, to: box.id) }
+                                mail.move(messages.filter { $0.accountID == accountID && $0.mailbox != box.id }, to: box.id)
                                 dismiss()
                                 onDone()
                             } label: {

@@ -6,6 +6,8 @@ enum MailboxSelection: Hashable {
     case allInboxes
     case flagged
     case mailbox(account: UUID, id: String, role: MailboxRole)
+    /// Every message carrying this tag (by MailTag id).
+    case tag(UUID)
 }
 
 /// Owns providers, syncs remote mailboxes into SwiftData and performs user actions optimistically.
@@ -23,6 +25,20 @@ final class MailStore {
 
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var providers: [UUID: any MailProvider] = [:]
+    @ObservationIgnored private var pendingTags: Set<String> = []
+
+    // MARK: Undo
+    /// The bar at the bottom of the screen ("Deleted · Undo", "Sending… · Undo").
+    var undoBanner: UndoBanner?
+    /// Messages already gone from the lists whose server change waits for the undo time.
+    var hiddenUIDs: Set<String> = []
+    /// Message uids in the order the list shows them.
+    @ObservationIgnored var listOrder: [String] = []
+    /// A message whose sending was undone, to reopen in the composer.
+    var reopenCompose: ComposeContext?
+    @ObservationIgnored private var pending: [UUID: PendingChange] = [:]
+    /// Seconds to wait; set from the settings.
+    @ObservationIgnored var undoSeconds = 5
     private let pageSize = 60
 
     func attach(_ context: ModelContext) {
@@ -180,6 +196,7 @@ final class MailStore {
             if let m = byUID[uid] {
                 m.isRead = r.isRead
                 m.isFlagged = r.isFlagged
+                if let k = r.keywords, !pendingTags.contains(m.uid) { m.tags = k }
                 if r.hasAttachments { m.hasAttachments = true }
                 if !m.hasBody, !r.preview.isEmpty { m.preview = r.preview }
             } else {
@@ -188,6 +205,7 @@ final class MailStore {
                                     toAddresses: r.to, ccAddresses: r.cc, subject: r.subject, preview: r.preview,
                                     date: r.date, isRead: r.isRead, isFlagged: r.isFlagged, messageIDHeader: r.messageID)
                 m.hasAttachments = r.hasAttachments
+                m.tags = r.keywords ?? []
                 context.insert(m)
                 byUID[uid] = m
                 inserted.append(m)
@@ -224,7 +242,7 @@ final class MailStore {
         switch selection {
         case .allInboxes:
             return accounts().compactMap { a in mailboxes[a.id]?.first { $0.role == .inbox }.map { (a.id, $0) } }
-        case .flagged:
+        case .flagged, .tag:
             return []
         case .mailbox(let accountID, let id, _):
             return mailboxes[accountID]?.first { $0.id == id }.map { [(accountID, $0)] } ?? []
@@ -286,6 +304,7 @@ final class MailStore {
                                 toAddresses: r.to, ccAddresses: r.cc, subject: r.subject, preview: r.preview,
                                 date: r.date, isRead: r.isRead, isFlagged: r.isFlagged, messageIDHeader: r.messageID)
             m.hasAttachments = r.hasAttachments
+            m.tags = r.keywords ?? []
             context.insert(m)
             added += 1
         }
@@ -347,29 +366,144 @@ final class MailStore {
         remote(m) { try await $0.setFlags(id, in: box, read: nil, flagged: flagged) }
     }
 
-    func delete(_ m: MailMessage) {
-        let trash = mailboxes[m.accountID]?.first { $0.role == .trash }?.id
-        let (id, box) = (m.remoteID, m.mailbox)
-        remote(m) { try await $0.delete(id, in: box, trash: trash) }
-        context?.delete(m)
-        try? context?.save()
-    }
-
-    func archive(_ m: MailMessage) {
-        let isGmail = account(m.accountID)?.kind == .gmail
-        let target = isGmail ? "" : mailboxes[m.accountID]?.first { $0.role == .archive || $0.role == .all }?.id
-        guard let target else {
-            errors[m.accountID] = String(localized: "This account has no Archive folder.")
-            return
+    /// What the server stores for a tag: Gmail labels and Outlook categories use the name, IMAP/JMAP the keyword.
+    func tagValue(_ tag: MailTag, accountID: UUID) -> String {
+        switch account(accountID)?.kind {
+        case .gmail, .microsoft: tag.name
+        default: tag.keyword
         }
-        move(m, to: target)
     }
 
-    func move(_ m: MailMessage, to destination: String) {
-        let (id, box) = (m.remoteID, m.mailbox)
-        remote(m) { try await $0.move(id, from: box, to: destination) }
-        context?.delete(m)
+    func hasTag(_ m: MailMessage, _ tag: MailTag) -> Bool {
+        m.tags.contains { $0.caseInsensitiveCompare(tag.keyword) == .orderedSame || $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+    }
+
+    func setTag(_ tag: MailTag, on: Bool, for m: MailMessage) {
+        let value = tagValue(tag, accountID: m.accountID)
+        m.tags.removeAll { $0.caseInsensitiveCompare(tag.keyword) == .orderedSame || $0.caseInsensitiveCompare(tag.name) == .orderedSame }
+        if on { m.tags.append(value) }
         try? context?.save()
+        let (id, box, all, uid) = (m.remoteID, m.mailbox, m.tags, m.uid)
+        // A sync that started before the change must not put the old tags back.
+        pendingTags.insert(uid)
+        guard let provider = provider(for: m.accountID) else { pendingTags.remove(uid); return }
+        let accountID = m.accountID
+        Task {
+            do { try await provider.setTag(id, in: box, tag: tag, on: on, all: all) }
+            catch { self.errors[accountID] = error.localizedDescription }
+            self.pendingTags.remove(uid)
+        }
+    }
+
+    func delete(_ m: MailMessage) { delete([m]) }
+    func archive(_ m: MailMessage) { archive([m]) }
+    func move(_ m: MailMessage, to destination: String) { move([m], to: destination) }
+
+    func delete(_ list: [MailMessage]) {
+        let title = list.count == 1 ? String(localized: "Deleted") : String(localized: "\(list.count) messages deleted")
+        withUndo(list, title: title) { store, m in
+            let trash = store.mailboxes[m.accountID]?.first { $0.role == .trash }?.id
+            let (id, box) = (m.remoteID, m.mailbox)
+            store.remote(m) { try await $0.delete(id, in: box, trash: trash) }
+        }
+    }
+
+    func archive(_ list: [MailMessage]) {
+        var ok: [MailMessage] = []
+        for m in list {
+            if archiveTarget(m.accountID) != nil { ok.append(m) }
+            else { errors[m.accountID] = String(localized: "This account has no Archive folder.") }
+        }
+        let title = ok.count == 1 ? String(localized: "Archived") : String(localized: "\(ok.count) messages archived")
+        withUndo(ok, title: title) { store, m in
+            guard let target = store.archiveTarget(m.accountID) else { return }
+            let (id, box) = (m.remoteID, m.mailbox)
+            store.remote(m) { try await $0.move(id, from: box, to: target) }
+        }
+    }
+
+    func move(_ list: [MailMessage], to destination: String) {
+        let title = list.count == 1 ? String(localized: "Moved") : String(localized: "\(list.count) messages moved")
+        withUndo(list, title: title) { store, m in
+            let (id, box) = (m.remoteID, m.mailbox)
+            store.remote(m) { try await $0.move(id, from: box, to: destination) }
+        }
+    }
+
+    private func archiveTarget(_ accountID: UUID) -> String? {
+        account(accountID)?.kind == .gmail ? "" : mailboxes[accountID]?.first { $0.role == .archive || $0.role == .all }?.id
+    }
+
+    /// Hides the messages at once; the server is changed (and the local copies removed) when the undo time is over.
+    private func withUndo(_ list: [MailMessage], title: String, commit: @escaping (MailStore, MailMessage) -> Void) {
+        guard !list.isEmpty else { return }
+        let finish: () -> Void = { [weak self] in
+            guard let self else { return }
+            for m in list where !m.isDeleted {
+                commit(self, m)
+                self.hiddenUIDs.remove(m.uid)
+                self.context?.delete(m)
+            }
+            try? self.context?.save()
+        }
+        guard undoSeconds > 0 else { finish(); return }
+        let uids = list.map(\.uid)
+        hiddenUIDs.formUnion(uids)
+        let id = UUID()
+        let seconds = undoSeconds
+        let task = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.commitPending(id)
+        }
+        pending[id] = PendingChange(finish: finish, task: task)
+        undoBanner = UndoBanner(id: id, title: title, deadline: .now.addingTimeInterval(TimeInterval(seconds))) { [weak self] in
+            guard let self, let change = self.pending.removeValue(forKey: id) else { return }
+            change.task.cancel()
+            self.hiddenUIDs.subtract(uids)
+        }
+    }
+
+    private func commitPending(_ id: UUID) {
+        guard let change = pending.removeValue(forKey: id) else { return }
+        change.finish()
+        if undoBanner?.id == id { undoBanner = nil }
+    }
+
+    /// Carries out everything still waiting (the app is going to the background).
+    func flushPending() {
+        for id in Array(pending.keys) {
+            pending[id]?.task.cancel()
+            commitPending(id)
+        }
+        undoBanner = nil
+    }
+
+    /// Sends after `delay` seconds unless the user taps Undo; then the message reopens in the composer.
+    func scheduleSend(_ message: OutgoingMessage, accountID: UUID, delay: Int, reopen: ComposeContext) {
+        let id = UUID()
+        let task = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.pending.removeValue(forKey: id)
+            if self.undoBanner?.id == id { self.undoBanner = nil }
+            do {
+                try await self.send(message, accountID: accountID)
+            } catch {
+                self.undoBanner = UndoBanner(id: UUID(), title: String(localized: "Sending failed: \(error.localizedDescription)"),
+                                             deadline: .now.addingTimeInterval(15), actionTitle: String(localized: "Edit")) { [weak self] in
+                    self?.reopenCompose = reopen
+                }
+            }
+        }
+        pending[id] = PendingChange(finish: { [weak self] in
+            Task { try? await self?.send(message, accountID: accountID) }
+        }, task: task)
+        undoBanner = UndoBanner(id: id, title: String(localized: "Sending…"), deadline: .now.addingTimeInterval(TimeInterval(delay))) { [weak self] in
+            guard let self, let change = self.pending.removeValue(forKey: id) else { return }
+            change.task.cancel()
+            self.reopenCompose = reopen
+        }
     }
 
     func send(_ message: OutgoingMessage, accountID: UUID) async throws {
@@ -391,4 +525,18 @@ final class MailStore {
     static func testConnection(_ snapshot: AccountSnapshot) async throws {
         try await withTimeout(15) { _ = try await MailProviderFactory.make(snapshot).mailboxes() }
     }
+}
+
+/// What the undo bar shows. `action` runs when its button is tapped.
+struct UndoBanner: Identifiable {
+    let id: UUID
+    var title: String
+    var deadline: Date
+    var actionTitle = String(localized: "Undo")
+    var action: () -> Void
+}
+
+private struct PendingChange {
+    var finish: () -> Void
+    var task: Task<Void, Never>
 }

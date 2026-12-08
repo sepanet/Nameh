@@ -73,6 +73,7 @@ struct BackupFile: Codable {
         var comments: [CommentRecord]
         var plainBody, htmlBody: String?
         var raw: Data?
+        var tags: [String]? = nil
     }
 }
 
@@ -165,7 +166,8 @@ final class BackupService {
                              hasAttachments: m.hasAttachments, messageID: m.messageIDHeader,
                              translatedText: m.translatedText, translatedLanguage: m.translatedLanguage, aiSummary: m.aiSummary,
                              comments: m.comments.map { .init(id: $0.id, text: $0.text, createdAt: $0.createdAt) },
-                             plainBody: full ? m.plainBody : nil, htmlBody: full ? m.htmlBody : nil, raw: full ? m.rawSource : nil)
+                             plainBody: full ? m.plainBody : nil, htmlBody: full ? m.htmlBody : nil, raw: full ? m.rawSource : nil,
+                             tags: m.tags.isEmpty ? nil : m.tags)
             },
             chats: ChatArchive.shared.chats,
             secrets: secrets)
@@ -286,6 +288,7 @@ final class BackupService {
                 if m.aiSummary == nil { m.aiSummary = r.aiSummary }
                 if m.plainBody == nil, m.htmlBody == nil { m.plainBody = r.plainBody; m.htmlBody = r.htmlBody }
                 if m.rawSource == nil { m.rawSource = r.raw }
+                if m.tags.isEmpty, let tags = r.tags { m.tags = tags }
                 let have = Set(m.comments.map(\.id))
                 for c in r.comments where !have.contains(c.id) {
                     let comment = MailComment(text: c.text, message: m)

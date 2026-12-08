@@ -16,6 +16,10 @@ struct ComposeContext: Identifiable {
     var startWithAI = false
     /// The message being answered or forwarded, given to the AI as context.
     var originalText: String?
+    /// Files already attached (when a message comes back after Undo send).
+    var attachments: [OutgoingPart] = []
+    /// Came back after Undo send: the text already has its signature.
+    var restored = false
 
     @MainActor static func reply(to m: MailMessage, all: Bool, account: MailAccount?) -> ComposeContext {
         var c = ComposeContext()
@@ -97,6 +101,7 @@ struct ComposeView: View {
 
     init(context: ComposeContext) {
         _draft = State(initialValue: context)
+        _attachments = State(initialValue: context.attachments)
     }
 
     private var account: MailAccount? {
@@ -206,7 +211,7 @@ struct ComposeView: View {
             }
             .onAppear {
                 // New messages, replies and forwards get the signature; drafts being continued already have theirs.
-                if let signature = automaticSignature,
+                if !draft.restored, let signature = automaticSignature,
                    draft.body.isEmpty || (settings.data.signatureInReplies && draft.originalText != nil) {
                     DispatchQueue.main.async { insertSignature(signature) }
                 }
@@ -592,6 +597,19 @@ struct ComposeView: View {
 
     private func send() async {
         guard let account else { return }
+        let delay = settings.data.sendDelay
+        if delay > 0 {
+            // Waits with a countdown so the user can take it back.
+            var again = draft
+            again.body = editor.plainText
+            again.attachments = attachments
+            again.startWithAI = false
+            again.restored = true
+            again.accountID = account.id
+            mail.scheduleSend(buildMessage(account), accountID: account.id, delay: delay, reopen: again)
+            dismiss()
+            return
+        }
         sending = true
         errorText = nil
         do {
