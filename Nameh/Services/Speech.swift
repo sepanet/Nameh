@@ -278,7 +278,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             return try await EdgeTTS.synthesize(text, voice: azureVoice(lang), lang: lang)
 
         case .googleFree:
-            if googleUnsupported.contains(lang) {
+            if SpeechEngine.googleUnsupported.contains(lang) {
                 throw MailError.unsupported(String(localized: "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility."))
             }
             // Same public endpoint Google Translate's speaker button uses (unofficial, short texts only).
