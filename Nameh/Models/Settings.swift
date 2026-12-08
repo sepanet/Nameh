@@ -309,11 +309,28 @@ final class SettingsStore {
         } else {
             data = SettingsData()
         }
+        applyBundleLanguage()
     }
 
     private func save() {
         if let raw = try? JSONEncoder().encode(data) {
             UserDefaults.standard.set(raw, forKey: Self.storageKey)
+        }
+        applyBundleLanguage()
+    }
+
+    /// Texts built in code (String(localized:)) follow the bundle's language, not SwiftUI's locale.
+    /// Pinning AppleLanguages makes them match the chosen app language from the next launch on.
+    func applyBundleLanguage() {
+        let key = "AppleLanguages"
+        if data.appLanguage == .system {
+            if UserDefaults.standard.object(forKey: "nameh.pinnedLanguage") != nil {
+                UserDefaults.standard.removeObject(forKey: key)
+                UserDefaults.standard.removeObject(forKey: "nameh.pinnedLanguage")
+            }
+        } else if UserDefaults.standard.string(forKey: "nameh.pinnedLanguage") != data.appLanguage.rawValue {
+            UserDefaults.standard.set([data.appLanguage.rawValue], forKey: key)
+            UserDefaults.standard.set(data.appLanguage.rawValue, forKey: "nameh.pinnedLanguage")
         }
     }
 
