@@ -311,23 +311,47 @@ enum MIMEBuilder {
         h.append("MIME-Version: 1.0")
         h.append("X-Mailer: Nameh for iOS")
 
-        let boundary = "nameh-\(UUID().uuidString)"
-        h.append("Content-Type: multipart/alternative; boundary=\"\(boundary)\"")
-        let body = """
-        --\(boundary)\r
-        Content-Type: text/plain; charset=utf-8\r
-        Content-Transfer-Encoding: base64\r
-        \r
-        \(base64(m.body))\r
-        --\(boundary)\r
-        Content-Type: text/html; charset=utf-8\r
-        Content-Transfer-Encoding: base64\r
-        \r
-        \(base64(m.html))\r
-        --\(boundary)--\r
-
-        """
+        let (contentType, body) = bodyPart(m)
+        h.append("Content-Type: \(contentType)")
         return Data((h.joined(separator: "\r\n") + "\r\n\r\n" + body).utf8)
+    }
+
+    /// multipart/mixed (attachments) ⊃ multipart/alternative (text + HTML) ⊃ multipart/related (HTML + inline images).
+    private static func bodyPart(_ m: OutgoingMessage) -> (String, String) {
+        let text = leaf("text/plain; charset=utf-8", base64(m.body))
+        var html = leaf("text/html; charset=utf-8", base64(m.html))
+        if !m.inlineImages.isEmpty {
+            html = multipart("related; type=\"text/html\"", [html] + m.inlineImages.map(filePart))
+        }
+        var root = multipart("alternative", [text, html])
+        if !m.attachments.isEmpty {
+            root = multipart("mixed", [root] + m.attachments.map(filePart))
+        }
+        // `root` starts with its own Content-Type header line; split it off for the message header.
+        let split = root.components(separatedBy: "\r\n\r\n")
+        let header = split[0].replacingOccurrences(of: "Content-Type: ", with: "")
+        return (header, split.dropFirst().joined(separator: "\r\n\r\n"))
+    }
+
+    private static func leaf(_ type: String, _ base64Body: String, extra: [String] = []) -> String {
+        (["Content-Type: \(type)", "Content-Transfer-Encoding: base64"] + extra).joined(separator: "\r\n")
+            + "\r\n\r\n" + base64Body
+    }
+
+    private static func multipart(_ subtype: String, _ parts: [String]) -> String {
+        let boundary = "nameh-\(UUID().uuidString)"
+        var out = "Content-Type: multipart/\(subtype); boundary=\"\(boundary)\"\r\n\r\n"
+        for part in parts { out += "--\(boundary)\r\n" + part + "\r\n" }
+        out += "--\(boundary)--\r\n"
+        return out
+    }
+
+    private static func filePart(_ p: OutgoingPart) -> String {
+        let name = encodeWord(p.filename).replacingOccurrences(of: "\r\n ", with: " ")
+        var extra = ["Content-Disposition: \(p.contentID == nil ? "attachment" : "inline"); filename=\"\(name)\""]
+        if let cid = p.contentID { extra.append("Content-ID: <\(cid)>") }
+        let encoded = p.data.base64EncodedString(options: [.lineLength76Characters, .endLineWithCarriageReturn, .endLineWithLineFeed])
+        return leaf("\(p.mimeType); name=\"\(name)\"", encoded, extra: extra)
     }
 
     /// Each paragraph gets dir="auto" so mixed Persian/English mail is laid out correctly by recipients.

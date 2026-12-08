@@ -1,3 +1,6 @@
 "NSCalendarsFullAccessUsageDescription" = "Nameh affiche vos calendriers et ajoute les événements créés à partir des e-mails.";
 "NSRemindersFullAccessUsageDescription" = "Nameh peut synchroniser les tâches issues des e-mails avec Rappels.";
 "NSLocalNetworkUsageDescription" = "Pour joindre des modèles d’IA ou des serveurs MCP sur votre réseau local.";
+"NSMicrophoneUsageDescription" = "Nameh écoute lorsque vous touchez le micro, pour dicter à l’assistant ce qu’il doit écrire.";
+"NSSpeechRecognitionUsageDescription" = "Nameh transforme votre voix en texte pour l’assistant et les brouillons.";
+"NSPhotoLibraryUsageDescription" = "Nameh ajoute à votre e-mail les photos que vous choisissez.";

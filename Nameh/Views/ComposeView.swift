@@ -1,5 +1,7 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct ComposeContext: Identifiable {
     let id = UUID()
@@ -10,8 +12,12 @@ struct ComposeContext: Identifiable {
     var subject = ""
     var body = ""
     var inReplyTo: String?
+    /// Open the "Write with AI" sheet as soon as the composer appears.
+    var startWithAI = false
+    /// The message being answered or forwarded, given to the AI as context.
+    var originalText: String?
 
-    static func reply(to m: MailMessage, all: Bool, account: MailAccount?) -> ComposeContext {
+    @MainActor static func reply(to m: MailMessage, all: Bool, account: MailAccount?) -> ComposeContext {
         var c = ComposeContext()
         c.accountID = m.accountID
         c.to = m.fromAddress
@@ -24,15 +30,28 @@ struct ComposeContext: Identifiable {
         c.subject = m.subject.lowercased().hasPrefix("re:") ? m.subject : "Re: \(m.subject)"
         c.inReplyTo = m.messageIDHeader
         c.body = "\n\n" + quote(m)
+        c.originalText = AIService.describe(m)
         return c
     }
 
-    static func forward(_ m: MailMessage, account: MailAccount?) -> ComposeContext {
+    @MainActor static func forward(_ m: MailMessage, account: MailAccount?) -> ComposeContext {
         var c = ComposeContext()
         c.accountID = m.accountID
         c.subject = m.subject.lowercased().hasPrefix("fwd:") ? m.subject : "Fwd: \(m.subject)"
         c.body = "\n\n---------- " + String(localized: "Forwarded message") + " ----------\n"
             + "From: \(m.senderDisplay) <\(m.fromAddress)>\nSubject: \(m.subject)\n\n" + m.bodyText
+        c.originalText = AIService.describe(m)
+        return c
+    }
+
+    /// Continue editing a message from the Drafts folder.
+    static func editDraft(_ m: MailMessage) -> ComposeContext {
+        var c = ComposeContext()
+        c.accountID = m.accountID
+        c.to = m.toAddresses.joined(separator: ", ")
+        c.cc = m.ccAddresses.joined(separator: ", ")
+        c.subject = m.subject
+        c.body = m.bodyText
         return c
     }
 
@@ -53,16 +72,23 @@ struct ComposeView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var layoutDirection
 
+    @State private var editor = RichTextController()
     @State private var showCc = false
     @State private var sending = false
+    @State private var savingDraft = false
+    @State private var draftSaved = false
     @State private var errorText: String?
     @State private var aiBusy = false
-    @State private var showAIPrompt = false
-    @State private var aiPrompt = ""
-    @State private var undoBody: String?
+    @State private var showAISheet = false
+    @State private var undoSnapshot: NSAttributedString?
+    @State private var confirmCancel = false
+    @State private var attachments: [OutgoingPart] = []
+    @State private var showPhotos = false
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var showFiles = false
     @FocusState private var focus: Field?
 
-    enum Field { case to, cc, bcc, subject, body }
+    enum Field { case to, cc, bcc, subject }
 
     init(context: ComposeContext) {
         _draft = State(initialValue: context)
@@ -72,60 +98,54 @@ struct ComposeView: View {
         accounts.first { $0.id == draft.accountID } ?? accounts.first
     }
 
-    private var bodyDirection: LayoutDirection {
-        let firstLine = draft.body.trimmed
-        if firstLine.isEmpty { return layoutDirection }
-        return firstLine.isRTL ? .rightToLeft : .leftToRight
+    /// True while the user has not written anything of their own yet.
+    private var ownTextEmpty: Bool {
+        _ = editor.revision
+        return splitBody().own.trimmed.isEmpty && !editor.hasImages
+    }
+
+    private var hasContent: Bool {
+        _ = editor.revision
+        return !draft.to.trimmed.isEmpty || !draft.subject.trimmed.isEmpty || !ownTextEmpty || !attachments.isEmpty
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    if accounts.count > 1 {
-                        row("From") {
-                            Picker("From", selection: Binding(get: { account?.id }, set: { draft.accountID = $0 })) {
-                                ForEach(accounts) { Text(verbatim: $0.email).tag(Optional($0.id)) }
-                            }
-                            .labelsHidden()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                    header
+                    if ownTextEmpty && !aiBusy { startWithAICard }
+                    if aiBusy {
+                        HStack(spacing: 10) { ProgressView(); Text("Writing…").foregroundStyle(theme.secondaryText) }
+                            .padding()
                     }
-                    row("To") {
-                        addressField($draft.to, .to)
-                        Button { withAnimation { showCc.toggle() } } label: {
-                            Image(systemName: showCc ? "chevron.up" : "chevron.down").font(.footnote)
-                        }
-                        .accessibilityLabel(Text("Cc and Bcc"))
-                    }
-                    if showCc {
-                        row("Cc") { addressField($draft.cc, .cc) }
-                        row("Bcc") { addressField($draft.bcc, .bcc) }
-                    }
-                    row("Subject") {
-                        TextField("", text: $draft.subject)
-                            .focused($focus, equals: .subject)
-                            .environment(\.layoutDirection, draft.subject.isEmpty ? layoutDirection : (draft.subject.isRTL ? .rightToLeft : .leftToRight))
-                    }
-                    if aiBusy { ProgressView().padding() }
                     if let errorText {
                         Label(errorText, systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(.orange).padding()
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    TextEditor(text: $draft.body)
-                        .focused($focus, equals: .body)
-                        .appFont(.body)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 340)
-                        .padding(.horizontal, 12)
-                        .environment(\.layoutDirection, bodyDirection)
+                    if !attachments.isEmpty { attachmentList }
+                    RichTextEditor(controller: editor, initialText: draft.body)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(theme.readingBackground.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Divider()
+                    if editor.isFocused {
+                        FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showFiles = true })
+                    } else {
+                        bottomBar
+                    }
+                }
+            }
             .navigationTitle(draft.subject.isEmpty ? Text("New message") : Text(verbatim: draft.subject))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if hasContent { confirmCancel = true } else { dismiss() } }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     if sending {
                         ProgressView()
@@ -135,33 +155,164 @@ struct ComposeView: View {
                             .accessibilityLabel(Text("Send"))
                     }
                 }
-                ToolbarItemGroup(placement: .bottomBar) {
-                    aiMenu
-                    Spacer()
-                    if let undoBody {
-                        Button { draft.body = undoBody; self.undoBody = nil } label: {
-                            Label("Undo", systemImage: "arrow.uturn.backward")
+            }
+            .confirmationDialog("Save this message as a draft?", isPresented: $confirmCancel, titleVisibility: .visible) {
+                Button("Save draft") { Task { if await saveDraft() { dismiss() } } }
+                Button("Delete", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            }
+            .sheet(isPresented: $showAISheet) {
+                AIWriteSheet(hasDraft: !ownTextEmpty, isReply: draft.originalText != nil) { description, tone, language in
+                    runCompose(description: description, tone: tone, language: language)
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 6, matching: .images)
+            .onChange(of: photoItems) { _, items in
+                guard !items.isEmpty else { return }
+                Task {
+                    for item in items {
+                        if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                            editor.insertImage(image)
                         }
                     }
+                    photoItems = []
                 }
             }
-            .alert("Write with AI", isPresented: $showAIPrompt) {
-                TextField("Describe the e-mail", text: $aiPrompt)
-                Button("Write") { runAI(String(localized: "Write a complete e-mail based on this description: \(aiPrompt)")) }
-                Button("Cancel", role: .cancel) {}
+            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { addFiles(urls) }
             }
             .onAppear {
-                focus = draft.to.isEmpty ? .to : .body
                 if draft.body.isEmpty, let signature = account?.signature, !signature.isEmpty {
-                    draft.body = "\n\n-- \n" + signature
+                    editor.setText("\n\n-- \n" + signature)
                 }
+                if draft.startWithAI {
+                    draft.startWithAI = false
+                    showAISheet = true
+                } else if draft.to.isEmpty {
+                    focus = .to
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editor.textView?.becomeFirstResponder() }
+                }
+            }
+            .onChange(of: editor.revision) { draftSaved = false }
+        }
+    }
+
+    // MARK: Pieces
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            if accounts.count > 1 {
+                row("From") {
+                    Picker("From", selection: Binding(get: { account?.id }, set: { draft.accountID = $0 })) {
+                        ForEach(accounts) { Text(verbatim: $0.email).tag(Optional($0.id)) }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            row("To") {
+                addressField($draft.to, .to)
+                Button { withAnimation { showCc.toggle() } } label: {
+                    Image(systemName: showCc ? "chevron.up" : "chevron.down").font(.footnote)
+                }
+                .accessibilityLabel(Text("Cc and Bcc"))
+            }
+            if showCc {
+                row("Cc") { addressField($draft.cc, .cc) }
+                row("Bcc") { addressField($draft.bcc, .bcc) }
+            }
+            row("Subject") {
+                TextField("", text: $draft.subject)
+                    .focused($focus, equals: .subject)
+                    .environment(\.layoutDirection, draft.subject.isEmpty ? layoutDirection : (draft.subject.isRTL ? .rightToLeft : .leftToRight))
             }
         }
     }
 
+    private var startWithAICard: some View {
+        Button { showAISheet = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.title2)
+                    .foregroundStyle(theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(draft.originalText == nil ? "Start with AI" : "Reply with AI").font(.headline).foregroundStyle(theme.text)
+                    Text("Say or type what you want; the AI writes the e-mail.")
+                        .font(.caption).foregroundStyle(theme.secondaryText)
+                }
+                Spacer()
+                Image(systemName: "mic.fill").foregroundStyle(theme.secondaryText)
+            }
+            .padding(14)
+            .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var attachmentList: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(attachments) { file in
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc").foregroundStyle(theme.accent)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(verbatim: file.filename).font(.caption).lineLimit(1)
+                            Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
+                                .font(.caption2).foregroundStyle(theme.secondaryText)
+                        }
+                        Button { attachments.removeAll { $0.id == file.id } } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
+                        }
+                        .accessibilityLabel(Text("Remove"))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(theme.surface, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 10)
+        }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 18) {
+            aiMenu
+            Button { showPhotos = true } label: { Image(systemName: "photo") }
+                .accessibilityLabel(Text("Insert picture"))
+            Button { showFiles = true } label: { Image(systemName: "paperclip") }
+                .accessibilityLabel(Text("Attach file"))
+            Button { editor.textView?.becomeFirstResponder() } label: { Image(systemName: "textformat") }
+                .accessibilityLabel(Text("Formatting"))
+            Spacer()
+            if let undoSnapshot {
+                Button { editor.restore(undoSnapshot); self.undoSnapshot = nil } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .accessibilityLabel(Text("Undo"))
+            }
+            Button { Task { await saveDraft() } } label: {
+                if savingDraft {
+                    ProgressView()
+                } else {
+                    Label(draftSaved ? "Saved" : "Save draft", systemImage: draftSaved ? "checkmark" : "square.and.arrow.down")
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline)
+                }
+            }
+            .disabled(savingDraft || account == nil)
+        }
+        .font(.system(size: 19))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
     private var aiMenu: some View {
         Menu {
-            Button { showAIPrompt = true } label: { Label("Write with AI…", systemImage: "wand.and.stars") }
+            Button { showAISheet = true } label: { Label("Write with AI…", systemImage: "wand.and.stars") }
             Divider()
             Button { runAI("Improve clarity and flow without changing the meaning.") } label: {
                 Label("Improve writing", systemImage: "text.badge.checkmark")
@@ -178,8 +329,9 @@ struct ComposeView: View {
                 }
             } label: { Label("Translate to", systemImage: "translate") }
         } label: {
-            Label("AI", systemImage: "sparkles")
+            Image(systemName: "sparkles")
         }
+        .accessibilityLabel(Text("AI"))
         .disabled(aiBusy)
     }
 
@@ -205,15 +357,30 @@ struct ComposeView: View {
             .environment(\.layoutDirection, .leftToRight)
     }
 
+    // MARK: AI
+
+    /// The user's own text, and what follows it (signature, quoted history) which the AI must not touch.
+    private func splitBody() -> (own: String, tail: String) {
+        let content = MailContent(editor.plainText)
+        let tail = [content.signature, content.quoted].compactMap { $0 }.joined(separator: "\n\n")
+        let own = content.main.trimmed.hasPrefix("-- ") ? "" : content.main
+        return (own, tail)
+    }
+
+    private func replaceOwnText(_ text: String, tail: String) {
+        undoSnapshot = editor.snapshot()
+        editor.setText(tail.isEmpty ? text : text + "\n\n" + tail)
+    }
+
     private func runAI(_ instruction: String) {
-        let original = draft.body
+        let (own, tail) = splitBody()
+        guard !own.trimmed.isEmpty else { showAISheet = true; return }
         aiBusy = true
         errorText = nil
         Task {
             do {
-                let result = try await AIService.shared.rewrite(original.isEmpty ? draft.subject : original, instruction: instruction)
-                undoBody = original
-                draft.body = result
+                let result = try await AIService.shared.rewrite(own, instruction: instruction)
+                replaceOwnText(result, tail: tail)
             } catch {
                 errorText = error.localizedDescription
             }
@@ -221,23 +388,158 @@ struct ComposeView: View {
         }
     }
 
-    private func send() async {
-        guard let account else { return }
+    private func runCompose(description: String, tone: String, language: String?) {
+        let (own, tail) = splitBody()
+        aiBusy = true
+        errorText = nil
+        Task {
+            do {
+                let result = try await AIService.shared.composeEmail(description: description, tone: tone, language: language,
+                                                                     context: draft.originalText, existing: own)
+                if draft.subject.trimmed.isEmpty, !result.subject.isEmpty { draft.subject = result.subject }
+                replaceOwnText(result.body, tail: tail)
+            } catch {
+                errorText = error.localizedDescription
+            }
+            aiBusy = false
+        }
+    }
+
+    // MARK: Files
+
+    private func addFiles(_ urls: [URL]) {
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { continue }
+            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            attachments.append(OutgoingPart(filename: url.lastPathComponent, mimeType: mime, data: data))
+        }
+        let total = attachments.reduce(0) { $0 + $1.data.count }
+        if total > 20_000_000 {
+            errorText = String(localized: "Attachments are larger than 20 MB; many mail servers will reject the message.")
+        }
+    }
+
+    // MARK: Send / save
+
+    private func buildMessage(_ account: MailAccount) -> OutgoingMessage {
         func list(_ s: String) -> [String] {
             s.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " }).map { String($0).trimmed }.filter { $0.contains("@") }
         }
-        let message = OutgoingMessage(from: account.email, fromName: account.displayName,
+        let (html, images) = editor.export()
+        var message = OutgoingMessage(from: account.email, fromName: account.displayName,
                                       to: list(draft.to), cc: list(draft.cc), bcc: list(draft.bcc),
-                                      subject: draft.subject, body: draft.body,
+                                      subject: draft.subject, body: editor.plainText,
                                       inReplyTo: draft.inReplyTo, references: draft.inReplyTo)
+        message.htmlBody = html.isEmpty ? nil : html
+        message.inlineImages = images
+        message.attachments = attachments
+        return message
+    }
+
+    @discardableResult
+    private func saveDraft() async -> Bool {
+        guard let account else { return false }
+        savingDraft = true
+        errorText = nil
+        defer { savingDraft = false }
+        do {
+            try await mail.saveDraft(buildMessage(account), accountID: account.id)
+            draftSaved = true
+            return true
+        } catch {
+            errorText = error.localizedDescription
+            return false
+        }
+    }
+
+    private func send() async {
+        guard let account else { return }
         sending = true
         errorText = nil
         do {
-            try await mail.send(message, accountID: account.id)
+            try await mail.send(buildMessage(account), accountID: account.id)
             dismiss()
         } catch {
             errorText = error.localizedDescription
         }
         sending = false
+    }
+}
+
+// MARK: - "Write with AI" sheet
+
+struct AIWriteSheet: View {
+    var hasDraft: Bool
+    var isReply: Bool
+    var onWrite: (_ description: String, _ tone: String, _ language: String?) -> Void
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("compose.aiTone") private var tone = "neutral"
+    @AppStorage("compose.aiLanguage") private var language = ""
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private static let tones: [(id: String, title: LocalizedStringKey, prompt: String)] = [
+        ("neutral", "Neutral", "clear and natural"),
+        ("formal", "Formal", "formal and polite"),
+        ("friendly", "Friendly", "warm and friendly"),
+        ("short", "Short", "brief and direct"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ZStack(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text(isReply ? "e.g. Thank them and say I can come on Tuesday" : "e.g. Ask Sara for the March invoice, politely")
+                                .foregroundStyle(theme.secondaryText)
+                                .padding(.top, 8).padding(.horizontal, 5)
+                        }
+                        TextEditor(text: $text)
+                            .focused($focused)
+                            .frame(minHeight: 110)
+                            .scrollContentBackground(.hidden)
+                            .environment(\.layoutDirection, text.isEmpty ? (settings.data.appLanguage.isRTL ? .rightToLeft : .leftToRight)
+                                                                         : (text.isRTL ? .rightToLeft : .leftToRight))
+                    }
+                    HStack {
+                        DictationButton(text: $text, size: 26)
+                        Text("Tap the microphone and speak").font(.caption).foregroundStyle(theme.secondaryText)
+                    }
+                } header: {
+                    Text(isReply ? "What should the reply say?" : "What should the e-mail say?")
+                } footer: {
+                    if hasDraft { Text("The AI also uses what you have already written.") }
+                }
+                Section {
+                    Picker("Tone", selection: $tone) {
+                        ForEach(Self.tones, id: \.id) { Text($0.title).tag($0.id) }
+                    }
+                    Picker("Language", selection: $language) {
+                        Text("Same as my description").tag("")
+                        ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                    }
+                }
+            }
+            .navigationTitle("Write with AI")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { Dictation.shared.stop(); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Write") {
+                        Dictation.shared.stop()
+                        let t = Self.tones.first { $0.id == tone }?.prompt ?? "clear and natural"
+                        onWrite(text.trimmed, t, language.isEmpty ? nil : language)
+                        dismiss()
+                    }
+                    .disabled(text.trimmed.isEmpty)
+                }
+            }
+            .onAppear { focused = true }
+        }
     }
 }

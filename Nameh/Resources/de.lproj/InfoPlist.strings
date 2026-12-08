@@ -1,3 +1,6 @@
 "NSCalendarsFullAccessUsageDescription" = "Nameh zeigt deine Kalender und fügt Termine hinzu, die du aus E-Mails erstellst.";
 "NSRemindersFullAccessUsageDescription" = "Nameh kann Aufgaben aus E-Mails mit Erinnerungen synchronisieren.";
 "NSLocalNetworkUsageDescription" = "Für KI-Modelle oder MCP-Server in deinem lokalen Netzwerk.";
+"NSMicrophoneUsageDescription" = "Nameh hört zu, wenn du auf das Mikrofon tippst, damit du dem Assistenten sagen kannst, was er schreiben soll.";
+"NSSpeechRecognitionUsageDescription" = "Nameh wandelt Gesprochenes in Text für den Assistenten und E-Mail-Entwürfe um.";
+"NSPhotoLibraryUsageDescription" = "Nameh fügt die ausgewählten Bilder in deine E-Mail ein.";

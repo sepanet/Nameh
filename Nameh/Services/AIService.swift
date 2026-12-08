@@ -112,6 +112,33 @@ final class AIService {
         return try await ask(prompt, system: system, maxTokens: 1500)
     }
 
+    /// Writes a new e-mail (or a reply when `context` holds the original) from the user's description.
+    func composeEmail(description: String, tone: String, language: String?, context: String?, existing: String?) async throws -> (subject: String, body: String) {
+        let langRule = language.map { "Write in \(Prompts.languageName($0))." }
+            ?? "Write in the language the user's description is written in."
+        let system = """
+        You write e-mails on behalf of the user. \(langRule) Tone: \(tone).
+        Answer in exactly this format and nothing else:
+        Subject: <subject line>
+
+        <e-mail body with greeting, paragraphs and sign-off; no signature block>
+        Use plain text; "• " for bullet points. For Persian use correct ی/ک, zero-width non-joiners and Persian punctuation.
+        """
+        var prompt = "What the e-mail should say:\n\(description)"
+        if let existing, !existing.trimmed.isEmpty { prompt += "\n\nDraft the user has started (keep its intent):\n\(existing)" }
+        if let context, !context.trimmed.isEmpty { prompt += "\n\nThe e-mail being answered or forwarded:\n\(context.prefix(6000))" }
+        let raw = try await ask(prompt, system: system, maxTokens: 2500)
+        var lines = raw.components(separatedBy: "\n")
+        var subject = ""
+        if let first = lines.firstIndex(where: { !$0.trimmed.isEmpty }),
+           let r = lines[first].range(of: #"^\**\s*(subject|betreff|objet|asunto|موضوع)\s*\**\s*[:：]\s*"#, options: [.regularExpression, .caseInsensitive]) {
+            subject = String(lines[first][r.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "* ")).trimmed
+            lines.removeSubrange(...first)
+        }
+        let body = lines.joined(separator: "\n").trimmed
+        return (subject, body.isEmpty ? raw : body)
+    }
+
     func rewrite(_ text: String, instruction: String) async throws -> String {
         let system = """
         You are a careful writing assistant. Apply the instruction to the user's e-mail text.

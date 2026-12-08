@@ -40,6 +40,9 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSCalendarsFullAccessUsageDescription: Nameh shows your calendars and adds events you create from emails.
         NSRemindersFullAccessUsageDescription: Nameh can sync tasks created from emails with Reminders.
+        NSMicrophoneUsageDescription: Nameh listens when you tap the microphone, so you can tell the assistant what to write.
+        NSSpeechRecognitionUsageDescription: Nameh turns what you say into text for the assistant and e-mail drafts.
+        NSPhotoLibraryUsageDescription: Nameh adds pictures you choose to the e-mail you are writing.
         NSLocalNetworkUsageDescription: Used to reach AI models or MCP servers running on your local network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

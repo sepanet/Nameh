@@ -146,6 +146,7 @@ struct AssistantScreen: View {
                 .environment(\.layoutDirection, input.isEmpty ? (settings.data.appLanguage.isRTL ? .rightToLeft : .leftToRight)
                                                               : (input.isRTL ? .rightToLeft : .leftToRight))
                 .onSubmit(send)
+            DictationButton(text: $input, size: 24)
             Button(action: send) {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
             }

@@ -103,6 +103,11 @@ actor GmailProvider: MailProvider {
         let raw = MIMEBuilder.build(message).base64URLEncodedString()
         _ = try await call("messages/send", method: "POST", body: ["raw": raw])
     }
+
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
+        let raw = MIMEBuilder.build(message).base64URLEncodedString()
+        _ = try await call("drafts", method: "POST", body: ["message": ["raw": raw]])
+    }
 }
 
 // MARK: - Microsoft Graph (Outlook.com, Microsoft 365, Exchange Online)
@@ -197,18 +202,32 @@ actor GraphProvider: MailProvider {
         }
     }
 
-    func send(_ message: OutgoingMessage) async throws {
+    private static func graphMessage(_ message: OutgoingMessage) -> [String: Any] {
         func recipients(_ list: [String]) -> [[String: Any]] { list.map { ["emailAddress": ["address": $0]] } }
-        let payload: [String: Any] = [
-            "message": [
-                "subject": message.subject,
-                "body": ["contentType": "HTML", "content": message.html],
-                "toRecipients": recipients(message.to),
-                "ccRecipients": recipients(message.cc),
-                "bccRecipients": recipients(message.bcc),
-            ],
-            "saveToSentItems": true,
+        var m: [String: Any] = [
+            "subject": message.subject,
+            "body": ["contentType": "HTML", "content": message.html],
+            "toRecipients": recipients(message.to),
+            "ccRecipients": recipients(message.cc),
+            "bccRecipients": recipients(message.bcc),
         ]
-        _ = try await call("sendMail", method: "POST", body: payload)
+        let files = message.inlineImages + message.attachments
+        if !files.isEmpty {
+            m["attachments"] = files.map { f -> [String: Any] in
+                var a: [String: Any] = ["@odata.type": "#microsoft.graph.fileAttachment", "name": f.filename,
+                                        "contentType": f.mimeType, "contentBytes": f.data.base64EncodedString()]
+                if let cid = f.contentID { a["isInline"] = true; a["contentId"] = cid }
+                return a
+            }
+        }
+        return m
+    }
+
+    func send(_ message: OutgoingMessage) async throws {
+        _ = try await call("sendMail", method: "POST", body: ["message": Self.graphMessage(message), "saveToSentItems": true])
+    }
+
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
+        _ = try await call("messages", method: "POST", body: Self.graphMessage(message))
     }
 }

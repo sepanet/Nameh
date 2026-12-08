@@ -296,8 +296,14 @@ struct MessageDetailView: View {
             .accessibilityLabel(Text("Comments"))
         }
         ToolbarItemGroup(placement: .bottomBar) {
-            Button { composing = .reply(to: message, all: false, account: mail.account(message.accountID)) } label: {
-                Label("Reply", systemImage: "arrowshape.turn.up.left")
+            if message.mailboxRole == MailboxRole.drafts.rawValue {
+                Button { composing = .editDraft(message) } label: {
+                    Label("Edit draft", systemImage: "square.and.pencil")
+                }
+            } else {
+                Button { composing = .reply(to: message, all: false, account: mail.account(message.accountID)) } label: {
+                    Label("Reply", systemImage: "arrowshape.turn.up.left")
+                }
             }
             Spacer()
             Button { toggleTranslation() } label: {

@@ -273,6 +273,15 @@ struct MessageBody: Sendable {
     }
 }
 
+/// A file sent with a message; `contentID` makes it an inline image referenced as cid: in the HTML.
+struct OutgoingPart: Sendable, Identifiable {
+    var id = UUID()
+    var filename: String
+    var mimeType: String
+    var data: Data
+    var contentID: String?
+}
+
 struct OutgoingMessage: Sendable {
     var from: String
     var fromName: String
@@ -283,10 +292,15 @@ struct OutgoingMessage: Sendable {
     var body: String
     var inReplyTo: String?
     var references: String?
+    /// Formatted body from the rich editor; nil means plain text.
+    var htmlBody: String? = nil
+    var inlineImages: [OutgoingPart] = []
+    var attachments: [OutgoingPart] = []
 
     var allRecipients: [String] { to + cc + bcc }
     /// HTML alternative with dir="auto" so Persian text renders right-to-left in every recipient's client.
-    var html: String { MIMEBuilder.autoDirectionHTML(body) }
+    var html: String { htmlBody ?? MIMEBuilder.autoDirectionHTML(body) }
+    var hasFiles: Bool { !inlineImages.isEmpty || !attachments.isEmpty }
 }
 
 protocol MailProvider: Sendable {
@@ -298,6 +312,14 @@ protocol MailProvider: Sendable {
     /// Moves to `trash` when given (and different), otherwise deletes permanently.
     func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws
     func send(_ message: OutgoingMessage) async throws
+    /// Stores the message in the server's Drafts folder.
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws
+}
+
+extension MailProvider {
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
+        throw MailError.unsupported(String(localized: "This account type cannot store drafts on the server."))
+    }
 }
 
 enum MailProviderFactory {

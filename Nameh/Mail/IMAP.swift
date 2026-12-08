@@ -175,10 +175,10 @@ actor IMAPClient {
     }
 
     /// Saves a sent message into the Sent folder (most servers except Gmail don't do it for us).
-    func append(_ data: Data, to mailbox: String) async throws {
+    func append(_ data: Data, to mailbox: String, flags: String = "\\Seen") async throws {
         tagCounter += 1
         let tag = "N\(tagCounter)"
-        try await connection.send("\(tag) APPEND \(Self.quote(mailbox)) (\\Seen) {\(data.count)}\r\n")
+        try await connection.send("\(tag) APPEND \(Self.quote(mailbox)) (\(flags)) {\(data.count)}\r\n")
         let continuation = try await connection.readLine()
         guard continuation.hasPrefix("+") else { throw MailError.server(continuation) }
         try await connection.send(data)
@@ -315,6 +315,14 @@ actor IMAPProvider: MailProvider {
                 try? await withSession { try await $0.append(raw, to: sent) }
             }
         }
+    }
+
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
+        guard let drafts = draftsMailbox else {
+            throw MailError.unsupported(String(localized: "No Drafts folder was found on the server."))
+        }
+        let raw = MIMEBuilder.build(message)
+        try await withSession { try await $0.append(raw, to: drafts, flags: "\\Seen \\Draft") }
     }
 }
 

@@ -143,7 +143,34 @@ actor JMAPProvider: MailProvider {
         }
     }
 
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
+        guard !message.hasFiles else {
+            throw MailError.unsupported(String(localized: "Attachments and pictures are not supported for JMAP accounts yet."))
+        }
+        let (_, aid) = try await session()
+        if mailboxCache.isEmpty { _ = try await mailboxes() }
+        guard let drafts = mailboxCache.first(where: { $0.role == .drafts })?.id else {
+            throw MailError.unsupported("No Drafts mailbox")
+        }
+        var email: [String: Any] = [
+            "from": [["name": message.fromName, "email": message.from]],
+            "to": message.to.map { ["email": $0] },
+            "subject": message.subject,
+            "keywords": ["$draft": true, "$seen": true],
+            "mailboxIds": [drafts: true],
+            "bodyValues": ["t": ["value": message.body], "h": ["value": message.html]],
+            "textBody": [["partId": "t", "type": "text/plain"]],
+            "htmlBody": [["partId": "h", "type": "text/html"]],
+        ]
+        if !message.cc.isEmpty { email["cc"] = message.cc.map { ["email": $0] } }
+        let r = try await call([["Email/set", ["accountId": aid, "create": ["draft": email]], "c"]])
+        if let failed = result(r, "c").dict("notCreated"), !failed.isEmpty { throw MailError.server("JMAP: could not save draft") }
+    }
+
     func send(_ message: OutgoingMessage) async throws {
+        guard !message.hasFiles else {
+            throw MailError.unsupported(String(localized: "Attachments and pictures are not supported for JMAP accounts yet."))
+        }
         let (_, aid) = try await session()
         if mailboxCache.isEmpty { _ = try await mailboxes() }
         guard let drafts = mailboxCache.first(where: { $0.role == .drafts })?.id else {

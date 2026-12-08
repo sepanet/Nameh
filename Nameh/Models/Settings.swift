@@ -226,6 +226,10 @@ struct SettingsData: Codable, Equatable {
     var useMCPInAssistant = true
 
     var dictionarySources: [DictionarySource] = DictionarySource.defaults
+    var listGroupBy: ListGrouping = .date
+    var listConversations = true
+    var listFilter: ListFilter = .all
+    var listPreviewLines = 2
     var loadRemoteImages = false
     var syncTasksToReminders = false
     var taskCategories: [String] = [
@@ -265,6 +269,10 @@ extension SettingsData {
         d.mcpServers = c.value(.mcpServers) ?? d.mcpServers
         d.useMCPInAssistant = c.value(.useMCPInAssistant) ?? d.useMCPInAssistant
         d.dictionarySources = c.value(.dictionarySources) ?? d.dictionarySources
+        d.listGroupBy = c.value(.listGroupBy) ?? d.listGroupBy
+        d.listConversations = c.value(.listConversations) ?? d.listConversations
+        d.listFilter = c.value(.listFilter) ?? d.listFilter
+        d.listPreviewLines = c.value(.listPreviewLines) ?? d.listPreviewLines
         d.loadRemoteImages = c.value(.loadRemoteImages) ?? d.loadRemoteImages
         d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
         d.taskCategories = c.value(.taskCategories) ?? d.taskCategories
@@ -354,3 +362,40 @@ final class SettingsStore {
 
 /// Languages offered for translation.
 let translationLanguages = ["fa", "en", "de", "fr", "es", "ar", "tr", "it", "ru", "zh", "ja"]
+
+// MARK: - Message list views
+
+enum ListGrouping: String, Codable, CaseIterable, Identifiable {
+    case none, date, sender
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .none: "No grouping"
+        case .date: "Date"
+        case .sender: "Sender"
+        }
+    }
+}
+
+enum ListFilter: String, Codable, CaseIterable, Identifiable {
+    case all, unread, flagged, withNotes, translated
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .all: "All messages"
+        case .unread: "Unread"
+        case .flagged: "Flagged"
+        case .withNotes: "With notes"
+        case .translated: "Translated"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .all: "tray"
+        case .unread: "envelope.badge"
+        case .flagged: "flag"
+        case .withNotes: "text.bubble"
+        case .translated: "translate"
+        }
+    }
+}

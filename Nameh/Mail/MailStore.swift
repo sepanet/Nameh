@@ -228,6 +228,16 @@ final class MailStore {
         try await provider.send(message)
     }
 
+    func saveDraft(_ message: OutgoingMessage, accountID: UUID) async throws {
+        guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
+        if mailboxes[accountID] == nil { await refresh(accountID: accountID) }
+        let drafts = mailboxes[accountID]?.first { $0.role == .drafts }?.id
+        try await provider.saveDraft(message, draftsMailbox: drafts)
+        if let drafts, let box = mailboxes[accountID]?.first(where: { $0.id == drafts }) {
+            try? await sync(accountID: accountID, mailbox: box, provider: provider)
+        }
+    }
+
     /// Verifies credentials before an account is saved.
     static func testConnection(_ snapshot: AccountSnapshot) async throws {
         try await withTimeout(15) { _ = try await MailProviderFactory.make(snapshot).mailboxes() }

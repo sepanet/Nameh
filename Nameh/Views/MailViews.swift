@@ -17,10 +17,16 @@ struct MailRootView: View {
                 .searchable(text: $search, prompt: Text("Search mail"))
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
-                        Button { composing = ComposeContext() } label: {
+                        Menu {
+                            Button { composing = ComposeContext() } label: { Label("New message", systemImage: "square.and.pencil") }
+                            Button { composing = ComposeContext(startWithAI: true) } label: { Label("New with AI", systemImage: "sparkles") }
+                        } label: {
                             Image(systemName: "square.and.pencil")
+                        } primaryAction: {
+                            composing = ComposeContext()
                         }
                         .accessibilityLabel(Text("New message"))
+                        .accessibilityHint(Text("Long-press for a new message written with AI"))
                     }
                 }
         } detail: {
@@ -133,6 +139,7 @@ struct MailboxSidebar: View {
 
 struct MessageListView: View {
     @Environment(MailStore.self) private var mail
+    @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @Query private var messages: [MailMessage]
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
@@ -177,63 +184,208 @@ struct MessageListView: View {
         }
     }
 
+    // MARK: Views (filter, grouping, conversations)
+
+    private var view: SettingsData { settings.data }
+
+    private var visible: [MailMessage] {
+        filtered.filter { m in
+            switch view.listFilter {
+            case .all: true
+            case .unread: !m.isRead
+            case .flagged: m.isFlagged
+            case .withNotes: !m.comments.isEmpty
+            case .translated: m.translatedText != nil
+            }
+        }
+    }
+
+    struct Conversation: Identifiable {
+        var messages: [MailMessage]          // newest first
+        var id: String { messages[0].uid }
+        var latest: MailMessage { messages[0] }
+    }
+
+    struct MessageGroup: Identifiable {
+        var id: String
+        var title: String
+        var threads: [Conversation]
+    }
+
+    private var groups: [MessageGroup] {
+        // Conversations: same subject without Re:/AW:/Fwd: … prefixes.
+        var threads: [Conversation] = []
+        if view.listConversations {
+            var index: [String: Int] = [:]
+            for m in visible {
+                let base = MessageListView.threadKey(m.subject)
+                let key = base.isEmpty ? m.uid : "\(m.accountID)|" + base
+                if let i = index[key] { threads[i].messages.append(m) } else { index[key] = threads.count; threads.append(Conversation(messages: [m])) }
+            }
+        } else {
+            threads = visible.map { Conversation(messages: [$0]) }
+        }
+
+        switch view.listGroupBy {
+        case .none:
+            return [MessageGroup(id: "all", title: "", threads: threads)]
+        case .sender:
+            var order: [String] = []
+            var map: [String: [Conversation]] = [:]
+            for t in threads {
+                let key = t.latest.senderDisplay
+                if map[key] == nil { order.append(key) }
+                map[key, default: []].append(t)
+            }
+            return order.map { MessageGroup(id: "s:" + $0, title: $0, threads: map[$0] ?? []) }
+        case .date:
+            var order: [String] = []
+            var map: [String: [Conversation]] = [:]
+            for t in threads {
+                let key = dateBucket(t.latest.date)
+                if map[key] == nil { order.append(key) }
+                map[key, default: []].append(t)
+            }
+            return order.map { MessageGroup(id: "d:" + $0, title: $0, threads: map[$0] ?? []) }
+        }
+    }
+
+    static func threadKey(_ subject: String) -> String {
+        var s = subject.trimmed
+        let prefix = #"^(re|aw|wg|fw|fwd|tr|rv|sv|vs|antw|ref|پاسخ|ارجاع|هدایت)\s*(\[\d+\])?\s*[:：]\s*"#
+        while let r = s.range(of: prefix, options: [.regularExpression, .caseInsensitive]) { s.removeSubrange(r) }
+        return s.persianNormalized.lowercased()
+    }
+
+    private func dateBucket(_ date: Date) -> String {
+        let cal = settings.calendar
+        if cal.isDateInToday(date) { return String(localized: "Today") }
+        if cal.isDateInYesterday(date) { return String(localized: "Yesterday") }
+        if let week = cal.dateInterval(of: .weekOfYear, for: .now), week.contains(date) { return String(localized: "This week") }
+        if let lastWeek = cal.date(byAdding: .weekOfYear, value: -1, to: .now),
+           let interval = cal.dateInterval(of: .weekOfYear, for: lastWeek), interval.contains(date) {
+            return String(localized: "Last week")
+        }
+        return date.formatted(Date.FormatStyle(locale: settings.locale, calendar: cal).month(.wide).year())
+    }
+
+    // MARK: Body
+
     var body: some View {
         List(selection: $selectedMessage) {
-            ForEach(filtered) { message in
-                MessageRow(message: message,
-                           accountColor: accounts.count > 1 ? accountColors[message.accountID] : nil)
-                    .tag(message)
-                    .listRowBackground(selectedMessage == message ? theme.accent.opacity(0.14) : theme.surface)
-                    .listRowSeparatorTint(theme.separator)
-                    .swipeActions(edge: .leading) {
-                        Button { mail.setRead(message, !message.isRead) } label: {
-                            message.isRead
-                                ? Label("Unread", systemImage: "envelope.badge")
-                                : Label("Read", systemImage: "envelope.open")
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.threads) { thread in
+                        if thread.messages.count > 1 {
+                            DisclosureGroup {
+                                ForEach(thread.messages.dropFirst()) { row($0, inThread: true) }
+                            } label: {
+                                row(thread.latest, threadCount: thread.messages.count)
+                            }
+                            .listRowBackground(theme.surface)
+                        } else {
+                            row(thread.latest)
                         }
-                        .tint(theme.accent)
                     }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            if selectedMessage == message { selectedMessage = nil }
-                            mail.delete(message)
-                        } label: { Label("Delete", systemImage: "trash") }
-                        Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
-                            .tint(.indigo)
-                        Button { mail.toggleFlag(message) } label: { Label("Flag", systemImage: "flag") }
-                            .tint(.orange)
+                } header: {
+                    if !group.title.isEmpty {
+                        Text(verbatim: group.title)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(theme.secondaryText)
                     }
+                }
             }
         }
         .listStyle(.plain)
         .themedList(theme)
         .overlay {
-            if filtered.isEmpty {
+            if visible.isEmpty {
                 if accounts.isEmpty {
                     ContentUnavailableView("Welcome to Nameh", systemImage: "envelope.badge.person.crop",
                                            description: Text("Add an e-mail account from the Mailboxes list to get started."))
-                } else if search.isEmpty {
-                    ContentUnavailableView("No messages", systemImage: "tray")
-                } else {
+                } else if !search.isEmpty {
                     ContentUnavailableView.search(text: search)
+                } else if view.listFilter != .all {
+                    ContentUnavailableView("No messages", systemImage: view.listFilter.icon,
+                                           description: Text("Nothing matches this filter."))
+                } else {
+                    ContentUnavailableView("No messages", systemImage: "tray")
                 }
             }
         }
         .navigationTitle(title)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { viewMenu }
+        }
         .refreshable { await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
+    }
+
+    private var viewMenu: some View {
+        @Bindable var s = settings
+        return Menu {
+            Picker(selection: $s.data.listFilter) {
+                ForEach(ListFilter.allCases) { f in Label(f.title, systemImage: f.icon).tag(f) }
+            } label: { Label("Show", systemImage: "line.3.horizontal.decrease") }
+            .pickerStyle(.menu)
+            Picker(selection: $s.data.listGroupBy) {
+                ForEach(ListGrouping.allCases) { Text($0.title).tag($0) }
+            } label: { Label("Arrange by", systemImage: "square.stack.3d.up") }
+            .pickerStyle(.menu)
+            Toggle(isOn: $s.data.listConversations) { Label("Show as conversations", systemImage: "bubble.left.and.bubble.right") }
+            Picker(selection: $s.data.listPreviewLines) {
+                Text("No preview").tag(0)
+                Text("1 line").tag(1)
+                Text("2 lines").tag(2)
+                Text("3 lines").tag(3)
+            } label: { Label("Preview", systemImage: "text.alignleft") }
+            .pickerStyle(.menu)
+        } label: {
+            Image(systemName: view.listFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .accessibilityLabel(Text("View options"))
+    }
+
+    private func row(_ message: MailMessage, threadCount: Int = 1, inThread: Bool = false) -> some View {
+        MessageRow(message: message,
+                   accountColor: accounts.count > 1 ? accountColors[message.accountID] : nil,
+                   threadCount: threadCount, previewLines: view.listPreviewLines, compact: inThread)
+            .tag(message)
+            .listRowBackground(selectedMessage == message ? theme.accent.opacity(0.14) : theme.surface)
+            .listRowSeparatorTint(theme.separator)
+            .swipeActions(edge: .leading) {
+                Button { mail.setRead(message, !message.isRead) } label: {
+                    message.isRead
+                        ? Label("Unread", systemImage: "envelope.badge")
+                        : Label("Read", systemImage: "envelope.open")
+                }
+                .tint(theme.accent)
+            }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) {
+                    if selectedMessage == message { selectedMessage = nil }
+                    mail.delete(message)
+                } label: { Label("Delete", systemImage: "trash") }
+                Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
+                    .tint(.indigo)
+                Button { mail.toggleFlag(message) } label: { Label("Flag", systemImage: "flag") }
+                    .tint(.orange)
+            }
     }
 }
 
 struct MessageRow: View {
     let message: MailMessage
     var accountColor: Color?
+    var threadCount = 1
+    var previewLines = 2
+    var compact = false
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Avatar(name: message.senderDisplay, email: message.fromAddress, size: 42)
+            Avatar(name: message.senderDisplay, email: message.fromAddress, size: compact ? 30 : 42)
                 .overlay(alignment: .topLeading) {
                     if !message.isRead {
                         Circle().fill(theme.accent)
@@ -248,6 +400,13 @@ struct MessageRow: View {
                         .appFont(.headline, weight: message.isRead ? .regular : .semibold)
                         .lineLimit(1)
                     Spacer(minLength: 6)
+                    if threadCount > 1 {
+                        Text(threadCount, format: .number)
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(theme.accent.opacity(0.15), in: Capsule())
+                            .foregroundStyle(theme.accent)
+                    }
                     if message.isFlagged {
                         Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange)
                     }
@@ -258,11 +417,11 @@ struct MessageRow: View {
                 BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
                     .appFont(.subheadline, weight: message.isRead ? .regular : .medium)
                     .lineLimit(1)
-                if !message.preview.isEmpty {
+                if !message.preview.isEmpty, previewLines > 0 {
                     BidiText(message.preview)
                         .appFont(.subheadline)
                         .foregroundStyle(theme.secondaryText)
-                        .lineLimit(2)
+                        .lineLimit(compact ? 1 : previewLines)
                 }
                 if !message.comments.isEmpty || message.translatedText != nil {
                     HStack(spacing: 10) {
