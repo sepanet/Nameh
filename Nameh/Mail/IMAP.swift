@@ -113,22 +113,43 @@ actor IMAPClient {
 
     // MARK: Messages
 
-    func fetchRecent(mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+    private static let headerFetch = "(UID FLAGS INTERNALDATE BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID)])"
+
+    func fetchRecent(mailbox: String, limit: Int, offset: Int = 0) async throws -> [RemoteMessage] {
         let exists = try await select(mailbox)
-        guard exists > 0 else { return [] }
-        let start = max(1, exists - limit + 1)
-        let responses = try await command(
-            "FETCH \(start):\(exists) (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID)])")
-        return responses.compactMap { r -> RemoteMessage? in
+        let end = exists - offset
+        guard end > 0 else { return [] }
+        let start = max(1, end - limit + 1)
+        return parseFetch(try await command("FETCH \(start):\(end) \(Self.headerFetch)"), mailbox: mailbox)
+    }
+
+    /// UIDs of messages from `address` in `mailbox` (newest last).
+    func searchFrom(_ address: String, mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        _ = try await select(mailbox)
+        let responses = try await command("UID SEARCH FROM \(Self.quote(address))")
+        let uids = responses.flatMap { r -> [String] in
+            guard let range = r.text.range(of: "* SEARCH") else { return [] }
+            return r.text[range.upperBound...].split(separator: " ").map(String.init).filter { Int($0) != nil }
+        }
+        guard !uids.isEmpty else { return [] }
+        let set = uids.suffix(limit).joined(separator: ",")
+        return parseFetch(try await command("UID FETCH \(set) \(Self.headerFetch)"), mailbox: mailbox)
+    }
+
+    private func parseFetch(_ responses: [Response], mailbox: String) -> [RemoteMessage] {
+        responses.compactMap { r -> RemoteMessage? in
             guard r.text.contains("FETCH"), let uid = r.text.captures(#"UID (\d+)"#)?[1] else { return nil }
             let flags = r.text.captures(#"FLAGS \(([^)]*)\)"#)?[1] ?? ""
-            let headerText = r.literals.first.map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let headerText = r.literals.last.map { String(decoding: $0, as: UTF8.self) } ?? ""
             let h = MIME.parseHeaders(headerText)
             var date = MIME.parseDate(h["date"])
             if date == nil, let internalDate = r.text.captures(#"INTERNALDATE "([^"]+)""#)?[1] {
                 date = MIME.parseInternalDate(internalDate)
             }
             let from = MIME.parseAddresses(h["from"] ?? "").first
+            let structure = r.text.lowercased()
+            let attached = structure.contains("\"attachment\"")
+                || (structure.contains("\"mixed\"") && (structure.contains("\"name\"") || structure.contains("\"filename\"")))
             return RemoteMessage(
                 remoteID: uid, mailbox: mailbox,
                 fromAddress: from?.email ?? "", fromName: from?.name ?? "",
@@ -138,7 +159,8 @@ actor IMAPClient {
                 date: date ?? .now,
                 isRead: flags.contains("\\Seen"),
                 isFlagged: flags.contains("\\Flagged"),
-                messageID: h["message-id"])
+                messageID: h["message-id"],
+                hasAttachments: attached)
         }
         .sorted { $0.date > $1.date }
     }
@@ -273,8 +295,18 @@ actor IMAPProvider: MailProvider {
         return boxes
     }
 
-    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
-        try await withSession { try await $0.fetchRecent(mailbox: mailbox, limit: limit) }
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
+        try await withSession { try await $0.fetchRecent(mailbox: mailbox, limit: limit, offset: offset) }
+    }
+
+    func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        var out: [RemoteMessage] = []
+        for box in mailboxes {
+            if let found = try? await withSession({ try await $0.searchFrom(address, mailbox: box.id, limit: limit) }) {
+                out += found
+            }
+        }
+        return out.sorted { $0.date > $1.date }
     }
 
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {

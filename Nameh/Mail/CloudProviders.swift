@@ -33,9 +33,18 @@ actor GmailProvider: MailProvider {
         }
     }
 
-    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
-        let list = try await call("messages", query: [.init(name: "labelIds", value: mailbox),
-                                                      .init(name: "maxResults", value: String(limit))])
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
+        var query: [URLQueryItem] = [.init(name: "labelIds", value: mailbox), .init(name: "maxResults", value: String(limit))]
+        if let before { query.append(.init(name: "q", value: "before:\(Int(before.timeIntervalSince1970))")) }
+        return try await list(query, mailbox: mailbox)
+    }
+
+    func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        try await list([.init(name: "q", value: "from:\(address)"), .init(name: "maxResults", value: String(limit))], mailbox: nil)
+    }
+
+    private func list(_ query: [URLQueryItem], mailbox: String?) async throws -> [RemoteMessage] {
+        let list = try await call("messages", query: query)
         let ids = list.arr("messages").compactMap { $0.str("id") }
         return try await withThrowingTaskGroup(of: RemoteMessage?.self) { group in
             for id in ids { group.addTask { try await self.metadata(id, mailbox: mailbox) } }
@@ -45,7 +54,7 @@ actor GmailProvider: MailProvider {
         }
     }
 
-    private func metadata(_ id: String, mailbox: String) async throws -> RemoteMessage? {
+    private func metadata(_ id: String, mailbox wanted: String?) async throws -> RemoteMessage? {
         let wanted = ["From", "To", "Cc", "Subject", "Date", "Message-ID"]
         let query = [URLQueryItem(name: "format", value: "metadata")]
             + wanted.map { URLQueryItem(name: "metadataHeaders", value: $0) }
@@ -55,6 +64,11 @@ actor GmailProvider: MailProvider {
             if let n = header.str("name"), let v = header.str("value") { h[n.lowercased()] = v }
         }
         let labels = m["labelIds"] as? [String] ?? []
+        let mailbox = wanted ?? (labels.contains("INBOX") ? "INBOX" : labels.contains("SENT") ? "SENT"
+            : labels.first { !["UNREAD", "IMPORTANT", "STARRED"].contains($0) && !$0.hasPrefix("CATEGORY_") } ?? "")
+        let payload = m.dict("payload")
+        let attached = payload?.str("mimeType")?.lowercased() == "multipart/mixed"
+            || (payload?.arr("parts") ?? []).contains { !($0.str("filename") ?? "").isEmpty }
         let from = MIME.parseAddresses(h["from"] ?? "").first
         let date = m.str("internalDate").flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) }
         return RemoteMessage(
@@ -67,7 +81,8 @@ actor GmailProvider: MailProvider {
             preview: (m.str("snippet") ?? "").decodingHTMLEntities,
             isRead: !labels.contains("UNREAD"),
             isFlagged: labels.contains("STARRED"),
-            messageID: h["message-id"])
+            messageID: h["message-id"],
+            hasAttachments: attached)
     }
 
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
@@ -151,17 +166,36 @@ actor GraphProvider: MailProvider {
         }
     }
 
-    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
-        let json = try await call("mailFolders/\(Self.escape(mailbox))/messages", query: [
+    private static let listFields = "id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,flag,internetMessageId,hasAttachments,parentFolderId"
+
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
+        var query: [URLQueryItem] = [
             .init(name: "$top", value: String(limit)),
             .init(name: "$orderby", value: "receivedDateTime desc"),
-            .init(name: "$select", value: "id,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,flag,internetMessageId"),
+            .init(name: "$select", value: Self.listFields),
+        ]
+        if let before {
+            let f = ISO8601DateFormatter()
+            query.append(.init(name: "$filter", value: "receivedDateTime lt \(f.string(from: before))"))
+        }
+        return Self.parse(try await call("mailFolders/\(Self.escape(mailbox))/messages", query: query), mailbox: mailbox)
+    }
+
+    func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        let json = try await call("messages", query: [
+            .init(name: "$search", value: "\"from:\(address)\""),
+            .init(name: "$top", value: String(limit)),
+            .init(name: "$select", value: Self.listFields),
         ])
+        return Self.parse(json, mailbox: nil).sorted { $0.date > $1.date }
+    }
+
+    private static func parse(_ json: [String: Any], mailbox: String?) -> [RemoteMessage] {
         let iso = ISO8601DateFormatter()
         return json.arr("value").map { m in
             let from = m.dict("from")?.dict("emailAddress")
             return RemoteMessage(
-                remoteID: m.str("id") ?? "", mailbox: mailbox,
+                remoteID: m.str("id") ?? "", mailbox: mailbox ?? m.str("parentFolderId") ?? "",
                 fromAddress: from?.str("address") ?? "", fromName: from?.str("name") ?? "",
                 to: m.arr("toRecipients").compactMap { $0.dict("emailAddress")?.str("address") },
                 cc: m.arr("ccRecipients").compactMap { $0.dict("emailAddress")?.str("address") },
@@ -170,7 +204,8 @@ actor GraphProvider: MailProvider {
                 preview: m.str("bodyPreview") ?? "",
                 isRead: m.bool("isRead") ?? false,
                 isFlagged: m.dict("flag")?.str("flagStatus") == "flagged",
-                messageID: m.str("internetMessageId"))
+                messageID: m.str("internetMessageId"),
+                hasAttachments: m.bool("hasAttachments") ?? false)
         }
     }
 

@@ -72,16 +72,27 @@ actor JMAPProvider: MailProvider {
         return mailboxCache
     }
 
-    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
+        try await query(["inMailbox": mailbox], limit: limit, position: offset, mailbox: mailbox)
+    }
+
+    func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        try await query(["from": address], limit: limit, position: 0, mailbox: nil)
+    }
+
+    private func query(_ filter: [String: Any], limit: Int, position: Int, mailbox: String?) async throws -> [RemoteMessage] {
         let (_, aid) = try await session()
         let r = try await call([
-            ["Email/query", ["accountId": aid, "filter": ["inMailbox": mailbox],
+            ["Email/query", ["accountId": aid, "filter": filter, "position": position,
                              "sort": [["property": "receivedAt", "isAscending": false]], "limit": limit], "q"],
             ["Email/get", ["accountId": aid,
                            "#ids": ["resultOf": "q", "name": "Email/query", "path": "/ids"],
-                           "properties": ["id", "from", "to", "cc", "subject", "receivedAt", "preview", "keywords", "messageId"]], "g"],
+                           "properties": ["id", "from", "to", "cc", "subject", "receivedAt", "preview", "keywords", "messageId",
+                                          "hasAttachment", "mailboxIds"]], "g"],
         ])
         return result(r, "g").arr("list").map { e in
+            let boxes = (e["mailboxIds"] as? [String: Any])?.keys.sorted() ?? []
+            let mailbox = mailbox ?? boxes.first ?? ""
             let from = e.arr("from").first
             let keywords = e["keywords"] as? [String: Any] ?? [:]
             return RemoteMessage(
@@ -94,7 +105,8 @@ actor JMAPProvider: MailProvider {
                 preview: e.str("preview") ?? "",
                 isRead: keywords["$seen"] != nil,
                 isFlagged: keywords["$flagged"] != nil,
-                messageID: (e["messageId"] as? [String])?.first.map { "<\($0)>" })
+                messageID: (e["messageId"] as? [String])?.first.map { "<\($0)>" },
+                hasAttachments: e.bool("hasAttachment") ?? false)
         }
     }
 

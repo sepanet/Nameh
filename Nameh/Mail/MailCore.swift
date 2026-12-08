@@ -245,6 +245,7 @@ struct RemoteMessage: Sendable {
     var isRead: Bool
     var isFlagged: Bool
     var messageID: String?
+    var hasAttachments = false
 }
 
 struct MailAttachment: Identifiable, Sendable {
@@ -305,7 +306,11 @@ struct OutgoingMessage: Sendable {
 
 protocol MailProvider: Sendable {
     func mailboxes() async throws -> [RemoteMailbox]
-    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage]
+    /// Newest first. `offset` skips that many of the newest messages; `before` returns only older ones.
+    /// Providers use whichever of the two suits their API.
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage]
+    /// Messages from one sender across the given mailboxes (or the whole account where the server can).
+    func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage]
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws
     func move(_ remoteID: String, from: String, to: String) async throws
@@ -317,6 +322,14 @@ protocol MailProvider: Sendable {
 }
 
 extension MailProvider {
+    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        try await messages(in: mailbox, limit: limit, offset: 0, before: nil)
+    }
+
+    func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        throw MailError.unsupported("search")
+    }
+
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
         throw MailError.unsupported(String(localized: "This account type cannot store drafts on the server."))
     }

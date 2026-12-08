@@ -89,10 +89,10 @@ actor POP3Provider: MailProvider {
         [RemoteMailbox(id: "INBOX", name: "Inbox", role: .inbox)]
     }
 
-    func messages(in mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
         try await withConnection { c in
             var result: [RemoteMessage] = []
-            for item in try await c.uidl().suffix(limit) {
+            for item in try await c.uidl().dropLast(offset).suffix(limit) {
                 let h = MIME.parseHeaders(String(decoding: try await c.headers(item.number), as: UTF8.self))
                 let from = MIME.parseAddresses(h["from"] ?? "").first
                 result.append(RemoteMessage(

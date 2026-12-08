@@ -146,6 +146,7 @@ struct MessageListView: View {
     @Binding var selectedMessage: MailMessage?
     let selection: MailboxSelection
     let search: String
+    @State private var senderQuery: SenderQuery?
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
         self.selection = selection
@@ -295,6 +296,25 @@ struct MessageListView: View {
                     }
                 }
             }
+            if !messages.isEmpty, search.isEmpty, mail.canLoadOlder(selection) {
+                HStack {
+                    Spacer()
+                    if mail.loadingOlder {
+                        ProgressView()
+                    } else {
+                        Button { Task { await mail.loadOlder(selection) } } label: {
+                            Label("Load older messages", systemImage: "arrow.down.circle")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 10)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                // Loads automatically when scrolled into view.
+                .onAppear { Task { await mail.loadOlder(selection) } }
+            }
         }
         .listStyle(.plain)
         .themedList(theme)
@@ -319,6 +339,7 @@ struct MessageListView: View {
         }
         .refreshable { await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
+        .sheet(item: $senderQuery) { SenderMessagesView(query: $0) }
     }
 
     private var viewMenu: some View {
@@ -353,6 +374,25 @@ struct MessageListView: View {
             .tag(message)
             .listRowBackground(selectedMessage == message ? theme.accent.opacity(0.14) : theme.surface)
             .listRowSeparatorTint(theme.separator)
+            .contextMenu {
+                Button { senderQuery = SenderQuery(address: message.fromAddress, name: message.senderDisplay) } label: {
+                    Label("Messages from \(message.senderDisplay)", systemImage: "person.crop.rectangle.stack")
+                }
+                Divider()
+                Button { mail.setRead(message, !message.isRead) } label: {
+                    message.isRead
+                        ? Label("Mark as unread", systemImage: "envelope.badge")
+                        : Label("Mark as read", systemImage: "envelope.open")
+                }
+                Button { mail.toggleFlag(message) } label: {
+                    Label(message.isFlagged ? "Unflag" : "Flag", systemImage: message.isFlagged ? "flag.slash" : "flag")
+                }
+                Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
+                Button(role: .destructive) {
+                    if selectedMessage == message { selectedMessage = nil }
+                    mail.delete(message)
+                } label: { Label("Delete", systemImage: "trash") }
+            }
             .swipeActions(edge: .leading) {
                 Button { mail.setRead(message, !message.isRead) } label: {
                     message.isRead
@@ -407,6 +447,10 @@ struct MessageRow: View {
                             .background(theme.accent.opacity(0.15), in: Capsule())
                             .foregroundStyle(theme.accent)
                     }
+                    if message.hasAttachments {
+                        Image(systemName: "paperclip").font(.caption).foregroundStyle(theme.secondaryText)
+                            .accessibilityLabel(Text("Has attachments"))
+                    }
                     if message.isFlagged {
                         Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange)
                     }
@@ -443,5 +487,84 @@ struct MessageRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - All messages from one sender
+
+struct SenderQuery: Identifiable {
+    var address: String
+    var name: String
+    var id: String { address }
+}
+
+struct SenderMessagesView: View {
+    let query: SenderQuery
+    @Environment(MailStore.self) private var mail
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Query private var messages: [MailMessage]
+    @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
+    @State private var searching = true
+    @State private var onlyAttachments = false
+
+    init(query: SenderQuery) {
+        self.query = query
+        let address = query.address
+        _messages = Query(filter: #Predicate<MailMessage> { $0.fromAddress == address }, sort: \MailMessage.date, order: .reverse)
+    }
+
+    /// The same message can be stored under two folders (e.g. Gmail labels); show it once.
+    private var unique: [MailMessage] {
+        var seen = Set<String>()
+        return messages.filter { m in
+            let key = m.messageIDHeader.map { "\(m.accountID)|\($0)" } ?? m.uid
+            return seen.insert(key).inserted && (!onlyAttachments || m.hasAttachments)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(unique) { m in
+                        NavigationLink {
+                            MessageDetailView(message: m)
+                        } label: {
+                            MessageRow(message: m, previewLines: settings.data.listPreviewLines)
+                        }
+                        .listRowBackground(theme.surface)
+                    }
+                } header: {
+                    HStack {
+                        Text("\(unique.count) messages")
+                        Spacer()
+                        if searching { ProgressView().controlSize(.small) }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .themedList(theme)
+            .overlay {
+                if unique.isEmpty && !searching {
+                    ContentUnavailableView("No messages", systemImage: "tray")
+                }
+            }
+            .navigationTitle(Text(verbatim: query.name))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle(isOn: $onlyAttachments) { Image(systemName: "paperclip") }
+                        .toggleStyle(.button)
+                        .accessibilityLabel(Text("Only with attachments"))
+                }
+            }
+            .task {
+                await mail.searchSender(query.address)
+                searching = false
+            }
+        }
     }
 }

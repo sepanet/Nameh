@@ -130,6 +130,7 @@ final class MailMessage {
     var ccAddresses: [String]
     var subject: String
     var preview: String
+    var hasAttachments: Bool = false
     var plainBody: String?
     var htmlBody: String?
     var date: Date

@@ -476,3 +476,12 @@
 "OK" = "باشه";
 "Microphone access is off. Turn it on in Settings › Nameh." = "دسترسی به میکروفون خاموش است. آن را در «تنظیمات › Nameh» روشن کنید.";
 "Voice input for this language needs an OpenAI or Groq key (Settings › AI or Read aloud)." = "ورودی صوتی برای این زبان به کلید OpenAI یا Groq نیاز دارد (تنظیمات › هوش مصنوعی یا خواندن با صدا). Groq رایگان است.";
+
+/* Paging, sender search */
+"Load older messages" = "بارگیری پیام‌های قدیمی‌تر";
+"Messages from %@" = "همهٔ پیام‌های %@";
+"Mark as read" = "علامت خوانده‌شده";
+"Unflag" = "برداشتن پرچم";
+"Has attachments" = "پیوست دارد";
+"%lld messages" = "%lld پیام";
+"Only with attachments" = "فقط دارای پیوست";

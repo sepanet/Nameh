@@ -476,3 +476,12 @@
 "OK" = "Aceptar";
 "Microphone access is off. Turn it on in Settings › Nameh." = "El acceso al micrófono está desactivado. Actívalo en Ajustes › Nameh.";
 "Voice input for this language needs an OpenAI or Groq key (Settings › AI or Read aloud)." = "La entrada de voz en este idioma necesita una clave de OpenAI o Groq (Ajustes › IA o Leer en voz alta).";
+
+/* Paging, sender search */
+"Load older messages" = "Cargar mensajes anteriores";
+"Messages from %@" = "Mensajes de %@";
+"Mark as read" = "Marcar como leído";
+"Unflag" = "Quitar marca";
+"Has attachments" = "Tiene adjuntos";
+"%lld messages" = "%lld mensajes";
+"Only with attachments" = "Solo con adjuntos";

@@ -17,6 +17,9 @@ final class MailStore {
     var syncing: Set<UUID> = []
     var errors: [UUID: String] = [:]
     var attachments: [String: [MailAttachment]] = [:]
+    /// Mailboxes ("account|mailbox") whose oldest message has been reached.
+    var exhausted: Set<String> = []
+    var loadingOlder = false
 
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var providers: [UUID: any MailProvider] = [:]
@@ -118,12 +121,14 @@ final class MailStore {
             if let m = byUID[uid] {
                 m.isRead = r.isRead
                 m.isFlagged = r.isFlagged
+                if r.hasAttachments { m.hasAttachments = true }
                 if !m.hasBody, !r.preview.isEmpty { m.preview = r.preview }
             } else {
                 let m = MailMessage(uid: uid, accountID: accountID, remoteID: r.remoteID, mailbox: mailbox.id,
                                     mailboxRole: mailbox.role.rawValue, fromAddress: r.fromAddress, fromName: r.fromName,
                                     toAddresses: r.to, ccAddresses: r.cc, subject: r.subject, preview: r.preview,
                                     date: r.date, isRead: r.isRead, isFlagged: r.isFlagged, messageIDHeader: r.messageID)
+                m.hasAttachments = r.hasAttachments
                 context.insert(m)
                 byUID[uid] = m
             }
@@ -145,12 +150,87 @@ final class MailStore {
         for m in needBodies { await loadBody(m) }
     }
 
+    // MARK: Older messages and sender search
+
+    private func mailboxesToPage(_ selection: MailboxSelection) -> [(UUID, RemoteMailbox)] {
+        switch selection {
+        case .allInboxes:
+            return accounts().compactMap { a in mailboxes[a.id]?.first { $0.role == .inbox }.map { (a.id, $0) } }
+        case .flagged:
+            return []
+        case .mailbox(let accountID, let id, _):
+            return mailboxes[accountID]?.first { $0.id == id }.map { [(accountID, $0)] } ?? []
+        }
+    }
+
+    func canLoadOlder(_ selection: MailboxSelection) -> Bool {
+        let boxes = mailboxesToPage(selection)
+        return !boxes.isEmpty && boxes.contains { !exhausted.contains("\($0.0)|\($0.1.id)") }
+    }
+
+    /// Fetches the next page of older messages for what is on screen.
+    func loadOlder(_ selection: MailboxSelection) async {
+        guard !loadingOlder, let context else { return }
+        loadingOlder = true
+        defer { loadingOlder = false }
+        for (accountID, box) in mailboxesToPage(selection) {
+            let key = "\(accountID)|\(box.id)"
+            guard !exhausted.contains(key), let provider = provider(for: accountID) else { continue }
+            let boxID = box.id
+            let local = (try? context.fetch(FetchDescriptor<MailMessage>(
+                predicate: #Predicate { $0.accountID == accountID && $0.mailbox == boxID },
+                sortBy: [SortDescriptor(\.date)]))) ?? []
+            do {
+                let remote = try await provider.messages(in: box.id, limit: pageSize, offset: local.count, before: local.first?.date)
+                let added = insert(remote, accountID: accountID)
+                if remote.count < pageSize || added == 0 { exhausted.insert(key) }
+            } catch {
+                errors[accountID] = error.localizedDescription
+            }
+        }
+        try? context.save()
+    }
+
+    /// Looks for every message from `address` on the servers and stores what is found.
+    func searchSender(_ address: String) async {
+        for account in accounts() {
+            guard let provider = provider(for: account.id) else { continue }
+            if mailboxes[account.id] == nil { await refresh(accountID: account.id) }
+            let boxes = (mailboxes[account.id] ?? []).filter { [.inbox, .archive, .all].contains($0.role) }
+            if let found = try? await provider.search(from: address, in: boxes, limit: 100) {
+                insert(found, accountID: account.id)
+            }
+        }
+        try? context?.save()
+    }
+
+    /// Adds messages that are not stored yet; returns how many were new.
+    @discardableResult
+    private func insert(_ remote: [RemoteMessage], accountID: UUID) -> Int {
+        guard let context, !remote.isEmpty else { return 0 }
+        let uids = remote.map { "\(accountID.uuidString)|\($0.mailbox)|\($0.remoteID)" }
+        let existing = Set(((try? context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { uids.contains($0.uid) }))) ?? []).map(\.uid))
+        let roles = Dictionary((mailboxes[accountID] ?? []).map { ($0.id, $0.role) }, uniquingKeysWith: { a, _ in a })
+        var added = 0
+        for (r, uid) in zip(remote, uids) where !existing.contains(uid) {
+            let m = MailMessage(uid: uid, accountID: accountID, remoteID: r.remoteID, mailbox: r.mailbox,
+                                mailboxRole: (roles[r.mailbox] ?? .other).rawValue, fromAddress: r.fromAddress, fromName: r.fromName,
+                                toAddresses: r.to, ccAddresses: r.cc, subject: r.subject, preview: r.preview,
+                                date: r.date, isRead: r.isRead, isFlagged: r.isFlagged, messageIDHeader: r.messageID)
+            m.hasAttachments = r.hasAttachments
+            context.insert(m)
+            added += 1
+        }
+        return added
+    }
+
     func loadBody(_ m: MailMessage) async {
         guard let provider = provider(for: m.accountID) else { return }
         do {
             var body = try await provider.body(of: m.remoteID, in: m.mailbox)
             m.plainBody = body.plain
             m.htmlBody = body.html
+            if !body.attachments.isEmpty { m.hasAttachments = true }
             if m.preview.isEmpty { m.preview = String(m.bodyText.collapsedWhitespace.prefix(220)) }
             body.attachments = body.attachments.map { Self.writeTemporary($0, uid: m.uid) }
             attachments[m.uid] = body.attachments
