@@ -485,3 +485,28 @@
 "Has attachments" = "Hat Anhänge";
 "%lld messages" = "%lld Nachrichten";
 "Only with attachments" = "Nur mit Anhängen";
+
+/* Assistant tools, chat history, contacts, move, multi-select */
+"%lld questions" = "%lld Fragen";
+"%lld selected" = "%lld ausgewählt";
+"Move %lld messages" = "%lld Nachrichten verschieben";
+"Any server that speaks the OpenAI chat API works: vLLM, LiteLLM, LocalAI, Ollama, LM Studio, Together, Fireworks, Azure OpenAI… The base URL usually ends in /v1. The key may stay empty for local servers." = "Jeder Server mit OpenAI-Chat-API funktioniert: vLLM, LiteLLM, LocalAI, Ollama, LM Studio, Together, Fireworks, Azure OpenAI … Die Basis-URL endet meist auf /v1. Für lokale Server kann der Schlüssel leer bleiben.";
+"Chat history" = "Chatverlauf";
+"Choose from contacts" = "Aus Kontakten wählen";
+"Custom server…" = "Eigener Server…";
+"Delete all" = "Alle löschen";
+"Delete all saved chats?" = "Alle gespeicherten Chats löschen?";
+"Delete this provider" = "Diesen Anbieter löschen";
+"Deselect all" = "Auswahl aufheben";
+"Select all" = "Alle auswählen";
+"Move to Inbox" = "In den Posteingang";
+"My server" = "Mein Server";
+"No saved chats" = "Keine gespeicherten Chats";
+"Search chats" = "Chats durchsuchen";
+"Searching contacts" = "Kontakte werden gesucht";
+"The model gave no answer. Try again, or choose another model with the chip button (models that support tools work best: Claude, GPT, Gemini)." = "Das Modell hat nicht geantwortet. Versuche es erneut oder wähle über die Chip-Taste ein anderes Modell (am besten eines mit Werkzeugen: Claude, GPT, Gemini).";
+"Updating e-mail" = "E-Mail wird geändert";
+"Updating task" = "Aufgabe wird geändert";
+"Use as default" = "Als Standard verwenden";
+"Writing e-mail" = "E-Mail wird geschrieben";
+"Writing reply" = "Antwort wird geschrieben";

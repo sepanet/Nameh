@@ -485,3 +485,28 @@
 "Has attachments" = "پیوست دارد";
 "%lld messages" = "%lld پیام";
 "Only with attachments" = "فقط دارای پیوست";
+
+/* Assistant tools, chat history, contacts, move, multi-select */
+"%lld questions" = "%lld پرسش";
+"%lld selected" = "%lld انتخاب‌شده";
+"Move %lld messages" = "جابه‌جایی %lld پیام";
+"Any server that speaks the OpenAI chat API works: vLLM, LiteLLM, LocalAI, Ollama, LM Studio, Together, Fireworks, Azure OpenAI… The base URL usually ends in /v1. The key may stay empty for local servers." = "هر سروری که API گفتگوی OpenAI را پشتیبانی کند کار می‌کند: vLLM، LiteLLM، LocalAI، Ollama، LM Studio، Together، Fireworks، Azure OpenAI و… نشانی پایه معمولاً به ‎/v1 ختم می‌شود. برای سرورهای محلی می‌توان کلید را خالی گذاشت.";
+"Chat history" = "سابقهٔ گفتگوها";
+"Choose from contacts" = "انتخاب از مخاطبان";
+"Custom server…" = "سرور دلخواه…";
+"Delete all" = "حذف همه";
+"Delete all saved chats?" = "همهٔ گفتگوهای ذخیره‌شده حذف شوند؟";
+"Delete this provider" = "حذف این سرویس";
+"Deselect all" = "لغو انتخاب همه";
+"Select all" = "انتخاب همه";
+"Move to Inbox" = "انتقال به صندوق ورودی";
+"My server" = "سرور من";
+"No saved chats" = "گفتگوی ذخیره‌شده‌ای نیست";
+"Search chats" = "جستجو در گفتگوها";
+"Searching contacts" = "جستجوی مخاطبان";
+"The model gave no answer. Try again, or choose another model with the chip button (models that support tools work best: Claude, GPT, Gemini)." = "مدل پاسخی نداد. دوباره امتحان کنید یا با دکمهٔ تراشه مدل دیگری انتخاب کنید (مدل‌هایی که از ابزار پشتیبانی می‌کنند بهترند: Claude، GPT، Gemini).";
+"Updating e-mail" = "به‌روزرسانی ایمیل";
+"Updating task" = "به‌روزرسانی کار";
+"Use as default" = "پیش‌فرض شود";
+"Writing e-mail" = "نوشتن ایمیل";
+"Writing reply" = "نوشتن پاسخ";
