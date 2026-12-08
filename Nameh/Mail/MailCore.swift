@@ -27,14 +27,16 @@ enum MailError: LocalizedError {
 
 // MARK: - Timeout
 
+/// Lets exactly one of several racing tasks resume a continuation.
+final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func claim() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+}
+
 /// Runs `operation`, but gives up after `seconds` (a wrong server address otherwise waits for minutes).
 func withTimeout<T>(_ seconds: Int, _ operation: @escaping () async throws -> T) async throws -> T {
-    final class Once: @unchecked Sendable {
-        private let lock = NSLock()
-        private var done = false
-        func claim() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
-    }
-    let once = Once()
+    let once = ResumeOnce()
     return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
         let work = Task {
             do {
