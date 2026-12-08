@@ -17,7 +17,7 @@ struct MessageDetailView: View {
     @Environment(\.theme) private var theme
     @Environment(\.modelContext) private var context
 
-    enum BodyMode { case reading, original }
+    enum BodyMode { case reading, original, essence, conversation }
     @State private var bodyMode: BodyMode?
     @State private var showQuoted = false
     @State private var showTranslation = false
@@ -37,8 +37,14 @@ struct MessageDetailView: View {
     @State private var showMove = false
     @State private var showTags = false
     @State private var settingsPage: SettingsPage?
+    @AppStorage("readingStyle") private var readingStyleRaw = 0
+
+    private var readingStyle: ReadingStyle { ReadingStyle(rawValue: readingStyleRaw) ?? .mine }
+    /// The saved reading settings, or the style picked with "Switch reading style".
+    private var reading: ReadingSettings { readingStyle.apply(to: settings.data.reading) }
 
     private var effectiveMode: BodyMode {
+        if bodyMode == .essence || bodyMode == .conversation { return bodyMode! }
         if showTranslation || message.htmlBody == nil { return .reading }
         if let bodyMode { return bodyMode }
         return settings.data.reading.alwaysReadingMode ? .reading : .original
@@ -272,14 +278,22 @@ struct MessageDetailView: View {
     private var bodyContent: some View {
         if !message.hasBody && message.preview.isEmpty {
             HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 40)
+        } else if effectiveMode == .essence {
+            focusNotice("Just the point: greeting, sign-off, signature, contact details and earlier messages are hidden.")
+            ReadingView(text: MailEssence.extract(sourceText), reading: reading)
+        } else if effectiveMode == .conversation {
+            focusNotice("Conversation view: every message of the chain in its own box.")
+            ConversationView(parts: MailThread.parse(sourceText, firstAuthor: message.senderDisplay,
+                                                     firstDate: settings.format(message.date)),
+                             myNames: myNames, reading: reading)
         } else if effectiveMode == .reading {
-            let content = MailContent(showTranslation ? (message.translatedText ?? "") : message.bodyText)
-            ReadingView(text: showQuoted ? content.full : content.main)
+            let content = MailContent(sourceText)
+            ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
         } else if let html = message.htmlBody {
             let allowRemote = !blocksImages
             let hasQuoted = HTMLComposer.hasQuotedParts(html)
-            HTMLMessageView(html: html, reading: settings.data.reading, theme: theme,
+            HTMLMessageView(html: html, reading: reading, theme: theme,
                             dominantRTL: message.bodyText.isRTL, allowRemoteContent: allowRemote,
                             height: $webHeight, hideQuoted: hasQuoted && !showQuoted) { action, selection in
                 switch action {
@@ -291,6 +305,26 @@ struct MessageDetailView: View {
             .frame(height: webHeight)
             if hasQuoted { quotedToggle(signature: false, quoted: true) }
         }
+    }
+
+    private var sourceText: String { showTranslation ? (message.translatedText ?? "") : message.bodyText }
+
+    /// The account's own name and address, so my messages sit on the other side in the conversation view.
+    private var myNames: [String] {
+        guard let account = mail.account(message.accountID) else { return [] }
+        return [account.displayName, account.email].filter { !$0.isEmpty }.map { $0.lowercased() }
+    }
+
+    private func focusNotice(_ text: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "eye")
+            Text(text).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Show all") { withAnimation { bodyMode = nil } }.font(.footnote.weight(.semibold))
+        }
+        .font(.footnote)
+        .foregroundStyle(theme.secondaryText)
+        .padding(10)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     /// Earlier messages and the signature are folded away; one tap shows them.
@@ -554,6 +588,15 @@ struct MessageDetailView: View {
             } label: {
                 Label("Read aloud", systemImage: "speaker.wave.2")
             }
+            Button { perform(.readingStyle) } label: {
+                Label("Switch reading style", systemImage: "textformat.size")
+            }
+            Button { perform(.essence) } label: {
+                Label(bodyMode == .essence ? "Show all" : "Just the point", systemImage: "scope")
+            }
+            Button { perform(.conversation) } label: {
+                Label(bodyMode == .conversation ? "Show all" : "Conversation view", systemImage: "bubble.left.and.bubble.right")
+            }
             if message.htmlBody != nil && !showTranslation {
                 Button { bodyMode = effectiveMode == .reading ? .original : .reading } label: {
                     effectiveMode == .reading
@@ -585,6 +628,7 @@ struct MessageDetailView: View {
         case .readAloud: SpeechReader.shared.isActive ? "stop.circle" : "speaker.wave.2"
         case .readingMode: effectiveMode == .reading ? "doc.richtext" : "text.alignright"
         case .translate: showTranslation ? "translate" : "character.bubble"
+        case .essence: bodyMode == .essence ? "scope" : action.icon
         default: action.icon
         }
     }
@@ -593,7 +637,8 @@ struct MessageDetailView: View {
         switch action {
         case .readAloud:
             if SpeechReader.shared.isActive { SpeechReader.shared.stop(); return }
-            let content = MailContent(showTranslation ? (message.translatedText ?? "") : message.bodyText)
+            if bodyMode == .essence { SpeechReader.shared.speak(MailEssence.extract(sourceText)); return }
+            let content = MailContent(sourceText)
             SpeechReader.shared.speak(showQuoted ? content.full : content.main)
         case .readingMode:
             bodyMode = effectiveMode == .reading ? .original : .reading
@@ -616,6 +661,11 @@ struct MessageDetailView: View {
         case .calendar: Task { await calendar.requestAccess(); showEventEditor = true }
         case .tags: showTags = true
         case .print: printMessage()
+        case .readingStyle:
+            readingStyleRaw = readingStyle.next.rawValue
+            toast = readingStyle.title
+        case .essence: withAnimation { bodyMode = bodyMode == .essence ? nil : .essence }
+        case .conversation: withAnimation { bodyMode = bodyMode == .conversation ? nil : .conversation }
         case .previous: if let m = neighbor(-1) { onNavigate(m) }
         case .next: if let m = neighbor(1) { onNavigate(m) }
         case .ai: summarize()
@@ -869,7 +919,7 @@ enum SettingsPage: Identifiable {
         case .summarize, .ai: .ai
         case .tags: .tags
         case .delete, .archive, .move: .undo
-        case .readingMode: .reading
+        case .readingMode, .readingStyle, .essence, .conversation: .reading
         case .reply, .replyAll, .forward: .signatures
         default: nil
         }

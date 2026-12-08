@@ -84,6 +84,9 @@ struct SettingsScreen: View {
                             Label("E-mail", systemImage: "envelope")
                         }
                     }
+                    NavigationLink { CrashReportsView() } label: {
+                        Label("Crash reports", systemImage: "ladybug")
+                    }
                 } header: {
                     Text("About Nameh")
                 }
@@ -222,8 +225,11 @@ struct MessageToolbarSettingsView: View {
                 .listRowBackground(theme.surface)
             }
             Section {
-                ForEach(list.wrappedValue) { action in
+                // Row identities differ per bar and per section, so a button moved between the two
+                // lists is drawn fresh instead of reusing the other list's row (which lost its edit controls).
+                ForEach(list.wrappedValue, id: \.self) { action in
                     Label { Text(action.title) } icon: { Image(systemName: action.icon).foregroundStyle(theme.accent) }
+                        .id("used-\(selected)-\(action.rawValue)")
                 }
                 .onMove { list.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { list.wrappedValue.remove(atOffsets: $0) }
@@ -242,13 +248,14 @@ struct MessageToolbarSettingsView: View {
             if !unused.isEmpty {
                 Section("Add a button") {
                     ForEach(unused) { action in
-                        Button { list.wrappedValue.append(action) } label: {
+                        Button { withAnimation { list.wrappedValue.append(action) } } label: {
                             HStack {
                                 Label { Text(action.title).foregroundStyle(theme.text) } icon: { Image(systemName: action.icon) }
                                 Spacer()
                                 Image(systemName: "plus.circle.fill").foregroundStyle(.green)
                             }
                         }
+                        .id("unused-\(selected)-\(action.rawValue)")
                     }
                 }
                 .listRowBackground(theme.surface)
@@ -260,7 +267,60 @@ struct MessageToolbarSettingsView: View {
         }
         .themedList(theme)
         .environment(\.editMode, .constant(.active))
+        .id(selected)
         .navigationTitle("E-mail buttons")
         .onAppear { selected = bar }
     }
+}
+
+// MARK: - Crash reports
+
+struct CrashReportsView: View {
+    @Environment(\.theme) private var theme
+    @Environment(SettingsStore.self) private var settings
+    @State private var reports: [CrashReports.Report] = []
+
+    var body: some View {
+        List {
+            Section {
+                if reports.isEmpty {
+                    Text("No crash reports yet.").foregroundStyle(theme.secondaryText)
+                }
+                ForEach(reports) { report in
+                    HStack(spacing: 12) {
+                        Image(systemName: report.kind == "Crash" ? "exclamationmark.triangle.fill" : "hourglass")
+                            .foregroundStyle(report.kind == "Crash" ? .red : .orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(settings.format(report.date)).foregroundStyle(theme.text)
+                            Text(verbatim: report.summary.isEmpty ? report.kind : "\(report.kind) · \(report.summary)")
+                                .font(.caption).foregroundStyle(theme.secondaryText).lineLimit(2)
+                        }
+                        Spacer()
+                        ShareLink(item: report.url) { Image(systemName: "square.and.arrow.up") }
+                            .buttonStyle(.borderless)
+                    }
+                    .swipeActions {
+                        Button(role: .destructive) { CrashReports.delete(report); reload() } label: { Label("Delete", systemImage: "trash") }
+                    }
+                }
+            } footer: {
+                Text("iOS hands crash and freeze reports to Nameh the next time it starts, usually within a day. They stay on this iPhone until you share them, for example by e-mail to the developer. Crashes you sent from TestFlight (“Share” after a crash) go to App Store Connect › TestFlight › Crashes instead.")
+            }
+            .listRowBackground(theme.surface)
+
+            if !reports.isEmpty {
+                Section {
+                    ShareLink(items: reports.map(\.url)) { Label("Share all", systemImage: "square.and.arrow.up.on.square") }
+                    Button("Delete all", role: .destructive) { CrashReports.deleteAll(); reload() }
+                }
+                .listRowBackground(theme.surface)
+            }
+        }
+        .themedList(theme)
+        .navigationTitle("Crash reports")
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: .crashReportsChanged)) { _ in reload() }
+    }
+
+    private func reload() { reports = CrashReports.all() }
 }

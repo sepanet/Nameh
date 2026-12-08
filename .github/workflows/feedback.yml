@@ -1,0 +1,29 @@
+# Downloads TestFlight crash reports and tester comments (App Store Connect API) as a short-lived artifact.
+# Uses the same ASC_* secrets as testflight.yml. Run it from the Actions tab or with `gh workflow run feedback.yml`.
+name: TestFlight feedback
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet "pyjwt[crypto]"
+      - name: Download crashes and feedback
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: app.nameh.ios
+        run: python scripts/testflight_feedback.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testflight-feedback
+          path: feedback
+          # The repository is public: keep crash reports only briefly.
+          retention-days: 1

@@ -530,6 +530,7 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
 enum MessageAction: String, Codable, CaseIterable, Identifiable {
     case readAloud, readingMode, translate, summarize, flag, comments, markUnread, archive, delete, move, task, replyAll, forward
     case reply, ai, previous, next, tags, calendar, print
+    case readingStyle, essence, conversation
     var id: String { rawValue }
 
     /// Tolerant: a button saved by a newer version is dropped instead of resetting the whole list.
@@ -560,6 +561,9 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .tags: "Tags"
         case .calendar: "Add to calendar"
         case .print: "Print"
+        case .readingStyle: "Switch reading style"
+        case .essence: "Just the point"
+        case .conversation: "Conversation view"
         }
     }
 
@@ -585,8 +589,45 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .tags: "tag"
         case .calendar: "calendar.badge.plus"
         case .print: "printer"
+        case .readingStyle: "textformat.size"
+        case .essence: "scope"
+        case .conversation: "bubble.left.and.bubble.right"
         }
     }
+}
+
+/// Ready-made reading styles the "Switch reading style" button steps through; after the last it returns to the user's own.
+enum ReadingStyle: Int, CaseIterable {
+    case mine, comfortable, focus, dyslexia, largePrint
+
+    var title: String {
+        switch self {
+        case .mine: String(localized: "Your reading settings")
+        case .comfortable: String(localized: "Comfortable")
+        case .focus: String(localized: "Focus")
+        case .dyslexia: String(localized: "Dyslexia-friendly")
+        case .largePrint: String(localized: "Large print")
+        }
+    }
+
+    func apply(to base: ReadingSettings) -> ReadingSettings {
+        var r = base
+        switch self {
+        case .mine: return base
+        case .comfortable:
+            r.textScale = max(base.textScale, 1.1); r.lineSpacing = 1.6; r.paragraphSpacing = 1.0
+            r.maxLineWidth = 640; r.overrideEmailFonts = true
+        case .focus:
+            r.textScale = max(base.textScale, 1.2); r.lineSpacing = 1.75; r.paragraphSpacing = 1.1
+            r.maxLineWidth = 520; r.readingRuler = true; r.overrideEmailFonts = true; r.forceThemeColors = true
+        case .dyslexia: r = .dyslexiaFriendly
+        case .largePrint: r = .lowVision
+        }
+        r.evenTextSize = true
+        return r
+    }
+
+    var next: ReadingStyle { ReadingStyle(rawValue: rawValue + 1) ?? .mine }
 }
 
 /// How unread messages are marked in the list.
@@ -607,7 +648,10 @@ enum UnreadMark: String, Codable, CaseIterable, Identifiable {
 struct Signature: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
+    /// Plain text (preview, plain-text e-mails).
     var text: String
+    /// Formatted version with pictures (RTFD), when the signature was made in the formatted editor.
+    var rich: Data? = nil
 }
 
 /// A coloured tag on e-mails. `keyword` is what the server stores (IMAP keyword, Gmail label, Outlook category).

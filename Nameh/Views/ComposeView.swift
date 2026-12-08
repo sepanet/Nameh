@@ -379,12 +379,23 @@ struct ComposeView: View {
     // MARK: Signatures
 
     /// The account's own signature, or the default one from the library.
-    private var automaticSignature: String? {
-        if let own = account?.signature.trimmed, !own.isEmpty { return own }
-        if let id = settings.data.defaultSignatureID, let sig = settings.data.signatures.first(where: { $0.id == id }), !sig.text.trimmed.isEmpty {
-            return sig.text
+    private var automaticSignature: NSAttributedString? {
+        if let own = account?.signature.trimmed, !own.isEmpty { return plainSignature(own) }
+        if let id = settings.data.defaultSignatureID, let sig = settings.data.signatures.first(where: { $0.id == id }),
+           !sig.text.trimmed.isEmpty || sig.rich != nil {
+            return formatted(sig)
         }
         return nil
+    }
+
+    private func plainSignature(_ text: String) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: editor.baseAttributes)
+    }
+
+    /// A library signature with its formatting and pictures.
+    private func formatted(_ sig: Signature) -> NSAttributedString {
+        if let data = sig.rich, let rich = RichTextController.attributed(fromRTFD: data), rich.length > 0 { return rich }
+        return plainSignature(sig.text)
     }
 
     /// The first line of the quoted or forwarded history ("On … wrote:", "---------- Forwarded message").
@@ -399,10 +410,10 @@ struct ComposeView: View {
     private var signatureMenu: some View {
         Menu {
             ForEach(settings.data.signatures) { sig in
-                Button { insertSignature(sig.text) } label: { Text(verbatim: sig.name) }
+                Button { insertSignature(formatted(sig)) } label: { Text(verbatim: sig.name) }
             }
             if let own = account?.signature.trimmed, !own.isEmpty {
-                Button { insertSignature(own) } label: { Label("Account signature", systemImage: "person.crop.circle") }
+                Button { insertSignature(plainSignature(own)) } label: { Label("Account signature", systemImage: "person.crop.circle") }
             }
             if insertedSignature != nil {
                 Button(role: .destructive) { insertSignature(nil) } label: { Label("Remove signature", systemImage: "xmark") }
@@ -425,36 +436,45 @@ struct ComposeView: View {
 
     /// Puts `text` as the signature: replaces the one already there, or goes after the user's text
     /// and before quoted or forwarded history.
-    private func insertSignature(_ text: String?) {
-        let current = editor.plainText as NSString
-        let block = text.map { "-- \n" + $0 }
+    private func insertSignature(_ signature: NSAttributedString?) {
+        let current = editor.fullText as NSString
+        let block: NSAttributedString? = signature.map { sig in
+            let m = NSMutableAttributedString(string: "-- \n", attributes: editor.baseAttributes)
+            m.append(sig)
+            return m
+        }
         if let old = insertedSignature {
             let r = current.range(of: old)
             if r.location != NSNotFound {
                 if let block {
-                    editor.replace(r, with: block)
+                    editor.replace(r, withAttributed: block)
                 } else {
                     // Also take away the blank lines before it.
                     var start = r.location
                     while start > 0, current.character(at: start - 1) == 10 { start -= 1 }
                     editor.replace(NSRange(location: start, length: r.location + r.length - start), with: "")
                 }
-                insertedSignature = block
+                insertedSignature = block?.string
                 return
             }
         }
         guard let block else { insertedSignature = nil; return }
+        let gap = NSAttributedString(string: "\n\n", attributes: editor.baseAttributes)
         // Before the quoted/forwarded part if there is one.
         let anchor = quoteAnchor
         let at = anchor.isEmpty ? NSNotFound : current.range(of: anchor).location
         if at != NSNotFound {
-            editor.replace(NSRange(location: at, length: 0), with: block + "\n\n")
+            let m = NSMutableAttributedString(attributedString: block)
+            m.append(gap)
+            editor.replace(NSRange(location: at, length: 0), withAttributed: m)
         } else {
             let trimmed = (current as String).replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+            let m = NSMutableAttributedString(attributedString: gap)
+            m.append(block)
             editor.replace(NSRange(location: (trimmed as NSString).length, length: current.length - (trimmed as NSString).length),
-                           with: "\n\n" + block)
+                           withAttributed: m)
         }
-        insertedSignature = block
+        insertedSignature = block.string
     }
 
     private func row<Content: View>(_ label: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {

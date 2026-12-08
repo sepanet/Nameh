@@ -269,6 +269,8 @@ struct MessageListView: View {
     @State private var selecting = false
     @State private var picked: Set<MailMessage> = []
     @State private var moving: [MailMessage]?
+    @State private var advanced = MailFilter()
+    @State private var showFilter = false
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
         self.selection = selection
@@ -312,6 +314,17 @@ struct MessageListView: View {
         }
     }
 
+    /// Senders in this list, most frequent first, as suggestions for the filter.
+    private var knownSenders: [SenderCount] {
+        var counts: [String: SenderCount] = [:]
+        for m in filtered {
+            let key = m.fromAddress.lowercased()
+            guard !key.isEmpty else { continue }
+            counts[key, default: SenderCount(address: key, name: m.fromName, count: 0)].count += 1
+        }
+        return counts.values.sorted { $0.count > $1.count }
+    }
+
     private var accountColors: [UUID: Color] {
         Dictionary(accounts.map { ($0.id, Color(hex: $0.colorHex)) }, uniquingKeysWith: { a, _ in a })
     }
@@ -331,7 +344,10 @@ struct MessageListView: View {
     private var view: SettingsData { settings.data }
 
     private var visible: [MailMessage] {
-        filtered.filter { m in
+        let cal = settings.calendar
+        let useAdvanced = advanced.isActive
+        return filtered.filter { m in
+            if useAdvanced && !advanced.matches(m, calendar: cal) { return false }
             switch view.listFilter {
             case .all: true
             case .unread: !m.isRead
@@ -476,13 +492,22 @@ struct MessageListView: View {
                                            description: Text("Add an e-mail account from the Mailboxes list to get started."))
                 } else if !search.isEmpty {
                     ContentUnavailableView.search(text: search)
-                } else if view.listFilter != .all {
+                } else if view.listFilter != .all || advanced.isActive {
                     ContentUnavailableView("No messages", systemImage: view.listFilter.icon,
                                            description: Text("Nothing matches this filter."))
                 } else {
                     ContentUnavailableView("No messages", systemImage: "tray")
                 }
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if advanced.isActive {
+                MailFilterBar(filter: $advanced, calendar: settings.calendar) { showFilter = true }
+            }
+        }
+        .sheet(isPresented: $showFilter) {
+            MailFilterSheet(filter: $advanced, knownSenders: knownSenders, calendar: settings.calendar)
+                .environment(\.theme, theme)
         }
         .navigationTitle(title)
         .toolbar {
@@ -571,6 +596,9 @@ struct MessageListView: View {
     private var viewMenu: some View {
         @Bindable var s = settings
         return Menu {
+            Button { showFilter = true } label: {
+                Label(advanced.isActive ? "Edit filter…" : "Filter…", systemImage: "line.3.horizontal.decrease.circle")
+            }
             Picker(selection: $s.data.listFilter) {
                 ForEach(ListFilter.allCases) { f in Label(f.title, systemImage: f.icon).tag(f) }
             } label: { Label("Show", systemImage: "line.3.horizontal.decrease") }
@@ -588,7 +616,7 @@ struct MessageListView: View {
             } label: { Label("Preview", systemImage: "text.alignleft") }
             .pickerStyle(.menu)
         } label: {
-            Image(systemName: view.listFilter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Image(systemName: view.listFilter == .all && !advanced.isActive ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityLabel(Text("View options"))
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2
+- New e-mail buttons: "Switch reading style" (steps through Comfortable, Focus, Dyslexia-friendly, Large print and back to your own), "Just the point" (hides greeting, sign-off, signature, contact details and earlier messages) and "Conversation view" (a forwarded or replied chain as coloured chat boxes, one per person).
+- Mail list filter: attachments, notes, unread, flagged, tags, senders, week of the year, month, year, time of day and weekday; match all or any; active filters shown above the list.
+- Signatures: formatted editor with pictures (logo) and an HTML mode.
+- Crash reports: collected on the iPhone (Settings › About › Crash reports) and a "TestFlight feedback" workflow that downloads crashes sent from TestFlight.
+- Fixed rows losing their controls in the button settings.
+
 ## 4.1
 - The app's tab bar stays visible while an e-mail is open on iPhone; the message's bottom bar sits above it (can be turned off in Settings › Mail list & gestures).
 - E-mail notes: a delete button on each note, long-press to copy, edit or delete, and "Delete all notes" on the notes card.

@@ -18,6 +18,7 @@ struct NamehApp: App {
             fatalError("Could not open the database: \(error)")
         }
         NotificationService.shared.start()
+        CrashReports.shared.start()
         Self.styleNavigationTitles(language: SettingsStore.shared.uiLanguageCode)
     }
 

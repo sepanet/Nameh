@@ -146,6 +146,34 @@ final class RichTextController {
         changed()
     }
 
+    /// The text as stored, with U+FFFC where pictures are (ranges match the formatted text).
+    var fullText: String { textView?.attributedText.string ?? "" }
+
+    /// Replaces part of the text with formatted text (a signature with pictures).
+    func replace(_ range: NSRange, withAttributed text: NSAttributedString) {
+        guard let tv = textView else { return }
+        let s = NSMutableAttributedString(attributedString: tv.attributedText)
+        let safe = NSRange(location: min(range.location, s.length), length: min(range.length, max(0, s.length - range.location)))
+        s.replaceCharacters(in: safe, with: text)
+        tv.attributedText = s
+        tv.typingAttributes = baseAttributes
+        tv.selectedRange = NSRange(location: safe.location, length: 0)
+        changed()
+    }
+
+    /// Formatted text from HTML (signature source), with pictures that are embedded as data: URLs.
+    static func attributed(fromHTML html: String) -> NSAttributedString? {
+        guard let data = html.data(using: .utf8) else { return nil }
+        return try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.html,
+                                                             .characterEncoding: String.Encoding.utf8.rawValue],
+                                       documentAttributes: nil)
+    }
+
+    /// Reads saved formatted text (RTFD).
+    static func attributed(fromRTFD data: Data) -> NSAttributedString? {
+        try? NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)
+    }
+
     func snapshot() -> NSAttributedString? { textView?.attributedText.copy() as? NSAttributedString }
     func restore(_ s: NSAttributedString) { textView?.attributedText = s; changed() }
 
@@ -358,13 +386,14 @@ final class RichTextController {
         return nil
     }
 
-    func insertImage(_ image: UIImage) {
+    func insertImage(_ image: UIImage, maxWidth: CGFloat? = nil) {
         guard let tv = textView else { return }
         let resized = image.scaledDown(maxDimension: 1600)
         let attachment = MailImageAttachment()
         attachment.jpeg = resized.jpegData(compressionQuality: 0.8) ?? Data()
         attachment.image = resized
-        let width = min(resized.size.width, max(120, tv.bounds.width - tv.textContainerInset.left - tv.textContainerInset.right - 12))
+        var width = min(resized.size.width, max(120, tv.bounds.width - tv.textContainerInset.left - tv.textContainerInset.right - 12))
+        if let maxWidth { width = min(width, maxWidth) }
         attachment.bounds = CGRect(x: 0, y: 0, width: width, height: width * resized.size.height / max(1, resized.size.width))
         let s = NSMutableAttributedString(attributedString: tv.attributedText)
         let insert = NSMutableAttributedString(string: "\n")
@@ -382,7 +411,8 @@ final class RichTextController {
     // MARK: HTML export
 
     /// HTML body plus the pictures it references.
-    func export() -> (html: String, images: [OutgoingPart]) {
+    /// `inlineImages` puts pictures in the HTML itself (data: URLs) instead of separate parts.
+    func export(inlineImages: Bool = false) -> (html: String, images: [OutgoingPart]) {
         guard let s = textView?.attributedText, s.length > 0 else { return ("", []) }
         var images: [OutgoingPart] = []
         var html = "<div dir=\"auto\" style=\"font-family: \(defaultFont.cssStack); font-size: 15px; line-height: 1.6;\">\n"
@@ -408,8 +438,13 @@ final class RichTextController {
                 s.enumerateAttributes(in: content) { attrs, range, _ in
                     if let a = attrs[.attachment] as? NSTextAttachment {
                         if let part = Self.part(for: a) {
+                            let w = a.bounds.width > 0 ? " width=\"\(Int(a.bounds.width))\"" : ""
+                            if inlineImages {
+                                inner += "<img src=\"data:\(part.mimeType);base64,\(part.data.base64EncodedString())\"\(w) alt=\"\">"
+                                return
+                            }
                             images.append(part)
-                            inner += "<img src=\"cid:\(part.contentID ?? "")\" alt=\"\" style=\"max-width: 100%; height: auto;\">"
+                            inner += "<img src=\"cid:\(part.contentID ?? "")\"\(w) alt=\"\" style=\"max-width: 100%; height: auto;\">"
                         }
                         return
                     }
