@@ -4,3 +4,4 @@
 "NSMicrophoneUsageDescription" = "Nameh hört zu, wenn du auf das Mikrofon tippst, damit du dem Assistenten sagen kannst, was er schreiben soll.";
 "NSSpeechRecognitionUsageDescription" = "Nameh wandelt Gesprochenes in Text für den Assistenten und E-Mail-Entwürfe um.";
 "NSPhotoLibraryUsageDescription" = "Nameh fügt die ausgewählten Bilder in deine E-Mail ein.";
+"NSContactsUsageDescription" = "Nameh schlägt beim Schreiben Adressen aus deinen Kontakten vor.";

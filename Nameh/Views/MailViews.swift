@@ -147,6 +147,9 @@ struct MessageListView: View {
     let selection: MailboxSelection
     let search: String
     @State private var senderQuery: SenderQuery?
+    @State private var selecting = false
+    @State private var picked: Set<MailMessage> = []
+    @State private var moving: [MailMessage]?
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
         self.selection = selection
@@ -272,8 +275,8 @@ struct MessageListView: View {
 
     // MARK: Body
 
-    var body: some View {
-        List(selection: $selectedMessage) {
+    @ViewBuilder
+    private var listContent: some View {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.threads) { thread in
@@ -316,6 +319,16 @@ struct MessageListView: View {
                 .onAppear { Task { await mail.loadOlder(selection) } }
             }
         }
+
+    var body: some View {
+        Group {
+            if selecting {
+                List(selection: $picked) { listContent }
+                    .environment(\.editMode, .constant(.active))
+            } else {
+                List(selection: $selectedMessage) { listContent }
+            }
+        }
         .listStyle(.plain)
         .themedList(theme)
         .overlay {
@@ -335,11 +348,75 @@ struct MessageListView: View {
         }
         .navigationTitle(title)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { viewMenu }
+            ToolbarItemGroup(placement: .topBarLeading) {
+                viewMenu
+                Button { withAnimation { selecting.toggle(); picked = [] } } label: {
+                    if selecting { Text("Done").bold() } else { Image(systemName: "checkmark.circle") }
+                }
+                .accessibilityLabel(selecting ? Text("Done") : Text("Select"))
+            }
         }
+        .safeAreaInset(edge: .bottom) { if selecting { bulkBar } }
+        .sheet(isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } })) {
+            MoveToFolderSheet(messages: moving ?? []) { picked = []; selecting = false }
+        }
+        .onChange(of: selection) { selecting = false; picked = [] }
         .refreshable { await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
         .sheet(item: $senderQuery) { SenderMessagesView(query: $0) }
+    }
+
+    private var bulkBar: some View {
+        let items = Array(picked)
+        let allRead = !items.isEmpty && items.allSatisfy(\.isRead)
+        return VStack(spacing: 6) {
+            HStack {
+                Button(picked.count == visible.count ? "Deselect all" : "Select all") {
+                    picked = picked.count == visible.count ? [] : Set(visible)
+                }
+                Spacer()
+                Text("\(picked.count) selected").font(.subheadline).foregroundStyle(theme.secondaryText)
+            }
+            .font(.subheadline)
+            HStack {
+                bulkButton(allRead ? "envelope.badge" : "envelope.open", allRead ? "Mark as unread" : "Mark as read") {
+                    for m in items { mail.setRead(m, !allRead) }
+                }
+                Spacer()
+                bulkButton("flag", "Flag") {
+                    let flag = !items.allSatisfy(\.isFlagged)
+                    for m in items where m.isFlagged != flag { mail.toggleFlag(m) }
+                }
+                Spacer()
+                bulkButton("folder", "Move to…") { moving = items }
+                Spacer()
+                bulkButton("archivebox", "Archive") { for m in items { mail.archive(m) }; done() }
+                Spacer()
+                bulkButton("trash", "Delete", role: .destructive) {
+                    if let s = selectedMessage, picked.contains(s) { selectedMessage = nil }
+                    for m in items { mail.delete(m) }
+                    done()
+                }
+            }
+            .disabled(items.isEmpty)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    private func done() { picked = []; selecting = false }
+
+    private func bulkButton(_ icon: String, _ label: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 20))
+                Text(label).font(.caption2).lineLimit(1)
+            }
+            .frame(minWidth: 52)
+        }
+        .buttonStyle(.borderless)
+        .tint(role == .destructive ? .red : theme.accent)
     }
 
     private var viewMenu: some View {
@@ -387,11 +464,20 @@ struct MessageListView: View {
                 Button { mail.toggleFlag(message) } label: {
                     Label(message.isFlagged ? "Unflag" : "Flag", systemImage: message.isFlagged ? "flag.slash" : "flag")
                 }
+                if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue, MailboxRole.archive.rawValue].contains(message.mailboxRole),
+                   let inbox = mail.mailboxes[message.accountID]?.first(where: { $0.role == .inbox }) {
+                    Button { mail.move(message, to: inbox.id) } label: { Label("Move to Inbox", systemImage: "tray.and.arrow.down") }
+                }
+                Button { moving = [message] } label: { Label("Move to…", systemImage: "folder") }
                 Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
                 Button(role: .destructive) {
                     if selectedMessage == message { selectedMessage = nil }
                     mail.delete(message)
                 } label: { Label("Delete", systemImage: "trash") }
+                Divider()
+                Button { withAnimation { selecting = true; picked = [message] } } label: {
+                    Label("Select", systemImage: "checkmark.circle")
+                }
             }
             .swipeActions(edge: .leading) {
                 Button { mail.setRead(message, !message.isRead) } label: {
@@ -564,6 +650,57 @@ struct SenderMessagesView: View {
             .task {
                 await mail.searchSender(query.address)
                 searching = false
+            }
+        }
+    }
+}
+
+// MARK: - Move to folder
+
+/// Lists the account's folders as a tree; picking one moves the messages there.
+struct MoveToFolderSheet: View {
+    let messages: [MailMessage]
+    var onDone: () -> Void = {}
+    @Environment(MailStore.self) private var mail
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    private var accountIDs: [UUID] {
+        var seen = Set<UUID>()
+        return messages.map(\.accountID).filter { seen.insert($0).inserted }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(accountIDs, id: \.self) { accountID in
+                    let current = Set(messages.filter { $0.accountID == accountID }.map(\.mailbox))
+                    Section {
+                        ForEach(mail.mailboxes[accountID] ?? []) { box in
+                            Button {
+                                for m in messages where m.accountID == accountID && m.mailbox != box.id { mail.move(m, to: box.id) }
+                                dismiss()
+                                onDone()
+                            } label: {
+                                Label { box.title.foregroundStyle(theme.text) } icon: {
+                                    Image(systemName: box.role.symbol).foregroundStyle(theme.accent)
+                                }
+                                .padding(.leading, CGFloat(box.depth) * 16)
+                            }
+                            .disabled(current == [box.id])
+                        }
+                    } header: {
+                        if accountIDs.count > 1 { Text(verbatim: mail.account(accountID)?.email ?? "") }
+                    }
+                    .listRowBackground(theme.surface)
+                }
+            }
+            .themedList(theme)
+            .navigationTitle(messages.count == 1 ? Text("Move to…") : Text("Move \(messages.count) messages"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .task {
+                for id in accountIDs where mail.mailboxes[id] == nil { await mail.refresh(accountID: id) }
             }
         }
     }

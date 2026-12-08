@@ -1,11 +1,56 @@
 import SwiftUI
 import SwiftData
 
-struct ChatEntry: Identifiable {
-    enum Kind { case user, assistant, tool, error }
-    let id = UUID()
+struct ChatEntry: Identifiable, Codable {
+    enum Kind: String, Codable { case user, assistant, tool, error }
+    var id = UUID()
     let kind: Kind
     let text: String
+}
+
+/// A saved conversation with the assistant.
+struct SavedChat: Identifiable, Codable {
+    var id = UUID()
+    var title: String
+    var updated: Date
+    var entries: [ChatEntry]
+}
+
+/// Keeps past conversations in a JSON file in Application Support.
+@MainActor @Observable
+final class ChatArchive {
+    static let shared = ChatArchive()
+    private(set) var chats: [SavedChat] = []
+
+    private var url: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("assistant-chats.json")
+    }
+
+    init() {
+        if let data = try? Data(contentsOf: url), let list = try? JSONDecoder().decode([SavedChat].self, from: data) {
+            chats = list
+        }
+    }
+
+    func save(_ chat: SavedChat) {
+        chats.removeAll { $0.id == chat.id }
+        chats.insert(chat, at: 0)
+        if chats.count > 200 { chats.removeLast(chats.count - 200) }
+        persist()
+    }
+
+    func delete(_ ids: [UUID]) {
+        chats.removeAll { ids.contains($0.id) }
+        persist()
+    }
+
+    func deleteAll() { chats = []; persist() }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(chats) { try? data.write(to: url, options: .atomic) }
+    }
 }
 
 /// Chat with the selected AI model. It can search/read mail, manage tasks and the calendar,
@@ -15,7 +60,11 @@ struct AssistantScreen: View {
     @Environment(CalendarService.self) private var calendar
     @Environment(MCPManager.self) private var mcp
     @Environment(\.modelContext) private var context
+    @Environment(MailStore.self) private var mail
     @Environment(\.theme) private var theme
+    @State private var chatID = UUID()
+    @State private var showHistory = false
+    @State private var composing: ComposeContext?
 
     @State private var history: [AIMessage] = []
     @State private var entries: [ChatEntry] = []
@@ -47,6 +96,8 @@ struct AssistantScreen: View {
                     .frame(maxWidth: 820)
                     .frame(maxWidth: .infinity)
                 }
+                .scrollDismissesKeyboard(.interactively)
+                .onTapGesture { inputFocused = false }
                 .onChange(of: entries.count) {
                     if let last = entries.last?.id { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
                 }
@@ -69,13 +120,42 @@ struct AssistantScreen: View {
                         Label("Model", systemImage: "cpu")
                     }
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { history = []; entries = [] } label: { Image(systemName: "square.and.pencil") }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { showHistory = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                        .accessibilityLabel(Text("Chat history"))
+                    Button { newChat() } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel(Text("New chat"))
                         .disabled(entries.isEmpty)
                 }
             }
+            .sheet(isPresented: $showHistory) {
+                ChatHistoryView(currentID: chatID) { open($0) }
+            }
+            .sheet(item: $composing) { ComposeView(context: $0) }
         }
+    }
+
+    private func newChat() {
+        history = []
+        entries = []
+        chatID = UUID()
+    }
+
+    private func open(_ chat: SavedChat) {
+        chatID = chat.id
+        entries = chat.entries
+        history = chat.entries.compactMap { e in
+            switch e.kind {
+            case .user: .user(e.text)
+            case .assistant: AIMessage(role: .assistant, blocks: [.text(e.text)])
+            default: nil
+            }
+        }
+    }
+
+    private func persist() {
+        guard let first = entries.first(where: { $0.kind == .user }) else { return }
+        ChatArchive.shared.save(SavedChat(id: chatID, title: String(first.text.prefix(80)), updated: .now, entries: entries))
     }
 
     private var emptyState: some View {
@@ -152,6 +232,13 @@ struct AssistantScreen: View {
             }
             .disabled(input.trimmed.isEmpty || busy)
             .accessibilityLabel(Text("Send"))
+            if inputFocused {
+                Button { inputFocused = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 20))
+                }
+                .padding(.bottom, 6)
+                .accessibilityLabel(Text("Hide keyboard"))
+            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -159,11 +246,17 @@ struct AssistantScreen: View {
     }
 
     private var systemPrompt: String {
-        """
-        You are Nameh's assistant inside the user's e-mail app. Current time: \(Prompts.now()).
+        let accounts = mail.accounts().map { "\($0.displayName) <\($0.email)>" }.joined(separator: ", ")
+        return """
+        You are Nameh's assistant inside the user's e-mail app. Current local time: \(Prompts.now()) (time zone \(TimeZone.current.identifier)).
+        The user's accounts: \(accounts.isEmpty ? "none" : accounts).
         The user's interface language is \(Prompts.languageName(settings.uiLanguageCode)); reply in the language the user writes in.
-        Use the available tools to search and read e-mails, manage tasks and the calendar, and any connected MCP tools.
-        Be concise. When you create tasks or events, confirm what you did. Never invent e-mail content – read it with tools.
+        You can act, not only talk. Always use the tools:
+        • To find e-mails use search_emails (with after/before for dates, folder, from, unread_only); then read_email for the full text.
+        • To write a new e-mail call compose_email with the complete text; to answer one call reply_to_email. Look up addresses with search_contacts. The user reviews and sends.
+        • Mark, flag or move e-mails with update_email.
+        • Tasks: list_tasks, create_task, update_task (complete or delete). Calendar: list_events, create_calendar_event.
+        Never invent e-mail content. After using tools, always finish with a short answer to the user.
         For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.
         """
     }
@@ -177,7 +270,9 @@ struct AssistantScreen: View {
         busy = true
         Task {
             do {
-                var handlers = LocalTools.handlers(context: context, calendar: calendar, settings: settings)
+                var handlers = LocalTools.handlers(context: context, calendar: calendar, settings: settings, mail: mail) { c in
+                    composing = c
+                }
                 if settings.data.useMCPInAssistant {
                     handlers += await mcp.toolHandlers(for: settings.data.mcpServers)
                 }
@@ -186,14 +281,77 @@ struct AssistantScreen: View {
                     entries.append(ChatEntry(kind: .tool, text: label))
                 }
                 history = updated
-                if let reply = updated.last, reply.role == .assistant, !reply.text.isEmpty {
+                if let reply = updated.last, reply.role == .assistant, !reply.text.trimmed.isEmpty {
                     entries.append(ChatEntry(kind: .assistant, text: reply.text))
+                } else if composing == nil {
+                    entries.append(ChatEntry(kind: .error, text: String(localized: "The model gave no answer. Try again, or choose another model with the chip button (models that support tools work best: Claude, GPT, Gemini).")))
                 }
             } catch {
                 entries.append(ChatEntry(kind: .error, text: error.localizedDescription))
                 history.removeLast()
             }
             busy = false
+            persist()
+        }
+    }
+}
+
+// MARK: - History
+
+struct ChatHistoryView: View {
+    let currentID: UUID
+    var onOpen: (SavedChat) -> Void
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var confirmClear = false
+    private var archive: ChatArchive { .shared }
+
+    private var chats: [SavedChat] {
+        let q = query.trimmed.lowercased().persianNormalized
+        guard !q.isEmpty else { return archive.chats }
+        return archive.chats.filter { c in c.entries.contains { $0.text.lowercased().persianNormalized.contains(q) } }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(chats) { chat in
+                    Button { onOpen(chat); dismiss() } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            BidiText(chat.title).font(.body.weight(chat.id == currentID ? .semibold : .regular))
+                                .foregroundStyle(theme.text).lineLimit(2)
+                            HStack {
+                                Text(chat.updated, format: .relative(presentation: .named))
+                                Text(verbatim: "·")
+                                Text("\(chat.entries.filter { $0.kind == .user }.count) questions")
+                            }
+                            .font(.caption).foregroundStyle(theme.secondaryText)
+                        }
+                    }
+                    .listRowBackground(theme.surface)
+                }
+                .onDelete { offsets in archive.delete(offsets.map { chats[$0].id }) }
+            }
+            .themedList(theme)
+            .searchable(text: $query, prompt: Text("Search chats"))
+            .overlay {
+                if archive.chats.isEmpty {
+                    ContentUnavailableView("No saved chats", systemImage: "bubble.left.and.bubble.right")
+                }
+            }
+            .navigationTitle("Chat history")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .destructiveAction) {
+                    Button("Delete all", role: .destructive) { confirmClear = true }
+                        .disabled(archive.chats.isEmpty)
+                }
+            }
+            .confirmationDialog("Delete all saved chats?", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("Delete all", role: .destructive) { archive.deleteAll() }
+            }
         }
     }
 }

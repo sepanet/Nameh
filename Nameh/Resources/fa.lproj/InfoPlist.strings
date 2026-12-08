@@ -5,3 +5,4 @@
 "NSMicrophoneUsageDescription" = "«نامه» وقتی دکمهٔ میکروفون را بزنید گوش می‌دهد تا بگویید دستیار چه بنویسد.";
 "NSSpeechRecognitionUsageDescription" = "«نامه» گفتهٔ شما را برای دستیار و پیش‌نویس ایمیل به متن تبدیل می‌کند.";
 "NSPhotoLibraryUsageDescription" = "«نامه» عکس‌هایی را که انتخاب می‌کنید به ایمیل اضافه می‌کند.";
+"NSContactsUsageDescription" = "«نامه» هنگام نوشتن ایمیل، نشانی‌ها را از مخاطبان شما پیشنهاد می‌دهد.";

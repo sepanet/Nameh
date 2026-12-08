@@ -1,0 +1,247 @@
+import Foundation
+import SwiftData
+
+/// Built-in tools the assistant can call: mail, contacts, tasks and calendar.
+@MainActor
+enum LocalTools {
+    /// `compose` opens the composer so the user reviews and sends what the assistant wrote.
+    static func handlers(context: ModelContext, calendar: CalendarService, settings: SettingsStore,
+                         mail: MailStore, compose: @escaping (ComposeContext) -> Void) -> [ToolHandler] {
+        func object(_ properties: [String: Any], required: [String] = []) -> [String: Any] {
+            ["type": "object", "properties": properties, "required": required]
+        }
+        func str(_ description: String) -> [String: Any] { ["type": "string", "description": description] }
+        let bool: [String: Any] = ["type": "boolean"]
+        let int: [String: Any] = ["type": "integer"]
+
+        func message(_ id: String) throws -> MailMessage? {
+            try context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == id })).first
+        }
+        func line(_ m: MailMessage) -> String {
+            var s = "id: \(m.uid)\nfolder: \(m.mailboxRole)\ndate: \(FlexibleDate.string(m.date))\nfrom: \(m.senderDisplay) <\(m.fromAddress)>"
+            if !m.toAddresses.isEmpty { s += "\nto: \(m.toAddresses.prefix(5).joined(separator: ", "))" }
+            s += "\nsubject: \(m.subject)\nread: \(m.isRead)"
+            if m.isFlagged { s += "\nflagged: true" }
+            if m.hasAttachments { s += "\nattachments: yes" }
+            let preview = m.preview.isEmpty ? String(m.bodyText.collapsedWhitespace.prefix(200)) : String(m.preview.prefix(200))
+            if !preview.isEmpty { s += "\npreview: \(preview)" }
+            return s
+        }
+        func addresses(_ any: Any?) -> String {
+            if let list = any as? [String] { return list.joined(separator: ", ") }
+            return any as? String ?? ""
+        }
+        func folderID(for name: String, account: UUID) -> String? {
+            let boxes = mail.mailboxes[account] ?? []
+            let n = name.lowercased()
+            if let role = MailboxRole(rawValue: n), let box = boxes.first(where: { $0.role == role }) { return box.id }
+            return boxes.first { $0.name.lowercased() == n || $0.path.joined(separator: "/").lowercased() == n }?.id
+        }
+        func task(_ id: String) throws -> TaskItem? {
+            guard let uuid = UUID(uuidString: id) else { return nil }
+            return try context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == uuid })).first
+        }
+
+        return [
+            // MARK: Mail
+            ToolHandler(tool: AITool(name: "search_emails",
+                                     description: """
+                                     Find e-mails stored in the app. All filters are optional and combine; with none, returns the newest e-mails.
+                                     Use after/before for questions like "yesterday" or "this week" (compute the dates from the current time).
+                                     folder is one of inbox, sent, drafts, archive, junk, trash, any (default inbox).
+                                     """,
+                                     schema: object(["query": str("Words to look for in subject, sender or text"),
+                                                     "from": str("Sender name or address"),
+                                                     "after": str("ISO-8601 date-time; only e-mails on/after it"),
+                                                     "before": str("ISO-8601 date-time; only e-mails before it"),
+                                                     "folder": str("inbox, sent, drafts, archive, junk, trash or any"),
+                                                     "unread_only": bool, "flagged_only": bool, "limit": int])),
+                        label: String(localized: "Searching mail")) { args in
+                let query = (args["query"] as? String ?? "").lowercased().persianNormalized.trimmed
+                let from = (args["from"] as? String ?? "").lowercased().persianNormalized.trimmed
+                let after = FlexibleDate.parse(args["after"] as? String)
+                let before = FlexibleDate.parse(args["before"] as? String)
+                let folder = (args["folder"] as? String ?? "inbox").lowercased()
+                let unread = args["unread_only"] as? Bool ?? false
+                let flagged = args["flagged_only"] as? Bool ?? false
+                let limit = min((args["limit"] as? NSNumber)?.intValue ?? 15, 50)
+                var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+                descriptor.fetchLimit = 4000
+                var seen = Set<String>()
+                let hits = try context.fetch(descriptor).filter { m in
+                    if folder != "any", m.mailboxRole != folder { return false }
+                    if let after, m.date < after { return false }
+                    if let before, m.date >= before { return false }
+                    if unread, m.isRead { return false }
+                    if flagged, !m.isFlagged { return false }
+                    if !from.isEmpty, !(m.senderDisplay.lowercased().persianNormalized.contains(from) || m.fromAddress.lowercased().contains(from)) { return false }
+                    if !query.isEmpty, ![m.subject, m.senderDisplay, m.fromAddress, m.preview, m.plainBody ?? ""]
+                        .contains(where: { $0.lowercased().persianNormalized.contains(query) }) { return false }
+                    return seen.insert(m.messageIDHeader ?? m.uid).inserted
+                }.prefix(limit)
+                guard !hits.isEmpty else {
+                    return "No matching e-mails among the \(folder == "any" ? "" : folder + " ")messages synced to this device."
+                }
+                return hits.map(line).joined(separator: "\n---\n")
+            },
+
+            ToolHandler(tool: AITool(name: "read_email",
+                                     description: "Read the full text of an e-mail by its id (from search_emails).",
+                                     schema: object(["id": str("The e-mail id")], required: ["id"])),
+                        label: String(localized: "Reading e-mail")) { args in
+                guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
+                if !m.hasBody { await mail.loadBody(m) }
+                let names = (mail.attachments[m.uid] ?? []).map(\.filename)
+                return AIService.describe(m) + (names.isEmpty ? "" : "\n\nAttachments: " + names.joined(separator: ", "))
+            },
+
+            ToolHandler(tool: AITool(name: "compose_email",
+                                     description: """
+                                     Write a new e-mail. It opens in the composer for the user to check and send; it is NOT sent automatically.
+                                     Write the full body (greeting, text, sign-off) in the language the user wants.
+                                     """,
+                                     schema: object(["to": str("Comma-separated addresses (use search_contacts to find them)"),
+                                                     "cc": str("Comma-separated addresses"),
+                                                     "subject": str("Subject"), "body": str("Plain-text body")],
+                                                    required: ["subject", "body"])),
+                        label: String(localized: "Writing e-mail")) { args in
+                var c = ComposeContext()
+                c.to = addresses(args["to"])
+                c.cc = addresses(args["cc"])
+                c.subject = args["subject"] as? String ?? ""
+                c.body = args["body"] as? String ?? ""
+                compose(c)
+                return "The composer is open with this e-mail; the user will review and send it."
+            },
+
+            ToolHandler(tool: AITool(name: "reply_to_email",
+                                     description: "Reply to an e-mail by id. Opens the composer with your text above the quoted original; the user sends it.",
+                                     schema: object(["id": str("The e-mail id"), "body": str("Reply text"),
+                                                     "reply_all": bool], required: ["id", "body"])),
+                        label: String(localized: "Writing reply")) { args in
+                guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
+                if !m.hasBody { await mail.loadBody(m) }
+                var c = ComposeContext.reply(to: m, all: args["reply_all"] as? Bool ?? false, account: mail.account(m.accountID))
+                c.body = (args["body"] as? String ?? "") + c.body
+                compose(c)
+                return "The reply is open in the composer for the user to send."
+            },
+
+            ToolHandler(tool: AITool(name: "update_email",
+                                     description: "Change an e-mail: mark read/unread, flag/unflag, or move it to a folder (inbox, archive, trash, junk or a folder name).",
+                                     schema: object(["id": str("The e-mail id"), "read": bool, "flagged": bool,
+                                                     "move_to": str("Destination folder")], required: ["id"])),
+                        label: String(localized: "Updating e-mail")) { args in
+                guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
+                var done: [String] = []
+                if let read = args["read"] as? Bool { mail.setRead(m, read); done.append(read ? "marked read" : "marked unread") }
+                if let flagged = args["flagged"] as? Bool, flagged != m.isFlagged { mail.toggleFlag(m); done.append(flagged ? "flagged" : "unflagged") }
+                if let dest = args["move_to"] as? String, !dest.isEmpty {
+                    guard let id = folderID(for: dest, account: m.accountID) else { return "Folder “\(dest)” not found." }
+                    mail.move(m, to: id)
+                    done.append("moved to \(dest)")
+                }
+                return done.isEmpty ? "Nothing changed." : "Done: " + done.joined(separator: ", ")
+            },
+
+            ToolHandler(tool: AITool(name: "search_contacts",
+                                     description: "Find people's e-mail addresses by name or address (address book and previous mail).",
+                                     schema: object(["query": str("Name or part of an address")], required: ["query"])),
+                        label: String(localized: "Searching contacts")) { args in
+                ContactBook.shared.loadIfNeeded(context: context)
+                let found = ContactBook.shared.search(args["query"] as? String ?? "", limit: 8)
+                return found.isEmpty ? "No contact found." : found.map(\.display).joined(separator: "\n")
+            },
+
+            // MARK: Tasks
+            ToolHandler(tool: AITool(name: "list_tasks",
+                                     description: "List the user's tasks with their ids.",
+                                     schema: object(["include_done": bool, "category": str("Only this category")])),
+                        label: String(localized: "Reading tasks")) { args in
+                let includeDone = args["include_done"] as? Bool ?? false
+                let category = args["category"] as? String ?? ""
+                let tasks = try context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
+                    .filter { (includeDone || !$0.isDone) && (category.isEmpty || $0.category == category) }
+                guard !tasks.isEmpty else { return "No tasks." }
+                return tasks.prefix(60).map { t in
+                    var s = "- id: \(t.id.uuidString) | \(t.title)"
+                    if let due = t.dueDate { s += " | due \(FlexibleDate.string(due))" }
+                    if !t.category.isEmpty { s += " | category \(t.category)" }
+                    if t.isDone { s += " | done" }
+                    return s
+                }.joined(separator: "\n") + "\nCategories: " + settings.data.taskCategories.joined(separator: ", ")
+            },
+
+            ToolHandler(tool: AITool(name: "create_task",
+                                     description: "Create a task.",
+                                     schema: object(["title": str("Title"), "notes": str("Notes"),
+                                                     "due": str("ISO-8601 date-time"), "category": str("One of the user's categories"),
+                                                     "email_id": str("Optional e-mail id the task comes from")], required: ["title"])),
+                        label: String(localized: "Creating task")) { args in
+                let task = TaskItem(title: args["title"] as? String ?? "", notes: args["notes"] as? String ?? "",
+                                    dueDate: FlexibleDate.parse(args["due"] as? String))
+                task.category = args["category"] as? String ?? ""
+                if let id = args["email_id"] as? String, let m = try message(id) {
+                    task.sourceMessageUID = m.uid
+                    task.sourceSubject = m.subject
+                }
+                context.insert(task)
+                if settings.data.syncTasksToReminders {
+                    task.reminderID = try? calendar.addReminder(title: task.title, notes: task.notes, due: task.dueDate)
+                }
+                try context.save()
+                return "Task created (id \(task.id.uuidString))."
+            },
+
+            ToolHandler(tool: AITool(name: "update_task",
+                                     description: "Complete, reopen, rename, re-date, re-categorise or delete a task by id.",
+                                     schema: object(["id": str("Task id"), "done": bool, "title": str("New title"),
+                                                     "due": str("ISO-8601 date-time"), "category": str("Category"),
+                                                     "delete": bool], required: ["id"])),
+                        label: String(localized: "Updating task")) { args in
+                guard let t = try task(args["id"] as? String ?? "") else { return "Task not found." }
+                if args["delete"] as? Bool == true {
+                    context.delete(t)
+                    try context.save()
+                    return "Task deleted."
+                }
+                if let done = args["done"] as? Bool {
+                    t.isDone = done
+                    if let rid = t.reminderID { calendar.setReminder(id: rid, completed: done) }
+                }
+                if let title = args["title"] as? String, !title.isEmpty { t.title = title }
+                if let due = FlexibleDate.parse(args["due"] as? String) { t.dueDate = due }
+                if let category = args["category"] as? String { t.category = category }
+                try context.save()
+                return "Task updated."
+            },
+
+            // MARK: Calendar
+            ToolHandler(tool: AITool(name: "list_events",
+                                     description: "List calendar events between two dates.",
+                                     schema: object(["from": str("ISO-8601"), "to": str("ISO-8601")], required: ["from"])),
+                        label: String(localized: "Reading calendar")) { args in
+                if !calendar.eventsAccess { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
+                guard let from = FlexibleDate.parse(args["from"] as? String) else { return "Invalid date." }
+                let to = FlexibleDate.parse(args["to"] as? String) ?? from.addingTimeInterval(86400)
+                let events = calendar.events(from: from, to: to)
+                guard !events.isEmpty else { return "No events." }
+                return events.map { "- \($0.title ?? "") | \(FlexibleDate.string($0.startDate)) → \(FlexibleDate.string($0.endDate))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") }
+                    .joined(separator: "\n")
+            },
+
+            ToolHandler(tool: AITool(name: "create_calendar_event",
+                                     description: "Create an event in the user's default calendar.",
+                                     schema: object(["title": str("Title"), "start": str("ISO-8601"), "end": str("ISO-8601"),
+                                                     "location": str("Place"), "notes": str("Notes")], required: ["title", "start"])),
+                        label: String(localized: "Adding to calendar")) { args in
+                if !calendar.eventsAccess { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
+                guard let start = FlexibleDate.parse(args["start"] as? String) else { return "Invalid start date." }
+                let end = FlexibleDate.parse(args["end"] as? String) ?? start.addingTimeInterval(3600)
+                _ = try calendar.addEvent(title: args["title"] as? String ?? "", start: start, end: end,
+                                          notes: args["notes"] as? String, location: args["location"] as? String)
+                return "Event created."
+            },
+        ]
+    }
+}

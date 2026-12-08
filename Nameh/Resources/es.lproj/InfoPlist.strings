@@ -4,3 +4,4 @@
 "NSMicrophoneUsageDescription" = "Nameh escucha cuando tocas el micrófono para que digas al asistente qué escribir.";
 "NSSpeechRecognitionUsageDescription" = "Nameh convierte tu voz en texto para el asistente y los borradores.";
 "NSPhotoLibraryUsageDescription" = "Nameh añade a tu correo las fotos que elijas.";
+"NSContactsUsageDescription" = "Nameh sugiere direcciones de tus contactos mientras escribes.";

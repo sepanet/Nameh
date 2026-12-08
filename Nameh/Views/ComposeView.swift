@@ -86,6 +86,8 @@ struct ComposeView: View {
     @State private var showPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showFiles = false
+    @State private var pickContactsFor: Field?
+    @Environment(\.modelContext) private var modelContext
     @FocusState private var focus: Field?
 
     enum Field { case to, cc, bcc, subject }
@@ -182,6 +184,20 @@ struct ComposeView: View {
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { addFiles(urls) }
             }
+            .sheet(isPresented: Binding(get: { pickContactsFor != nil }, set: { if !$0 { pickContactsFor = nil } })) {
+                ContactPicker { emails in
+                    if let field = pickContactsFor { addPicked(emails, to: field) }
+                    pickContactsFor = nil
+                }
+                .ignoresSafeArea()
+            }
+            .task {
+                if ContactBook.shared.authorization == .notDetermined {
+                    await ContactBook.shared.requestAccess(context: modelContext)
+                } else {
+                    ContactBook.shared.loadIfNeeded(context: modelContext)
+                }
+            }
             .onAppear {
                 if draft.body.isEmpty, let signature = account?.signature, !signature.isEmpty {
                     editor.setText("\n\n-- \n" + signature)
@@ -214,14 +230,18 @@ struct ComposeView: View {
             }
             row("To") {
                 addressField($draft.to, .to)
+                contactButton(.to)
                 Button { withAnimation { showCc.toggle() } } label: {
                     Image(systemName: showCc ? "chevron.up" : "chevron.down").font(.footnote)
                 }
                 .accessibilityLabel(Text("Cc and Bcc"))
             }
+            AddressField(text: $draft.to, focused: focus == .to)
             if showCc {
-                row("Cc") { addressField($draft.cc, .cc) }
-                row("Bcc") { addressField($draft.bcc, .bcc) }
+                row("Cc") { addressField($draft.cc, .cc); contactButton(.cc) }
+                AddressField(text: $draft.cc, focused: focus == .cc)
+                row("Bcc") { addressField($draft.bcc, .bcc); contactButton(.bcc) }
+                AddressField(text: $draft.bcc, focused: focus == .bcc)
             }
             row("Subject") {
                 TextField("", text: $draft.subject)
@@ -344,6 +364,25 @@ struct ComposeView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             Divider().overlay(theme.separator)
+        }
+    }
+
+    private func contactButton(_ field: Field) -> some View {
+        Button { pickContactsFor = field } label: { Image(systemName: "person.crop.circle.badge.plus") }
+            .accessibilityLabel(Text("Choose from contacts"))
+    }
+
+    private func addPicked(_ emails: [String], to field: Field) {
+        func append(_ s: inout String) {
+            var parts = s.components(separatedBy: CharacterSet(charactersIn: ",;")).map(\.trimmed).filter { !$0.isEmpty }
+            parts += emails.filter { e in !parts.contains { $0.lowercased() == e.lowercased() } }
+            s = parts.joined(separator: ", ")
+        }
+        switch field {
+        case .to: append(&draft.to)
+        case .cc: append(&draft.cc)
+        case .bcc: append(&draft.bcc)
+        case .subject: break
         }
     }
 

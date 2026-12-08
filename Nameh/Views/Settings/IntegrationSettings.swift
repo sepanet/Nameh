@@ -27,12 +27,21 @@ struct AIProvidersView: View {
                             }
                         }
                     }
+                    .contextMenu {
+                        Button { settings.data.defaultAIProviderID = p.id } label: { Label("Use as default", systemImage: "checkmark.circle") }
+                        Button(role: .destructive) { remove(p.id) } label: { Label("Delete", systemImage: "trash") }
+                    }
+                    .swipeActions {
+                        Button(role: .destructive) { remove(p.id) } label: { Label("Delete", systemImage: "trash") }
+                    }
                 }
-                .onDelete { offsets in
-                    for i in offsets { Keychain.delete(settings.data.aiProviders[i].keychainKey) }
-                    settings.data.aiProviders.remove(atOffsets: offsets)
-                }
+                .onMove { settings.data.aiProviders.move(fromOffsets: $0, toOffset: $1) }
                 Menu {
+                    Button {
+                        editing = AIProviderConfig(name: String(localized: "My server"), kind: .openAICompatible,
+                                                   baseURL: "https://", model: "")
+                    } label: { Label("Custom server…", systemImage: "server.rack") }
+                    Divider()
                     ForEach(AIProviderConfig.presets, id: \.name) { preset in
                         Button(preset.name) {
                             var copy = preset
@@ -59,7 +68,15 @@ struct AIProvidersView: View {
         }
         .themedList(theme)
         .navigationTitle("AI providers")
+        .toolbar { EditButton() }
         .sheet(item: $editing) { AIProviderEditor(config: $0) }
+    }
+
+    private func remove(_ id: UUID) {
+        guard let i = settings.data.aiProviders.firstIndex(where: { $0.id == id }) else { return }
+        Keychain.delete(settings.data.aiProviders[i].keychainKey)
+        settings.data.aiProviders.remove(at: i)
+        if settings.data.defaultAIProviderID == id { settings.data.defaultAIProviderID = settings.data.aiProviders.first?.id }
     }
 }
 
@@ -90,6 +107,10 @@ struct AIProviderEditor: View {
                         TextField("Base URL", text: $config.baseURL)
                         TextField("Model", text: $config.model)
                         SecureField("API key", text: $apiKey)
+                    } footer: {
+                        if config.kind == .openAICompatible {
+                            Text("Any server that speaks the OpenAI chat API works: vLLM, LiteLLM, LocalAI, Ollama, LM Studio, Together, Fireworks, Azure OpenAI… The base URL usually ends in /v1. The key may stay empty for local servers.")
+                        }
                     }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -115,6 +136,19 @@ struct AIProviderEditor: View {
                         HStack { Text("Test connection"); Spacer(); if testing { ProgressView() } }
                     }
                     if let testResult { Text(verbatim: testResult).font(.footnote) }
+                }
+
+                if settings.data.aiProviders.contains(where: { $0.id == config.id }) {
+                    Section {
+                        Button("Delete this provider", role: .destructive) {
+                            Keychain.delete(config.keychainKey)
+                            settings.data.aiProviders.removeAll { $0.id == config.id }
+                            if settings.data.defaultAIProviderID == config.id {
+                                settings.data.defaultAIProviderID = settings.data.aiProviders.first?.id
+                            }
+                            dismiss()
+                        }
+                    }
                 }
             }
             .navigationTitle(Text(verbatim: config.name))

@@ -296,6 +296,13 @@ struct MessageDetailView: View {
             .accessibilityLabel(Text("Comments"))
         }
         ToolbarItemGroup(placement: .bottomBar) {
+            if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
+               let inbox = mail.mailboxes[message.accountID]?.first(where: { $0.role == .inbox }) {
+                Button { mail.move(message, to: inbox.id); onClose() } label: {
+                    Label("Move to Inbox", systemImage: "tray.and.arrow.down")
+                }
+                Spacer()
+            }
             if message.mailboxRole == MailboxRole.drafts.rawValue {
                 Button { composing = .editDraft(message) } label: {
                     Label("Edit draft", systemImage: "square.and.pencil")
