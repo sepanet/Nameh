@@ -50,6 +50,7 @@ struct MailboxSidebar: View {
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
     @State private var addingAccount = false
     @AppStorage("sidebar.toggledSections") private var toggledSections = ""
+    @Environment(SettingsStore.self) private var settings
 
     var body: some View {
         List(selection: $selection) {
@@ -80,11 +81,23 @@ struct MailboxSidebar: View {
                             .foregroundStyle(.orange)
                     }
                 } header: {
+                    let hidden = settings.isHidden(account: account.id)
                     HStack(spacing: 6) {
                         Circle().fill(Color(hex: account.colorHex)).frame(width: 8, height: 8)
                         Text(account.displayName.isEmpty ? account.email : account.displayName)
+                            .strikethrough(hidden)
                         if mail.syncing.contains(account.id) { ProgressView().controlSize(.mini) }
+                        Spacer()
+                        Button {
+                            withAnimation { settings.setHidden(account: account.id, !hidden) }
+                        } label: {
+                            Image(systemName: hidden ? "eye.slash" : "eye")
+                                .foregroundStyle(hidden ? Color.orange : theme.secondaryText)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(hidden ? Text("Show this account") : Text("Hide this account"))
                     }
+                    .opacity(hidden ? 0.6 : 1)
                 }
                 .listRowBackground(theme.surface)
             }
@@ -108,10 +121,15 @@ struct MailboxSidebar: View {
     }
 
     private func row(_ box: RemoteMailbox, account: MailAccount) -> some View {
-        HStack {
+        let hidden = settings.isHidden(account: account.id, mailbox: box.id)
+        return HStack {
             Label { box.title } icon: { Image(systemName: box.role.symbol) }
                 .padding(.leading, CGFloat(min(box.depth, 4)) * 18)
+                .opacity(hidden ? 0.45 : 1)
             Spacer()
+            if hidden && !settings.isHidden(account: account.id) {
+                Image(systemName: "eye.slash").font(.caption).foregroundStyle(.orange)
+            }
             if box.unread > 0 {
                 Text(box.unread, format: .number)
                     .font(.caption.monospacedDigit())
@@ -119,6 +137,16 @@ struct MailboxSidebar: View {
             }
         }
         .tag(MailboxSelection.mailbox(account: account.id, id: box.id, role: box.role))
+        .contextMenu {
+            if !settings.isHidden(account: account.id) {
+                Button {
+                    settings.setHidden(account: account.id, mailbox: box.id, !hidden)
+                } label: {
+                    hidden ? Label("Show in search and assistant", systemImage: "eye")
+                           : Label("Hide from search and assistant", systemImage: "eye.slash")
+                }
+            }
+        }
     }
 
     /// Open/closed state of account sections and folder groups, remembered between launches.
@@ -169,8 +197,15 @@ struct MessageListView: View {
 
     private var filtered: [MailMessage] {
         let q = search.trimmed.persianNormalized
-        guard !q.isEmpty else { return messages }
-        return messages.filter { m in
+        // Hidden accounts/folders stay out of combined views and search; opening the folder itself still shows it.
+        let base: [MailMessage]
+        if case .mailbox(let a, let id, _) = selection, settings.isHidden(account: a, mailbox: id) {
+            base = messages
+        } else {
+            base = messages.filter { !settings.isHidden($0) }
+        }
+        guard !q.isEmpty else { return base }
+        return base.filter { m in
             [m.subject, m.senderDisplay, m.fromAddress, m.preview].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
         }
     }
@@ -606,7 +641,7 @@ struct SenderMessagesView: View {
         var seen = Set<String>()
         return messages.filter { m in
             let key = m.messageIDHeader.map { "\(m.accountID)|\($0)" } ?? m.uid
-            return seen.insert(key).inserted && (!onlyAttachments || m.hasAttachments)
+            return !settings.isHidden(m) && seen.insert(key).inserted && (!onlyAttachments || m.hasAttachments)
         }
     }
 

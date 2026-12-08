@@ -67,7 +67,7 @@ final class MailStore {
 
     func refreshAll() async {
         await withTaskGroup(of: Void.self) { group in
-            for account in accounts() {
+            for account in accounts() where !SettingsStore.shared.isHidden(account: account.id) {
                 let id = account.id
                 group.addTask { await self.refresh(accountID: id) }
             }

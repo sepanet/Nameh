@@ -200,9 +200,20 @@ struct AssistantScreen: View {
                     .textSelection(.enabled)
             }
         case .assistant:
-            ReadingView(text: entry.text)
+            Text(Self.markdown(entry.text))
+                .appFont(.body)
+                .lineSpacing(5)
+                .foregroundStyle(theme.text)
+                .textSelection(.enabled)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
                 .padding(14)
                 .background(theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .contextMenu {
+                    Button { UIPasteboard.general.string = entry.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    Button { SpeechReader.shared.speak(entry.text) } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
+                }
         case .tool:
             Label(entry.text, systemImage: "wrench.and.screwdriver")
                 .font(.caption)
@@ -214,6 +225,12 @@ struct AssistantScreen: View {
                 .foregroundStyle(.orange)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// Renders the model's Markdown (bold, lists, links) without block layout surprises.
+    static func markdown(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
     private var inputBar: some View {

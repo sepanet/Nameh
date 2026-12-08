@@ -230,6 +230,9 @@ struct SettingsData: Codable, Equatable {
     var listConversations = true
     var listFilter: ListFilter = .all
     var listPreviewLines = 2
+    /// Accounts and folders ("accountID|mailboxID") left out of lists, search and the assistant.
+    var hiddenAccounts: [UUID] = []
+    var hiddenMailboxes: [String] = []
     var loadRemoteImages = false
     var syncTasksToReminders = false
     var taskCategories: [String] = [
@@ -273,6 +276,8 @@ extension SettingsData {
         d.listConversations = c.value(.listConversations) ?? d.listConversations
         d.listFilter = c.value(.listFilter) ?? d.listFilter
         d.listPreviewLines = c.value(.listPreviewLines) ?? d.listPreviewLines
+        d.hiddenAccounts = c.value(.hiddenAccounts) ?? d.hiddenAccounts
+        d.hiddenMailboxes = c.value(.hiddenMailboxes) ?? d.hiddenMailboxes
         d.loadRemoteImages = c.value(.loadRemoteImages) ?? d.loadRemoteImages
         d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
         d.taskCategories = c.value(.taskCategories) ?? d.taskCategories
@@ -358,6 +363,27 @@ final class SettingsStore {
     }
 
     /// Two-letter code of the UI language – used to ask AI models to answer in the user's language.
+    func isHidden(_ m: MailMessage) -> Bool {
+        data.hiddenAccounts.contains(m.accountID) || (!data.hiddenMailboxes.isEmpty && data.hiddenMailboxes.contains("\(m.accountID.uuidString)|\(m.mailbox)"))
+    }
+
+    func isHidden(account: UUID) -> Bool { data.hiddenAccounts.contains(account) }
+
+    func isHidden(account: UUID, mailbox: String) -> Bool {
+        data.hiddenAccounts.contains(account) || data.hiddenMailboxes.contains("\(account.uuidString)|\(mailbox)")
+    }
+
+    func setHidden(account: UUID, _ hidden: Bool) {
+        data.hiddenAccounts.removeAll { $0 == account }
+        if hidden { data.hiddenAccounts.append(account) }
+    }
+
+    func setHidden(account: UUID, mailbox: String, _ hidden: Bool) {
+        let key = "\(account.uuidString)|\(mailbox)"
+        data.hiddenMailboxes.removeAll { $0 == key }
+        if hidden { data.hiddenMailboxes.append(key) }
+    }
+
     var uiLanguageCode: String {
         if data.appLanguage != .system { return data.appLanguage.rawValue }
         return String((Locale.preferredLanguages.first ?? "en").prefix(2))

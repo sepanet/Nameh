@@ -62,7 +62,7 @@ final class ContactBook {
 
         var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
         descriptor.fetchLimit = 3000
-        for m in (try? context.fetch(descriptor)) ?? [] {
+        for m in (try? context.fetch(descriptor)) ?? [] where !SettingsStore.shared.isHidden(m) {
             add(m.fromName, m.fromAddress, book: false)
             if m.mailboxRole == MailboxRole.sent.rawValue {
                 // People the user writes to count more.

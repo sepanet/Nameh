@@ -49,6 +49,7 @@ enum LocalTools {
                                      Find e-mails stored in the app. All filters are optional and combine; with none, returns the newest e-mails.
                                      Use after/before for questions like "yesterday" or "this week" (compute the dates from the current time).
                                      folder is one of inbox, sent, drafts, archive, junk, trash, any (default inbox).
+                                     "from" means the SENDER of the e-mail, never the user's own account. Put only real keywords in query, not words like "yesterday".
                                      """,
                                      schema: object(["query": str("Words to look for in subject, sender or text"),
                                                      "from": str("Sender name or address"),
@@ -61,28 +62,51 @@ enum LocalTools {
                 let from = (args["from"] as? String ?? "").lowercased().persianNormalized.trimmed
                 let after = FlexibleDate.parse(args["after"] as? String)
                 let before = FlexibleDate.parse(args["before"] as? String)
-                let folder = (args["folder"] as? String ?? "inbox").lowercased()
+                let folder = (args["folder"] as? String ?? "inbox").lowercased().trimmed
                 let unread = args["unread_only"] as? Bool ?? false
                 let flagged = args["flagged_only"] as? Bool ?? false
-                let limit = min((args["limit"] as? NSNumber)?.intValue ?? 15, 50)
+                let limit = min((args["limit"] as? NSNumber)?.intValue ?? 20, 60)
+
                 var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
-                descriptor.fetchLimit = 4000
-                var seen = Set<String>()
-                let hits = try context.fetch(descriptor).filter { m in
-                    if folder != "any", m.mailboxRole != folder { return false }
-                    if let after, m.date < after { return false }
-                    if let before, m.date >= before { return false }
-                    if unread, m.isRead { return false }
-                    if flagged, !m.isFlagged { return false }
-                    if !from.isEmpty, !(m.senderDisplay.lowercased().persianNormalized.contains(from) || m.fromAddress.lowercased().contains(from)) { return false }
-                    if !query.isEmpty, ![m.subject, m.senderDisplay, m.fromAddress, m.preview, m.plainBody ?? ""]
-                        .contains(where: { $0.lowercased().persianNormalized.contains(query) }) { return false }
-                    return seen.insert(m.messageIDHeader ?? m.uid).inserted
-                }.prefix(limit)
-                guard !hits.isEmpty else {
-                    return "No matching e-mails among the \(folder == "any" ? "" : folder + " ")messages synced to this device."
+                descriptor.fetchLimit = 5000
+                let all = try context.fetch(descriptor).filter { !settings.isHidden($0) }
+                let ownAddresses = Set(mail.accounts().map { $0.email.lowercased() })
+                let words = query.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init).filter { $0.count > 1 }
+
+                func run(query useQuery: Bool, from useFrom: Bool, folder useFolder: Bool) -> [MailMessage] {
+                    var seen = Set<String>()
+                    return Array(all.filter { m in
+                        if useFolder, !["any", "all", ""].contains(folder), m.mailboxRole != folder { return false }
+                        if let after, m.date < after { return false }
+                        if let before, m.date >= before { return false }
+                        if unread, m.isRead { return false }
+                        if flagged, !m.isFlagged { return false }
+                        if useFrom, !from.isEmpty,
+                           !(m.senderDisplay.lowercased().persianNormalized.contains(from) || m.fromAddress.lowercased().contains(from)) { return false }
+                        if useQuery, !words.isEmpty {
+                            let hay = [m.subject, m.senderDisplay, m.fromAddress, m.preview, String((m.plainBody ?? "").prefix(4000))]
+                                .joined(separator: " ").lowercased().persianNormalized
+                            if !words.contains(where: { hay.contains($0) }) { return false }
+                        }
+                        return seen.insert(m.messageIDHeader ?? m.uid).inserted
+                    }.prefix(limit))
                 }
-                return hits.map(line).joined(separator: "\n---\n")
+
+                // Try the exact request first, then loosen it so a wrong guess (e.g. the user's own
+                // address as "from", or a word like "yesterday" as query) still finds the mail.
+                let fromIsOwn = ownAddresses.contains { $0.contains(from) } && !from.isEmpty
+                var note = ""
+                var hits = run(query: true, from: !fromIsOwn, folder: true)
+                if fromIsOwn { note = "(Ignored from=\(from): that is the user's own account.) " }
+                if hits.isEmpty, !words.isEmpty { hits = run(query: false, from: !fromIsOwn, folder: true); if !hits.isEmpty { note += "(No e-mail contains “\(query)”; showing all e-mails matching the other filters.) " } }
+                if hits.isEmpty, !from.isEmpty, !fromIsOwn { hits = run(query: false, from: false, folder: true); if !hits.isEmpty { note += "(Nothing from “\(from)”; showing all e-mails in the range.) " } }
+                if hits.isEmpty { hits = run(query: false, from: false, folder: false); if !hits.isEmpty { note += "(Found in other folders.) " } }
+
+                guard !hits.isEmpty else {
+                    let newest = all.first.map { FlexibleDate.string($0.date) } ?? "none"
+                    return "No e-mails in that range. The device has \(all.count) synced e-mails; the newest is from \(newest)."
+                }
+                return note + "\n" + hits.map(line).joined(separator: "\n---\n")
             },
 
             ToolHandler(tool: AITool(name: "read_email",
