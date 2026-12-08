@@ -413,8 +413,20 @@ struct NotificationSettingsView: View {
     @State private var pushSecret = Keychain.get(PushService.tokenKey) ?? ""
     private var push: PushService { .shared }
 
+    @State private var showPush = PushService.shared.enabled
+
     @ViewBuilder private var pushSection: some View {
         Section {
+            Toggle("Use my own push server", isOn: $showPush)
+            if showPush || push.enabled { pushFields }
+        } footer: {
+            Text("Without a server, Nameh shows new mail within seconds while it is open, and otherwise when iOS lets it check in the background (every 15 minutes to a few hours).")
+        }
+        .listRowBackground(theme.surface)
+    }
+
+    @ViewBuilder private var pushFields: some View {
+        Group {
             TextField("Server address", text: $pushURL, prompt: Text(verbatim: "https://push.example.com"))
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .environment(\.layoutDirection, .leftToRight)
@@ -441,14 +453,11 @@ struct NotificationSettingsView: View {
             }
             if push.enabled {
                 Button("Disconnect", role: .destructive) {
-                    Task { await push.disconnect(); pushURL = "" }
+                    Task { await push.disconnect(); pushURL = ""; showPush = false }
                 }
             }
-        } header: {
-            Text("Instant notifications (push server)")
-        } footer: {
             Text("For notifications within seconds, run the small Nameh push server (folder server/ in the project) on a machine that is always on. It watches your IMAP inboxes and therefore receives their passwords – use only a server you control, with HTTPS. Accounts signed in with Google or Microsoft are not watched; POP3 is not supported.")
+                .font(.footnote).foregroundStyle(theme.secondaryText)
         }
-        .listRowBackground(theme.surface)
     }
 }
