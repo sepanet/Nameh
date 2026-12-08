@@ -230,6 +230,6 @@ final class MailStore {
 
     /// Verifies credentials before an account is saved.
     static func testConnection(_ snapshot: AccountSnapshot) async throws {
-        _ = try await MailProviderFactory.make(snapshot).mailboxes()
+        try await withTimeout(15) { _ = try await MailProviderFactory.make(snapshot).mailboxes() }
     }
 }

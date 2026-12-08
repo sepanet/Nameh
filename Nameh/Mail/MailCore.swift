@@ -8,6 +8,7 @@ enum MailError: LocalizedError {
     case missingCredentials
     case unsupported(String)
     case parse(String)
+    case timeout(Int)
 
     var errorDescription: String? {
         switch self {
@@ -18,6 +19,37 @@ enum MailError: LocalizedError {
         case .missingCredentials: String(localized: "Missing password or sign-in. Edit the account in Settings.")
         case .unsupported(let m): m
         case .parse(let m): m
+        case .timeout(let seconds):
+            String(localized: "The server did not answer within \(seconds) seconds. Check the server address, port and security.")
+        }
+    }
+}
+
+// MARK: - Timeout
+
+/// Runs `operation`, but gives up after `seconds` (a wrong server address otherwise waits for minutes).
+func withTimeout<T>(_ seconds: Int, _ operation: @escaping () async throws -> T) async throws -> T {
+    final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func claim() -> Bool { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+    }
+    let once = Once()
+    return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<T, Error>) in
+        let work = Task {
+            do {
+                let value = try await operation()
+                if once.claim() { cont.resume(returning: value) }
+            } catch {
+                if once.claim() { cont.resume(throwing: error) }
+            }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if once.claim() {
+                work.cancel()
+                cont.resume(throwing: MailError.timeout(seconds))
+            }
         }
     }
 }
@@ -28,7 +60,7 @@ enum MailError: LocalizedError {
 actor LineConnection {
     private let task: URLSessionStreamTask
     private var buffer = Data()
-    private let timeout: TimeInterval = 60
+    private let timeout: TimeInterval = 30
 
     init(host: String, port: Int) {
         task = URLSession.shared.streamTask(withHostName: host, port: port)

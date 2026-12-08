@@ -219,9 +219,11 @@ struct ReadingSettingsView: View {
                 Toggle("Always open in reading mode", isOn: $s.data.reading.alwaysReadingMode)
                 Toggle("Use my font in HTML e-mails", isOn: $s.data.reading.overrideEmailFonts)
                 Toggle("Use theme colours in HTML e-mails", isOn: $s.data.reading.forceThemeColors)
-                slider("Speech rate", value: $s.data.speechRate, range: 0.2...1.0, step: 0.02, format: .percent)
             }
             .listRowBackground(theme.surface)
+
+            SpeechSettingsSection()
+                .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .navigationTitle("Reading & accessibility")
@@ -266,5 +268,57 @@ struct ReadingSettingsView: View {
             }
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+// MARK: - Read aloud
+
+struct SpeechSettingsSection: View {
+    @Environment(SettingsStore.self) private var settings
+    @State private var azureKey = SpeechEngine.azure.apiKey
+    @State private var openAIKey = SpeechEngine.openAI.apiKey
+
+    var body: some View {
+        @Bindable var s = settings
+        Section {
+            Picker("Voice", selection: $s.data.speechEngine) {
+                ForEach(SpeechEngine.allCases) { Text($0.title).tag($0) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Speech rate")
+                Slider(value: $s.data.speechRate, in: 0.2...1.0, step: 0.02) { Text("Speech rate") }
+            }
+            if settings.data.speechEngine == .azure || settings.data.speechEngine == .automatic {
+                Group {
+                    SecureField("Azure Speech key", text: $azureKey)
+                    TextField("Azure region (e.g. westeurope)", text: $s.data.azureSpeechRegion)
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .environment(\.layoutDirection, .leftToRight)
+            }
+            if settings.data.speechEngine == .openAI || settings.data.speechEngine == .automatic {
+                SecureField("OpenAI key (for voices)", text: $openAIKey)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            Button {
+                SpeechReader.shared.speak("سلام! این یک آزمایش صداست. Hello, this is a voice test.")
+            } label: {
+                Label("Test voice", systemImage: "speaker.wave.2")
+            }
+        } header: {
+            Text("Read aloud")
+        } footer: {
+            Text("iOS has no Persian voice. Automatic uses the iOS voice when one exists and otherwise an online voice: Azure or OpenAI if you added a key, else Google's free voice (unofficial). Azure offers natural Persian voices and 500,000 free characters per month.")
+        }
+        .onChange(of: azureKey) { _, v in save(v, .azure) }
+        .onChange(of: openAIKey) { _, v in save(v, .openAI) }
+    }
+
+    private func save(_ value: String, _ engine: SpeechEngine) {
+        let v = value.trimmed
+        if v.isEmpty { Keychain.delete(engine.keychainKey) } else { Keychain.set(v, for: engine.keychainKey) }
     }
 }

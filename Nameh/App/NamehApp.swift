@@ -68,6 +68,12 @@ struct RootView: View {
         .environment(\.calendar, settings.calendar)
         .environment(lookup)
         .tint(theme.accent)
+        .overlay(alignment: .bottom) {
+            SpeechPlayerBar()
+                .environment(\.theme, theme)
+                .padding(.bottom, 84)
+                .animation(.spring(duration: 0.3), value: SpeechReader.shared.isActive)
+        }
         .sheet(item: Bindable(lookup).request) { request in
             DictionaryLookupView(request: request)
                 .environment(\.theme, theme)

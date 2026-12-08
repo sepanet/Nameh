@@ -353,3 +353,26 @@
 "Log in with Google, GitHub or e-mail on openrouter.ai; the app receives a key for your account. Models whose name ends in “:free” cost nothing." = "در openrouter.ai با گوگل، GitHub یا ایمیل وارد شوید؛ برنامه یک کلید برای حساب شما دریافت می‌کند. مدل‌هایی که نامشان به «‎:free» ختم می‌شود رایگان‌اند.";
 "Signed in." = "وارد شدید.";
 "API keys are stored in the iOS Keychain on this device only. Without any key: Apple Intelligence (on-device), OpenRouter (sign in), or a local Ollama / LM Studio server. ChatGPT, Claude and Gemini subscriptions can't be used by other apps; they need an API key (Gemini's is free in Google AI Studio)." = "کلیدهای API فقط در Keychain همین دستگاه ذخیره می‌شوند. بدون هیچ کلیدی: Apple Intelligence (روی دستگاه)، OpenRouter (با ورود به حساب) یا سرور محلی Ollama / LM Studio. اشتراک ChatGPT، Claude و Gemini را برنامه‌های دیگر نمی‌توانند استفاده کنند و کلید API لازم است (کلید Gemini در Google AI Studio رایگان است).";
+
+/* Read aloud, timeouts, folders */
+"Outgoing (SMTP)" = "ارسال (SMTP)";
+"Stop" = "توقف";
+"Folders" = "پوشه‌ها";
+"Play" = "پخش";
+"Pause" = "مکث";
+"Previous sentence" = "جملهٔ قبلی";
+"Next sentence" = "جملهٔ بعدی";
+"iOS voices (offline)" = "صداهای iOS (آفلاین)";
+"Google voice (free, online)" = "صدای گوگل (رایگان، آنلاین)";
+"Azure neural voices (API key)" = "صداهای عصبی Azure (کلید API)";
+"OpenAI voices (API key)" = "صداهای OpenAI (کلید API)";
+"iOS has no voice for this language. Choose an online voice in Settings › Reading & accessibility." = "iOS برای این زبان صدایی ندارد. در «تنظیمات › خوانایی و دسترس‌پذیری» یک صدای آنلاین انتخاب کنید.";
+"Add the Azure Speech key and region in Settings › Reading & accessibility." = "کلید و منطقهٔ Azure Speech را در «تنظیمات › خوانایی و دسترس‌پذیری» وارد کنید.";
+"Add the OpenAI key in Settings › Reading & accessibility." = "کلید OpenAI را در «تنظیمات › خوانایی و دسترس‌پذیری» وارد کنید.";
+"Voice" = "صدا";
+"Azure Speech key" = "کلید Azure Speech";
+"Azure region (e.g. westeurope)" = "منطقهٔ Azure (مثلاً westeurope)";
+"OpenAI key (for voices)" = "کلید OpenAI (برای صدا)";
+"Test voice" = "آزمایش صدا";
+"iOS has no Persian voice. Automatic uses the iOS voice when one exists and otherwise an online voice: Azure or OpenAI if you added a key, else Google's free voice (unofficial). Azure offers natural Persian voices and 500,000 free characters per month." = "iOS صدای فارسی ندارد. حالت «خودکار» اگر صدای iOS برای آن زبان باشد از آن استفاده می‌کند و در غیر این صورت از صدای آنلاین: اگر کلید Azure یا OpenAI وارد کرده باشید از آن‌ها، وگرنه از صدای رایگان گوگل (غیررسمی). Azure صداهای فارسی طبیعی دارد و ماهانه ۵۰۰٬۰۰۰ نویسه رایگان است.";
+"The server did not answer within %lld seconds. Check the server address, port and security." = "سرور در %lld ثانیه پاسخ نداد. نشانی سرور، پورت و نوع امنیت را بررسی کنید.";

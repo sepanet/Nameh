@@ -43,6 +43,7 @@ struct MailboxSidebar: View {
     @Environment(\.theme) private var theme
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
     @State private var addingAccount = false
+    @AppStorage("sidebar.toggledSections") private var toggledSections = ""
 
     var body: some View {
         List(selection: $selection) {
@@ -53,19 +54,19 @@ struct MailboxSidebar: View {
             .listRowBackground(theme.surface)
 
             ForEach(accounts) { account in
-                Section {
-                    ForEach(mail.mailboxes[account.id] ?? []) { box in
-                        HStack {
-                            Label { box.title } icon: { Image(systemName: box.role.symbol) }
-                                .padding(.leading, CGFloat(min(box.depth, 4)) * 18)
-                            Spacer()
-                            if box.unread > 0 {
-                                Text(box.unread, format: .number)
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(theme.secondaryText)
-                            }
+                let boxes = mail.mailboxes[account.id] ?? []
+                let main = boxes.filter { $0.role != .other }
+                let others = boxes.filter { $0.role == .other }
+                Section(isExpanded: expansion("account", account.id, default: true)) {
+                    ForEach(main) { box in row(box, account: account) }
+                    if !others.isEmpty {
+                        DisclosureGroup(isExpanded: expansion("folders", account.id, default: false)) {
+                            ForEach(others) { box in row(box, account: account) }
+                        } label: {
+                            Label {
+                                Text("Folders") + Text(verbatim: " (\(others.count))").foregroundStyle(theme.secondaryText)
+                            } icon: { Image(systemName: "folder") }
                         }
-                        .tag(MailboxSelection.mailbox(account: account.id, id: box.id, role: box.role))
                     }
                     if let error = mail.errors[account.id] {
                         Label(error, systemImage: "exclamationmark.triangle")
@@ -98,6 +99,33 @@ struct MailboxSidebar: View {
         }
         .refreshable { await mail.refreshAll() }
         .sheet(isPresented: $addingAccount) { AccountSetupView() }
+    }
+
+    private func row(_ box: RemoteMailbox, account: MailAccount) -> some View {
+        HStack {
+            Label { box.title } icon: { Image(systemName: box.role.symbol) }
+                .padding(.leading, CGFloat(min(box.depth, 4)) * 18)
+            Spacer()
+            if box.unread > 0 {
+                Text(box.unread, format: .number)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(theme.secondaryText)
+            }
+        }
+        .tag(MailboxSelection.mailbox(account: account.id, id: box.id, role: box.role))
+    }
+
+    /// Open/closed state of account sections and folder groups, remembered between launches.
+    private func expansion(_ kind: String, _ id: UUID, default open: Bool) -> Binding<Bool> {
+        let key = "\(kind):\(id.uuidString)"
+        return Binding {
+            let flipped = toggledSections.split(separator: ",").contains { $0 == key }
+            return flipped ? !open : open
+        } set: { newValue in
+            var set = Set(toggledSections.split(separator: ",").map(String.init))
+            if newValue == open { set.remove(key) } else { set.insert(key) }
+            toggledSections = set.sorted().joined(separator: ",")
+        }
     }
 }
 

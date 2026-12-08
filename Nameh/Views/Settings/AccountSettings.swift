@@ -260,6 +260,18 @@ struct AccountFormView: View {
         .themedList(theme)
         .navigationTitle(Text(verbatim: preset.title))
         .onAppear(perform: applyDefaults)
+        // Choosing a security type fills in its standard port (unless the user typed a custom one).
+        .onChange(of: inSecurity) { _, new in
+            if Self.standardIncoming.contains(inPort) || inPort == 0 { inPort = Self.incomingPort(kind, new) }
+        }
+        .onChange(of: outSecurity) { _, new in
+            if Self.standardOutgoing.contains(outPort) || outPort == 0 { outPort = Self.outgoingPort(new) }
+        }
+        // Many providers use the same server for sending: copy it until the user types something else.
+        .onChange(of: inHost) { old, new in
+            let derived = Self.smtpHost(for: old)
+            if outHost.isEmpty || outHost == derived { outHost = Self.smtpHost(for: new) }
+        }
     }
 
     private func serverFields(_ title: LocalizedStringKey, host: Binding<String>, port: Binding<Int>,
@@ -290,6 +302,34 @@ struct AccountFormView: View {
         let incoming = (preset == .pop3 ? "pop." : "imap.") + domain
         if inHost.isEmpty || inHost.hasPrefix("imap.") || inHost.hasPrefix("pop.") { inHost = incoming }
         if outHost.isEmpty || outHost.hasPrefix("smtp.") { outHost = "smtp." + domain }
+    }
+
+    static let standardIncoming: Set<Int> = [993, 143, 995, 110]
+    static let standardOutgoing: Set<Int> = [465, 587, 25]
+
+    static func incomingPort(_ kind: MailProtocolKind, _ security: ConnectionSecurity) -> Int {
+        switch (kind, security) {
+        case (.pop3, .ssl): 995
+        case (.pop3, _): 110
+        case (_, .ssl): 993
+        default: 143
+        }
+    }
+
+    static func outgoingPort(_ security: ConnectionSecurity) -> Int {
+        switch security {
+        case .ssl: 465
+        case .startTLS: 587
+        case .none: 25
+        }
+    }
+
+    static func smtpHost(for incoming: String) -> String {
+        let host = incoming.trimmed
+        for prefix in ["imap.", "pop3.", "pop."] where host.hasPrefix(prefix) {
+            return "smtp." + host.dropFirst(prefix.count)
+        }
+        return host
     }
 
     private func nextColor() -> String { colors[accounts.count % colors.count] }

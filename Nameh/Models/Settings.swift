@@ -229,6 +229,8 @@ struct SettingsData: Codable, Equatable {
     var loadRemoteImages = false
     var syncTasksToReminders = false
     var speechRate: Double = 0.48
+    var speechEngine: SpeechEngine = .automatic
+    var azureSpeechRegion = ""
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -260,6 +262,8 @@ extension SettingsData {
         d.loadRemoteImages = c.value(.loadRemoteImages) ?? d.loadRemoteImages
         d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
         d.speechRate = c.value(.speechRate) ?? d.speechRate
+        d.speechEngine = c.value(.speechEngine) ?? d.speechEngine
+        d.azureSpeechRegion = c.value(.azureSpeechRegion) ?? d.azureSpeechRegion
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

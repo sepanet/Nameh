@@ -82,52 +82,6 @@ enum SelectionAction: CaseIterable {
     }
 }
 
-// MARK: - Text to speech
-
-@Observable
-@MainActor
-final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate {
-    static let shared = SpeechReader()
-    var isSpeaking = false
-    var lastError: String?
-    @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
-
-    override init() {
-        super.init()
-        synthesizer.delegate = self
-    }
-
-    func toggle(_ text: String) {
-        if isSpeaking { stop() } else { speak(text) }
-    }
-
-    func speak(_ text: String) {
-        stop()
-        let language = text.dominantLanguageCode ?? "en"
-        let candidates = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(language) }
-        guard let voice = candidates.max(by: { $0.quality.rawValue < $1.quality.rawValue })
-                ?? AVSpeechSynthesisVoice(language: language) else {
-            lastError = String(localized: "No voice is installed for this language. Add one in iOS Settings › Accessibility › Spoken Content › Voices.")
-            return
-        }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = voice
-        utterance.rate = Float(SettingsStore.shared.data.speechRate) * AVSpeechUtteranceDefaultSpeechRate * 2
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        synthesizer.speak(utterance)
-        isSpeaking = true
-    }
-
-    func stop() {
-        synthesizer.stopSpeaking(at: .immediate)
-        isSpeaking = false
-    }
-
-    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
-    }
-}
-
 // MARK: - Apple on-device translation (iOS 18+)
 
 struct AppleTranslationRequest: Equatable {

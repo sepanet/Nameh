@@ -353,3 +353,26 @@
 "Log in with Google, GitHub or e-mail on openrouter.ai; the app receives a key for your account. Models whose name ends in “:free” cost nothing." = "Connectez-vous sur openrouter.ai avec Google, GitHub ou un e-mail ; l’app reçoit une clé pour votre compte. Les modèles se terminant par « :free » sont gratuits.";
 "Signed in." = "Connecté.";
 "API keys are stored in the iOS Keychain on this device only. Without any key: Apple Intelligence (on-device), OpenRouter (sign in), or a local Ollama / LM Studio server. ChatGPT, Claude and Gemini subscriptions can't be used by other apps; they need an API key (Gemini's is free in Google AI Studio)." = "Les clés API sont stockées uniquement dans le trousseau iOS de cet appareil. Sans aucune clé : Apple Intelligence (sur l’appareil), OpenRouter (connexion) ou un serveur local Ollama / LM Studio. Les abonnements ChatGPT, Claude et Gemini ne sont pas utilisables par d’autres apps ; il faut une clé API (celle de Gemini est gratuite dans Google AI Studio).";
+
+/* Read aloud, timeouts, folders */
+"Outgoing (SMTP)" = "Envoi (SMTP)";
+"Stop" = "Arrêter";
+"Folders" = "Dossiers";
+"Play" = "Lire";
+"Pause" = "Pause";
+"Previous sentence" = "Phrase précédente";
+"Next sentence" = "Phrase suivante";
+"iOS voices (offline)" = "Voix iOS (hors ligne)";
+"Google voice (free, online)" = "Voix Google (gratuite, en ligne)";
+"Azure neural voices (API key)" = "Voix neuronales Azure (clé API)";
+"OpenAI voices (API key)" = "Voix OpenAI (clé API)";
+"iOS has no voice for this language. Choose an online voice in Settings › Reading & accessibility." = "iOS n’a pas de voix pour cette langue. Choisissez une voix en ligne dans Réglages › Lecture et accessibilité.";
+"Add the Azure Speech key and region in Settings › Reading & accessibility." = "Saisissez la clé et la région Azure Speech dans Réglages › Lecture et accessibilité.";
+"Add the OpenAI key in Settings › Reading & accessibility." = "Saisissez la clé OpenAI dans Réglages › Lecture et accessibilité.";
+"Voice" = "Voix";
+"Azure Speech key" = "Clé Azure Speech";
+"Azure region (e.g. westeurope)" = "Région Azure (ex. westeurope)";
+"OpenAI key (for voices)" = "Clé OpenAI (pour les voix)";
+"Test voice" = "Tester la voix";
+"iOS has no Persian voice. Automatic uses the iOS voice when one exists and otherwise an online voice: Azure or OpenAI if you added a key, else Google's free voice (unofficial). Azure offers natural Persian voices and 500,000 free characters per month." = "iOS n’a pas de voix persane. « Automatique » utilise la voix iOS si elle existe, sinon une voix en ligne : Azure ou OpenAI si vous avez ajouté une clé, sinon la voix gratuite (non officielle) de Google. Azure propose des voix persanes naturelles et 500 000 caractères gratuits par mois.";
+"The server did not answer within %lld seconds. Check the server address, port and security." = "Le serveur n’a pas répondu en %lld secondes. Vérifiez l’adresse, le port et la sécurité.";
