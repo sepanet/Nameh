@@ -130,6 +130,7 @@ struct HTMLMessageView: UIViewRepresentable {
     let dominantRTL: Bool
     let allowRemoteContent: Bool
     @Binding var height: CGFloat
+    var hideQuoted = false
     var onAction: (SelectionAction, String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -164,7 +165,8 @@ struct HTMLMessageView: UIViewRepresentable {
     func updateUIView(_ web: LookupWebView, context: Context) {
         context.coordinator.parent = self
         web.onAction = onAction
-        let document = HTMLComposer.document(html, reading: reading, theme: theme, dominantRTL: dominantRTL)
+        let document = HTMLComposer.document(html, reading: reading, theme: theme, dominantRTL: dominantRTL,
+                                             hideQuoted: hideQuoted)
         var hasher = Hasher()
         hasher.combine(document)
         hasher.combine(allowRemoteContent)

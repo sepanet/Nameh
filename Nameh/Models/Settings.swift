@@ -228,8 +228,14 @@ struct SettingsData: Codable, Equatable {
     var dictionarySources: [DictionarySource] = DictionarySource.defaults
     var loadRemoteImages = false
     var syncTasksToReminders = false
+    var taskCategories: [String] = [
+        String(localized: "Work"), String(localized: "Personal"), String(localized: "Follow up"),
+        String(localized: "Waiting for"), String(localized: "Read later"),
+    ]
     var speechRate: Double = 0.48
     var speechEngine: SpeechEngine = .automatic
+    /// "auto" or a language code that every text is read in.
+    var speechLanguage = "auto"
     var azureSpeechRegion = ""
 
     var googleClientID = ""
@@ -261,8 +267,10 @@ extension SettingsData {
         d.dictionarySources = c.value(.dictionarySources) ?? d.dictionarySources
         d.loadRemoteImages = c.value(.loadRemoteImages) ?? d.loadRemoteImages
         d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
+        d.taskCategories = c.value(.taskCategories) ?? d.taskCategories
         d.speechRate = c.value(.speechRate) ?? d.speechRate
         d.speechEngine = c.value(.speechEngine) ?? d.speechEngine
+        d.speechLanguage = c.value(.speechLanguage) ?? d.speechLanguage
         d.azureSpeechRegion = c.value(.azureSpeechRegion) ?? d.azureSpeechRegion
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID

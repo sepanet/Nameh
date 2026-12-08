@@ -60,9 +60,9 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
     func speak(_ text: String) {
         stop()
-        let clean = text.trimmed
+        let clean = MailContent.speakable(text).trimmed
         guard !clean.isEmpty else { return }
-        language = clean.dominantLanguageCode ?? (clean.isRTL ? "fa" : "en")
+        language = Self.fixedLanguage ?? clean.dominantLanguageCode ?? (clean.isRTL ? "fa" : "en")
         sentences = Self.split(clean)
         index = 0
         isActive = true
@@ -124,9 +124,26 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         return .googleFree
     }
 
+    /// The language chosen by hand in Settings, if any.
+    static var fixedLanguage: String? {
+        let chosen = SettingsStore.shared.data.speechLanguage
+        return chosen == "auto" ? nil : chosen
+    }
+
     private func sentenceLanguage(_ sentence: String) -> String {
+        if let fixed = Self.fixedLanguage { return fixed }
         guard sentence.count > 12, let detected = sentence.dominantLanguageCode else { return language }
+        // Keep one Persian/Arabic voice for the whole text instead of switching on every short sentence.
+        if ["fa", "ar"].contains(detected), ["fa", "ar"].contains(language) { return language }
         return detected
+    }
+
+    /// Switches the reading language (or back to automatic) and replays the current sentence.
+    func setLanguage(_ code: String) {
+        SettingsStore.shared.data.speechLanguage = code
+        if code != "auto" { language = code }
+        audioCache = [:]
+        if isActive { jump(to: index) }
     }
 
     private func playCurrent() {
@@ -300,6 +317,10 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 struct SpeechPlayerBar: View {
     @Environment(\.theme) private var theme
     private var reader: SpeechReader { .shared }
+    private var languageBadge: String {
+        let chosen = SettingsStore.shared.data.speechLanguage
+        return chosen == "auto" ? "A" : chosen.uppercased()
+    }
 
     var body: some View {
         if reader.isActive || reader.lastError != nil {
@@ -328,9 +349,21 @@ struct SpeechPlayerBar: View {
                             .accessibilityLabel(Text("Next sentence"))
                         Button { reader.stop() } label: { Image(systemName: "stop.fill") }
                             .accessibilityLabel(Text("Stop"))
-                        Text(verbatim: "\(reader.index + 1)/\(reader.sentences.count)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(theme.secondaryText)
+                        Menu {
+                            Picker("Language", selection: Binding(
+                                get: { SettingsStore.shared.data.speechLanguage },
+                                set: { reader.setLanguage($0) })) {
+                                Text("Automatic").tag("auto")
+                                ForEach(translationLanguages, id: \.self) { code in
+                                    Text(verbatim: SettingsStore.shared.languageName(code)).tag(code)
+                                }
+                            }
+                        } label: {
+                            Text(verbatim: "\(reader.index + 1)/\(reader.sentences.count) · \(languageBadge)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(theme.secondaryText)
+                        }
+                        .accessibilityLabel(Text("Language"))
                     }
                     .environment(\.layoutDirection, .leftToRight)
                 }

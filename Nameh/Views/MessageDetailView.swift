@@ -16,6 +16,7 @@ struct MessageDetailView: View {
 
     enum BodyMode { case reading, original }
     @State private var bodyMode: BodyMode?
+    @State private var showQuoted = false
     @State private var showTranslation = false
     @State private var appleRequest: AppleTranslationRequest?
     @State private var busy: LocalizedStringKey?
@@ -206,12 +207,15 @@ struct MessageDetailView: View {
         if !message.hasBody && message.preview.isEmpty {
             HStack { Spacer(); ProgressView(); Spacer() }.padding(.vertical, 40)
         } else if effectiveMode == .reading {
-            ReadingView(text: showTranslation ? (message.translatedText ?? "") : message.bodyText)
+            let content = MailContent(showTranslation ? (message.translatedText ?? "") : message.bodyText)
+            ReadingView(text: showQuoted ? content.full : content.main)
+            if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
         } else if let html = message.htmlBody {
             let allowRemote = settings.data.loadRemoteImages || allowImagesOnce
+            let hasQuoted = HTMLComposer.hasQuotedParts(html)
             HTMLMessageView(html: html, reading: settings.data.reading, theme: theme,
                             dominantRTL: message.bodyText.isRTL, allowRemoteContent: allowRemote,
-                            height: $webHeight) { action, selection in
+                            height: $webHeight, hideQuoted: hasQuoted && !showQuoted) { action, selection in
                 switch action {
                 case .dictionary: lookup.lookup(selection, context: message.bodyText)
                 case .translate: lookup.translate(selection)
@@ -219,6 +223,7 @@ struct MessageDetailView: View {
                 }
             }
             .frame(height: webHeight)
+            if hasQuoted { quotedToggle(signature: false, quoted: true) }
             if !allowRemote, html.range(of: "<img", options: .caseInsensitive) != nil {
                 Button { allowImagesOnce = true } label: {
                     Label("Load remote images", systemImage: "photo")
@@ -227,6 +232,20 @@ struct MessageDetailView: View {
                 .buttonStyle(.bordered)
             }
         }
+    }
+
+    /// Earlier messages and the signature are folded away; one tap shows them.
+    private func quotedToggle(signature: Bool, quoted: Bool) -> some View {
+        Button {
+            withAnimation { showQuoted.toggle() }
+        } label: {
+            let title: LocalizedStringKey = showQuoted ? "Hide earlier messages and signature"
+                : (quoted ? "Show earlier messages" : "Show signature")
+            Label(title, systemImage: showQuoted ? "chevron.up" : "ellipsis.circle")
+                .font(.footnote)
+        }
+        .buttonStyle(.bordered)
+        .tint(theme.secondaryText)
     }
 
     @ViewBuilder
@@ -318,7 +337,10 @@ struct MessageDetailView: View {
             Button { showComments = true } label: { Label("Add comment", systemImage: "text.bubble") }
         }
         Section {
-            Button { SpeechReader.shared.toggle(showTranslation ? (message.translatedText ?? "") : message.bodyText) } label: {
+            Button {
+                let content = MailContent(showTranslation ? (message.translatedText ?? "") : message.bodyText)
+                SpeechReader.shared.toggle(showQuoted ? content.full : content.main)
+            } label: {
                 Label("Read aloud", systemImage: "speaker.wave.2")
             }
             if message.htmlBody != nil && !showTranslation {

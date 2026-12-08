@@ -44,9 +44,28 @@ extension String {
     var isolatedLTR: String { "\u{2066}" + self + "\u{2069}" }
 
     var dominantLanguageCode: String? {
+        let sample = String(prefix(3000))
+        // Persian and Arabic share a script and the system recognizer often confuses them,
+        // so letters that exist in only one of the two languages decide.
+        var persian = 0, arabic = 0, arabicScript = 0
+        for scalar in sample.unicodeScalars {
+            switch scalar.value {
+            case 0x067E, 0x0686, 0x0698, 0x06AF, 0x06A9, 0x06CC, 0x06F0...0x06F9, 0x200C: persian += 1   // پ چ ژ گ ک ی ۰-۹ ZWNJ
+            case 0x0629, 0x064A, 0x0643, 0x0649, 0x0623, 0x0625, 0x0660...0x0669: arabic += 1               // ة ي ك ى أ إ ٠-٩
+            default: break
+            }
+            if (0x0600...0x06FF).contains(scalar.value) { arabicScript += 1 }
+        }
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(prefix(3000)))
-        guard let lang = recognizer.dominantLanguage, lang != .undetermined else { return nil }
+        recognizer.languageHints = [.persian: 0.5, .arabic: 0.2, .english: 0.1, .german: 0.1, .french: 0.05, .spanish: 0.05]
+        recognizer.processString(sample)
+        let lang = recognizer.dominantLanguage
+        if arabicScript > 0, lang == nil || lang == .undetermined || lang == .arabic || lang == .urdu || lang == .persian {
+            if persian > 0 && persian >= arabic { return "fa" }
+            if arabic > persian { return "ar" }
+            if lang == nil || lang == .undetermined { return "fa" }
+        }
+        guard let lang, lang != .undetermined else { return nil }
         return lang.rawValue
     }
 

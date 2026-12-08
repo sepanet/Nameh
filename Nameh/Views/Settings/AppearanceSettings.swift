@@ -284,6 +284,10 @@ struct SpeechSettingsSection: View {
             Picker("Voice", selection: $s.data.speechEngine) {
                 ForEach(SpeechEngine.allCases) { Text($0.title).tag($0) }
             }
+            Picker("Reading language", selection: $s.data.speechLanguage) {
+                Text("Automatic").tag("auto")
+                ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Speech rate")
                 Slider(value: $s.data.speechRate, in: 0.2...1.0, step: 0.02) { Text("Speech rate") }

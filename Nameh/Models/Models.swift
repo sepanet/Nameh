@@ -201,6 +201,8 @@ final class TaskItem {
     var sourceMessageUID: String?
     var sourceSubject: String?
     var reminderID: String?
+    /// User category ("Work", "Personal" …); empty means none.
+    var category: String = ""
 
     init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
          sourceMessageUID: String? = nil, sourceSubject: String? = nil) {

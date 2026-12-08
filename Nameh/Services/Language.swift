@@ -212,7 +212,23 @@ enum ReadingFormatter {
 // MARK: - HTML mail rendering
 
 enum HTMLComposer {
-    static func document(_ html: String, reading r: ReadingSettings, theme: Theme, dominantRTL: Bool) -> String {
+    /// Elements that mail programs use for quoted history and signatures.
+    static let quotedSelectors = [
+        ".gmail_quote", ".gmail_extra", "blockquote[type=cite]", ".moz-cite-prefix", "#divRplyFwdMsg", "#divRplyFwdMsg ~ *",
+        "#appendonsend ~ *", "hr#stopSpelling ~ *", ".OutlookMessageHeader", ".OutlookMessageHeader ~ *", ".yahoo_quoted",
+        "#mail-editor-reference-message-container", ".protonmail_quote", "#isForwardContent", "div[id^=reply-intro] ~ *",
+    ].joined(separator: ", ")
+    static let signatureSelectors = [".gmail_signature", ".moz-signature", "#Signature", "#signature", ".signature"]
+        .joined(separator: ", ")
+
+    static func hasQuotedParts(_ html: String) -> Bool {
+        ["gmail_quote", "type=\"cite\"", "type=cite", "divRplyFwdMsg", "appendonsend", "stopSpelling", "OutlookMessageHeader",
+         "yahoo_quoted", "moz-cite-prefix", "protonmail_quote", "gmail_signature", "moz-signature"]
+            .contains { html.range(of: $0, options: .caseInsensitive) != nil }
+    }
+
+    static func document(_ html: String, reading r: ReadingSettings, theme: Theme, dominantRTL: Bool,
+                         hideQuoted: Bool = false) -> String {
         let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17) * r.textScale
         let fontFaces = ReadingFont.allCases.compactMap { font -> String? in
             guard let file = font.fileName else { return nil }
@@ -260,6 +276,7 @@ enum HTMLComposer {
         blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid \(theme.accentHex); opacity: .85; }
         a { color: \(theme.accentHex); }
         \(colorRules)
+        \(hideQuoted ? "\(quotedSelectors), \(signatureSelectors) { display: none !important; }" : "")
         </style>
         </head>
         <body>
