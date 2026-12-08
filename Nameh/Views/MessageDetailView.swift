@@ -412,6 +412,9 @@ struct MessageDetailView: View {
                                   sourceUID: message.uid, sourceSubject: message.subject)
         case .replyAll: composing = .reply(to: message, all: true, account: mail.account(message.accountID))
         case .forward: composing = .forward(message, account: mail.account(message.accountID))
+        case .reply: composing = .reply(to: message, all: false, account: mail.account(message.accountID))
+        case .calendar: Task { await calendar.requestAccess(); showEventEditor = true }
+        case .ai, .previous, .next, .tags: break
         }
     }
 

@@ -25,6 +25,7 @@ enum LocalTools {
             if m.hasAttachments { s += "\nattachments: yes" }
             let preview = m.preview.isEmpty ? String(m.bodyText.collapsedWhitespace.prefix(200)) : String(m.preview.prefix(200))
             if !preview.isEmpty { s += "\npreview: \(preview)" }
+            s += "\nlink: \(DeepLink.mail(m.uid))"
             return s
         }
         func addresses(_ any: Any?) -> String {
@@ -225,7 +226,7 @@ enum LocalTools {
                     if let due = t.dueDate { s += " | due \(FlexibleDate.string(due))" }
                     if !t.category.isEmpty { s += " | category \(t.category)" }
                     if t.isDone { s += " | done" }
-                    return s
+                    return s + " | link \(DeepLink.task(t.id))"
                 }.joined(separator: "\n") + "\nCategories: " + settings.data.taskCategories.joined(separator: ", ")
             },
 
@@ -247,7 +248,7 @@ enum LocalTools {
                     task.reminderID = try? calendar.addReminder(title: task.title, notes: task.notes, due: task.dueDate)
                 }
                 try context.save()
-                return "Task created (id \(task.id.uuidString))."
+                return "Task created (id \(task.id.uuidString), link \(DeepLink.task(task.id)))."
             },
 
             ToolHandler(tool: AITool(name: "update_task",
@@ -282,8 +283,8 @@ enum LocalTools {
                 if !calendar.eventsAccess && !dav.hasCalendars { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
                 guard let from = FlexibleDate.parse(args["from"] as? String) else { return "Invalid date." }
                 let to = FlexibleDate.parse(args["to"] as? String) ?? from.addingTimeInterval(86400)
-                var lines = calendar.events(from: from, to: to).map { "- \($0.title ?? "") | \(FlexibleDate.string($0.startDate)) → \(FlexibleDate.string($0.endDate))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") + " | \($0.calendar.title)" }
-                lines += await dav.events(from: from, to: to).map { "- \($0.title) | \(FlexibleDate.string($0.start)) → \(FlexibleDate.string($0.end))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") + " | \($0.calendarName)" }
+                var lines = calendar.events(from: from, to: to).map { "- \($0.title ?? "") | \(FlexibleDate.string($0.startDate)) → \(FlexibleDate.string($0.endDate))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") + " | \($0.calendar.title) | link \(DeepLink.calendar($0.startDate))" }
+                lines += await dav.events(from: from, to: to).map { "- \($0.title) | \(FlexibleDate.string($0.start)) → \(FlexibleDate.string($0.end))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") + " | \($0.calendarName) | link \(DeepLink.calendar($0.start))" }
                 guard !lines.isEmpty else { return "No events." }
                 return lines.joined(separator: "\n")
             },

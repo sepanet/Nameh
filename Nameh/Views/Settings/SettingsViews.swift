@@ -26,8 +26,17 @@ struct SettingsScreen: View {
                 }
                 .listRowBackground(theme.surface)
 
+                Section("Writing & organising") {
+                    NavigationLink { SignaturesSettingsView() } label: { Label("Signatures", systemImage: "signature") }
+                    NavigationLink { TagSettingsView() } label: { Label("Tags", systemImage: "tag") }
+                    NavigationLink { UndoSettingsView() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
+                }
+                .listRowBackground(theme.surface)
+
                 Section("Language") {
                     NavigationLink { LanguageSettingsView() } label: { Label("Language & region", systemImage: "globe") }
+                    NavigationLink { TranslationSettingsView() } label: { Label("Translation", systemImage: "translate") }
+                    NavigationLink { SpeechSettingsView() } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
                     NavigationLink { DictionarySettingsView() } label: {
                         Label("Dictionaries", systemImage: "character.book.closed")
                     }
@@ -62,6 +71,18 @@ struct SettingsScreen: View {
 
                 Section {
                     LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                    Link(destination: URL(string: "https://www.cepehr.de")!) {
+                        LabeledContent { Text(verbatim: "www.cepehr.de").environment(\.layoutDirection, .leftToRight) } label: {
+                            Label("Website", systemImage: "globe")
+                        }
+                    }
+                    Link(destination: URL(string: "mailto:nameh@cepehr.de")!) {
+                        LabeledContent { Text(verbatim: "nameh@cepehr.de").environment(\.layoutDirection, .leftToRight) } label: {
+                            Label("E-mail", systemImage: "envelope")
+                        }
+                    }
+                } header: {
+                    Text("About Nameh")
                 }
                 .listRowBackground(theme.surface)
             }
@@ -100,6 +121,22 @@ struct LanguageSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
+        }
+        .themedList(theme)
+        .navigationTitle("Language & region")
+    }
+}
+
+
+// MARK: - Translation
+
+struct TranslationSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var s = settings
+        Form {
             Section {
                 Picker("Translate to", selection: $s.data.translationTarget) {
                     ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
@@ -122,10 +159,9 @@ struct LanguageSettingsView: View {
             .listRowBackground(theme.surface)
         }
         .themedList(theme)
-        .navigationTitle("Language & region")
+        .navigationTitle("Translation")
     }
 }
-
 
 // MARK: - Buttons on an open e-mail
 

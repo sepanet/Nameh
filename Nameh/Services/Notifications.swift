@@ -49,6 +49,34 @@ final class NotificationRouter {
     static let shared = NotificationRouter()
     var tab: AppTab?
     var messageUID: String?
+    var taskID: UUID?
+    var eventDate: Date?
+
+    /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
+    /// Returns false for any other URL.
+    @discardableResult
+    func open(_ url: URL) -> Bool {
+        guard url.scheme == DeepLink.scheme, let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        let value = comps.queryItems?.first { $0.name == "id" || $0.name == "date" }?.value ?? ""
+        switch url.host {
+        case "mail": messageUID = value; tab = .mail
+        case "task": taskID = UUID(uuidString: value); tab = .tasks
+        case "calendar": eventDate = FlexibleDate.parse(value) ?? .now; tab = .calendar
+        default: return false
+        }
+        return true
+    }
+}
+
+/// Links the assistant puts in its answers so the user can jump to an e-mail, task or event.
+enum DeepLink {
+    static let scheme = "nameh"
+    private static func encode(_ s: String) -> String {
+        s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
+    }
+    static func mail(_ uid: String) -> String { "\(scheme)://mail?id=\(encode(uid))" }
+    static func task(_ id: UUID) -> String { "\(scheme)://task?id=\(id.uuidString)" }
+    static func calendar(_ date: Date) -> String { "\(scheme)://calendar?date=\(encode(FlexibleDate.string(date)))" }
 }
 
 /// Local notifications for new mail, upcoming events and due tasks, plus the background check that finds new mail.

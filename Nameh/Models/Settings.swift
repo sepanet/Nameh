@@ -254,6 +254,23 @@ struct SettingsData: Codable, Equatable {
     var pushServerURL = ""
     var autoBackup: AutoBackupInterval = .weekly
 
+    /// Ready-made signatures the user can insert while writing.
+    var signatures: [Signature] = []
+    /// Added automatically to new messages when the account has no signature of its own.
+    var defaultSignatureID: UUID?
+    var signatureInReplies = true
+    /// Tags (labels) that can be put on e-mails; stored on the mail server.
+    var mailTags: [MailTag] = MailTag.defaults
+    /// Seconds to undo a delete, archive or move (0 = at once).
+    var undoSeconds = 5
+    /// Seconds a sent message waits so it can be taken back (0 = send at once).
+    var sendDelay = 5
+    /// Small floating bar inside an open e-mail.
+    var floatingToolbar: [MessageAction] = [.previous, .translate, .readAloud, .next]
+    var showFloatingToolbar = true
+    /// Buttons at the bottom of an open e-mail (the ••• menu is always last).
+    var bottomToolbar: [MessageAction] = [.reply, .translate, .ai]
+
     var googleClientID = ""
     var microsoftClientID = ""
     var microsoftRedirectURI = "nameh://oauth"
@@ -299,6 +316,15 @@ extension SettingsData {
         d.davAccounts = c.value(.davAccounts) ?? d.davAccounts
         d.pushServerURL = c.value(.pushServerURL) ?? d.pushServerURL
         d.autoBackup = c.value(.autoBackup) ?? d.autoBackup
+        d.signatures = c.value(.signatures) ?? d.signatures
+        d.defaultSignatureID = c.value(.defaultSignatureID) ?? d.defaultSignatureID
+        d.signatureInReplies = c.value(.signatureInReplies) ?? d.signatureInReplies
+        d.mailTags = c.value(.mailTags) ?? d.mailTags
+        d.undoSeconds = c.value(.undoSeconds) ?? d.undoSeconds
+        d.sendDelay = c.value(.sendDelay) ?? d.sendDelay
+        d.floatingToolbar = c.value(.floatingToolbar) ?? d.floatingToolbar
+        d.showFloatingToolbar = c.value(.showFloatingToolbar) ?? d.showFloatingToolbar
+        d.bottomToolbar = c.value(.bottomToolbar) ?? d.bottomToolbar
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
@@ -461,7 +487,14 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
 /// Actions that can be placed at the top of an open e-mail.
 enum MessageAction: String, Codable, CaseIterable, Identifiable {
     case readAloud, readingMode, translate, summarize, flag, comments, markUnread, archive, delete, move, task, replyAll, forward
+    case reply, ai, previous, next, tags, calendar
     var id: String { rawValue }
+
+    /// Tolerant: a button saved by a newer version is dropped instead of resetting the whole list.
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = MessageAction(rawValue: raw) ?? .readAloud
+    }
 
     var title: LocalizedStringKey {
         switch self {
@@ -478,6 +511,12 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .task: "Convert to task"
         case .replyAll: "Reply all"
         case .forward: "Forward"
+        case .reply: "Reply"
+        case .ai: "AI"
+        case .previous: "Previous e-mail"
+        case .next: "Next e-mail"
+        case .tags: "Tags"
+        case .calendar: "Add to calendar"
         }
     }
 
@@ -496,6 +535,46 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .task: "checkmark.circle"
         case .replyAll: "arrowshape.turn.up.left.2"
         case .forward: "arrowshape.turn.up.right"
+        case .reply: "arrowshape.turn.up.left"
+        case .ai: "sparkles"
+        case .previous: "chevron.up"
+        case .next: "chevron.down"
+        case .tags: "tag"
+        case .calendar: "calendar.badge.plus"
         }
+    }
+}
+
+// MARK: - Signatures and tags
+
+struct Signature: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var text: String
+}
+
+/// A coloured tag on e-mails. `keyword` is what the server stores (IMAP keyword, Gmail label, Outlook category).
+struct MailTag: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var keyword: String
+    var colorHex: String
+
+    var color: Color { Color(hex: colorHex) }
+
+    /// Same keywords as Thunderbird, so tags show up there too.
+    static let defaults: [MailTag] = [
+        MailTag(name: String(localized: "Important"), keyword: "$label1", colorHex: "#E03131"),
+        MailTag(name: String(localized: "Work"), keyword: "$label2", colorHex: "#F08C00"),
+        MailTag(name: String(localized: "Personal"), keyword: "$label3", colorHex: "#2F9E44"),
+        MailTag(name: String(localized: "To do"), keyword: "$label4", colorHex: "#1971C2"),
+        MailTag(name: String(localized: "Later"), keyword: "$label5", colorHex: "#9C36B5"),
+    ]
+
+    /// Turns a tag name into a valid IMAP keyword (atom characters only).
+    static func keyword(for name: String) -> String {
+        let cleaned = name.unicodeScalars.map { $0.isASCII && CharacterSet.alphanumerics.contains($0) ? String($0) : "_" }.joined()
+        let ascii = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+        return ascii.isEmpty ? "tag_" + String(UUID().uuidString.prefix(6)) : ascii
     }
 }

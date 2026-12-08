@@ -221,9 +221,6 @@ struct ReadingSettingsView: View {
                 Toggle("Use theme colours in HTML e-mails", isOn: $s.data.reading.forceThemeColors)
             }
             .listRowBackground(theme.surface)
-
-            SpeechSettingsSection()
-                .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .navigationTitle("Reading & accessibility")
@@ -272,6 +269,17 @@ struct ReadingSettingsView: View {
 }
 
 // MARK: - Read aloud
+
+struct SpeechSettingsView: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Form {
+            SpeechSettingsSection().listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("Read aloud")
+    }
+}
 
 struct SpeechSettingsSection: View {
     @Environment(SettingsStore.self) private var settings

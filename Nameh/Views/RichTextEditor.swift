@@ -135,6 +135,17 @@ final class RichTextController {
         changed()
     }
 
+    /// Replaces part of the text with plain text in the default style.
+    func replace(_ range: NSRange, with text: String) {
+        guard let tv = textView else { return }
+        let s = NSMutableAttributedString(attributedString: tv.attributedText)
+        let safe = NSRange(location: min(range.location, s.length), length: min(range.length, max(0, s.length - range.location)))
+        s.replaceCharacters(in: safe, with: NSAttributedString(string: text, attributes: baseAttributes))
+        tv.attributedText = s
+        tv.selectedRange = NSRange(location: safe.location, length: 0)
+        changed()
+    }
+
     func snapshot() -> NSAttributedString? { textView?.attributedText.copy() as? NSAttributedString }
     func restore(_ s: NSAttributedString) { textView?.attributedText = s; changed() }
 
@@ -504,15 +515,22 @@ struct RichTextEditor: UIViewRepresentable {
 
 // MARK: - Formatting bar
 
-struct FormattingBar: View {
+struct FormattingBar<Leading: View>: View {
     let controller: RichTextController
     var onPhoto: () -> Void
     var onAttach: () -> Void
+    /// Extra buttons at the start (AI, signature).
+    @ViewBuilder var leading: () -> Leading
     @Environment(\.theme) private var theme
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
+                Group { leading() }
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 38, height: 36)
+                    .foregroundStyle(theme.accent)
+                if Leading.self != EmptyView.self { divider }
                 toggle("bold", controller.isBold, "Bold", controller.toggleBold)
                 toggle("italic", controller.isItalic, "Italic", controller.toggleItalic)
                 toggle("underline", controller.isUnderline, "Underline", controller.toggleUnderline)

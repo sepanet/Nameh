@@ -87,6 +87,9 @@ struct ComposeView: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showFiles = false
     @State private var pickContactsFor: Field?
+    /// The signature block currently in the text ("-- \n…"), so another one can replace it.
+    @State private var insertedSignature: String?
+    @State private var managingSignatures = false
     @Environment(\.modelContext) private var modelContext
     @FocusState private var focus: Field?
 
@@ -136,7 +139,10 @@ struct ComposeView: View {
                 VStack(spacing: 0) {
                     Divider()
                     if editor.isFocused {
-                        FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showFiles = true })
+                        FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showFiles = true }) {
+                            aiMenu
+                            signatureMenu
+                        }
                     } else {
                         bottomBar
                     }
@@ -199,8 +205,10 @@ struct ComposeView: View {
                 }
             }
             .onAppear {
-                if draft.body.isEmpty, let signature = account?.signature, !signature.isEmpty {
-                    editor.setText("\n\n-- \n" + signature)
+                // New messages, replies and forwards get the signature; drafts being continued already have theirs.
+                if let signature = automaticSignature,
+                   draft.body.isEmpty || (settings.data.signatureInReplies && draft.originalText != nil) {
+                    DispatchQueue.main.async { insertSignature(signature) }
                 }
                 if draft.startWithAI {
                     draft.startWithAI = false
@@ -300,6 +308,7 @@ struct ComposeView: View {
     private var bottomBar: some View {
         HStack(spacing: 18) {
             aiMenu
+            signatureMenu
             Button { showPhotos = true } label: { Image(systemName: "photo") }
                 .accessibilityLabel(Text("Insert picture"))
             Button { showFiles = true } label: { Image(systemName: "paperclip") }
@@ -332,7 +341,9 @@ struct ComposeView: View {
 
     private var aiMenu: some View {
         Menu {
-            Button { showAISheet = true } label: { Label("Write with AI…", systemImage: "wand.and.stars") }
+            Button { showAISheet = true } label: {
+                Label(ownTextEmpty ? "Write with AI…" : "Tell the AI what to change…", systemImage: "wand.and.stars")
+            }
             Divider()
             Button { runAI("Improve clarity and flow without changing the meaning.") } label: {
                 Label("Improve writing", systemImage: "text.badge.checkmark")
@@ -343,6 +354,11 @@ struct ComposeView: View {
             Button { runAI("Make it more formal and polite.") } label: { Label("More formal", systemImage: "briefcase") }
             Button { runAI("Make it friendlier and warmer.") } label: { Label("Friendlier", systemImage: "face.smiling") }
             Button { runAI("Make it shorter and more direct.") } label: { Label("Shorter", systemImage: "arrow.down.right.and.arrow.up.left") }
+            Button { runAI("Make it a little longer and more detailed, without inventing facts.") } label: {
+                Label("Longer", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+            Button { runAI("Make it more confident and persuasive, still polite.") } label: { Label("More confident", systemImage: "hand.thumbsup") }
+            Button { runAI("Make it sound more apologetic and understanding.") } label: { Label("Apologetic", systemImage: "heart") }
             Menu {
                 ForEach(translationLanguages, id: \.self) { code in
                     Button(settings.languageName(code)) { runAI("Translate the whole text into \(Prompts.languageName(code)).") }
@@ -353,6 +369,87 @@ struct ComposeView: View {
         }
         .accessibilityLabel(Text("AI"))
         .disabled(aiBusy)
+    }
+
+    // MARK: Signatures
+
+    /// The account's own signature, or the default one from the library.
+    private var automaticSignature: String? {
+        if let own = account?.signature.trimmed, !own.isEmpty { return own }
+        if let id = settings.data.defaultSignatureID, let sig = settings.data.signatures.first(where: { $0.id == id }), !sig.text.trimmed.isEmpty {
+            return sig.text
+        }
+        return nil
+    }
+
+    /// The first line of the quoted or forwarded history ("On … wrote:", "---------- Forwarded message").
+    private var quoteAnchor: String {
+        let lines = draft.body.components(separatedBy: "\n")
+        if let i = lines.firstIndex(where: { $0.hasPrefix(">") }) {
+            return i > 0 && !lines[i - 1].trimmed.isEmpty ? lines[i - 1] : lines[i]
+        }
+        return lines.first { $0.hasPrefix("---------- ") } ?? ""
+    }
+
+    private var signatureMenu: some View {
+        Menu {
+            ForEach(settings.data.signatures) { sig in
+                Button { insertSignature(sig.text) } label: { Text(verbatim: sig.name) }
+            }
+            if let own = account?.signature.trimmed, !own.isEmpty {
+                Button { insertSignature(own) } label: { Label("Account signature", systemImage: "person.crop.circle") }
+            }
+            if insertedSignature != nil {
+                Button(role: .destructive) { insertSignature(nil) } label: { Label("Remove signature", systemImage: "xmark") }
+            }
+            Divider()
+            Button { managingSignatures = true } label: { Label("Edit signatures…", systemImage: "pencil") }
+        } label: {
+            Image(systemName: "signature")
+        }
+        .accessibilityLabel(Text("Signature"))
+        .sheet(isPresented: $managingSignatures) {
+            NavigationStack {
+                SignaturesSettingsView()
+                    .toolbar { Button("Done") { managingSignatures = false } }
+            }
+            .environment(settings)
+            .environment(\.theme, theme)
+        }
+    }
+
+    /// Puts `text` as the signature: replaces the one already there, or goes after the user's text
+    /// and before quoted or forwarded history.
+    private func insertSignature(_ text: String?) {
+        let current = editor.plainText as NSString
+        let block = text.map { "-- \n" + $0 }
+        if let old = insertedSignature {
+            let r = current.range(of: old)
+            if r.location != NSNotFound {
+                if let block {
+                    editor.replace(r, with: block)
+                } else {
+                    // Also take away the blank lines before it.
+                    var start = r.location
+                    while start > 0, current.character(at: start - 1) == 10 { start -= 1 }
+                    editor.replace(NSRange(location: start, length: r.location + r.length - start), with: "")
+                }
+                insertedSignature = block
+                return
+            }
+        }
+        guard let block else { insertedSignature = nil; return }
+        // Before the quoted/forwarded part if there is one.
+        let anchor = quoteAnchor
+        let at = anchor.isEmpty ? NSNotFound : current.range(of: anchor).location
+        if at != NSNotFound {
+            editor.replace(NSRange(location: at, length: 0), with: block + "\n\n")
+        } else {
+            let trimmed = (current as String).replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
+            editor.replace(NSRange(location: (trimmed as NSString).length, length: current.length - (trimmed as NSString).length),
+                           with: "\n\n" + block)
+        }
+        insertedSignature = block
     }
 
     private func row<Content: View>(_ label: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {

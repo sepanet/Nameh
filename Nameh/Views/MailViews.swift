@@ -3,10 +3,25 @@ import SwiftData
 
 struct MailRootView: View {
     @Environment(MailStore.self) private var mail
+    @Environment(\.modelContext) private var modelContext
     @State private var selectedMessage: MailMessage?
     @State private var compactColumn: NavigationSplitViewColumn = .content
     @State private var search = ""
     @State private var composing: ComposeContext?
+    @Environment(\.theme) private var theme
+    @AppStorage("search.history") private var historyRaw = ""
+
+    /// The last ten searches, newest first.
+    private var history: [String] {
+        get { historyRaw.isEmpty ? [] : historyRaw.components(separatedBy: "\u{1F}") }
+        nonmutating set { historyRaw = newValue.prefix(10).joined(separator: "\u{1F}") }
+    }
+
+    private func remember(_ term: String) {
+        let t = term.trimmed
+        guard !t.isEmpty else { return }
+        history = [t] + history.filter { $0.caseInsensitiveCompare(t) != .orderedSame }
+    }
 
     var body: some View {
         @Bindable var mail = mail
@@ -15,6 +30,34 @@ struct MailRootView: View {
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search)
                 .searchable(text: $search, prompt: Text("Search mail"))
+                .searchSuggestions {
+                    if search.isEmpty && !history.isEmpty {
+                        Section {
+                            ForEach(history, id: \.self) { term in
+                                HStack {
+                                    Label { Text(verbatim: term) } icon: { Image(systemName: "clock.arrow.circlepath") }
+                                        .foregroundStyle(theme.text)
+                                    Spacer()
+                                    Button {
+                                        withAnimation { history = history.filter { $0 != term } }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(Text("Remove from history"))
+                                }
+                                .searchCompletion(term)
+                            }
+                            Button(role: .destructive) { withAnimation { history = [] } } label: {
+                                Text("Clear search history").font(.footnote)
+                            }
+                        } header: {
+                            Text("Recent searches")
+                        }
+                    }
+                }
+                .onSubmit(of: .search) { remember(search) }
+                .onChange(of: selectedMessage) { _, new in if new != nil, !search.trimmed.isEmpty { remember(search) } }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -38,6 +81,17 @@ struct MailRootView: View {
             }
         }
         .sheet(item: $composing) { ComposeView(context: $0) }
+        .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
+    }
+
+    /// Opens the e-mail a notification or an assistant link points to.
+    private func openRoutedMessage() {
+        guard let uid = NotificationRouter.shared.messageUID else { return }
+        NotificationRouter.shared.messageUID = nil
+        let found = try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
+        guard let found else { return }
+        selectedMessage = found
+        compactColumn = .detail
     }
 }
 

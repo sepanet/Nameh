@@ -210,6 +210,9 @@ struct AssistantScreen: View {
                 .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
                 .padding(14)
                 .background(theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .environment(\.openURL, OpenURLAction { url in
+                    NotificationRouter.shared.open(url) ? .handled : .systemAction
+                })
                 .contextMenu {
                     Button { UIPasteboard.general.string = entry.text } label: { Label("Copy", systemImage: "doc.on.doc") }
                     Button { SpeechReader.shared.speak(entry.text) } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
@@ -273,6 +276,7 @@ struct AssistantScreen: View {
         • To write a new e-mail call compose_email with the complete text; to answer one call reply_to_email. Look up addresses with search_contacts. The user reviews and sends.
         • Mark, flag or move e-mails with update_email.
         • Tasks: list_tasks, create_task, update_task (complete or delete). Calendar: list_events, create_calendar_event.
+        • Tool results give each e-mail, task and event a `link` (nameh://…). Whenever your answer mentions one of them, make it a Markdown link with exactly that URL, e.g. [Invoice from Acme](nameh://mail?id=…), so the user can tap to open it. Never invent or alter links.
         Never invent e-mail content. After using tools, always finish with a short answer to the user.
         For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.
         """

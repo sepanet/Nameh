@@ -100,6 +100,11 @@ struct CalendarScreen: View {
             }
             .task { service.refreshStatus(); reload() }
             .onChange(of: date) { reload() }
+            .onChange(of: NotificationRouter.shared.eventDate, initial: true) { _, new in
+                guard let new else { return }
+                NotificationRouter.shared.eventDate = nil
+                date = new
+            }
         }
     }
 
@@ -413,6 +418,15 @@ struct TasksScreen: View {
             }
             .toolbar(editMode.isEditing ? .hidden : .automatic, for: .tabBar)
             .sheet(item: $editing) { TaskEditorSheet(draft: $0) }
+            .onChange(of: NotificationRouter.shared.taskID, initial: true) { _, id in
+                guard let id else { return }
+                NotificationRouter.shared.taskID = nil
+                if let task = tasks.first(where: { $0.id == id }) {
+                    if task.isDone { showDone = true }
+                    filter = .all
+                    editing = TaskDraft(editing: task)
+                }
+            }
             .sheet(isPresented: $managingCategories) { NavigationStack { TaskCategoriesView() } }
         }
     }
