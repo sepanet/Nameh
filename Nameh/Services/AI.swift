@@ -56,6 +56,8 @@ enum AIBlock {
     case text(String)
     case toolUse(id: String, name: String, input: [String: Any])
     case toolResult(id: String, name: String, content: String, isError: Bool)
+    /// A picture the user attached (JPEG or PNG).
+    case image(data: Data, mimeType: String)
 }
 
 struct AIMessage {
@@ -70,6 +72,9 @@ struct AIMessage {
     }
     var toolUses: [(id: String, name: String, input: [String: Any])] {
         blocks.compactMap { if case .toolUse(let id, let name, let input) = $0 { return (id, name, input) } else { return nil } }
+    }
+    var images: [(data: Data, mimeType: String)] {
+        blocks.compactMap { if case .image(let d, let m) = $0 { return (d, m) } else { return nil } }
     }
     var toolResults: [(id: String, name: String, content: String, isError: Bool)] {
         blocks.compactMap { if case .toolResult(let id, let name, let c, let e) = $0 { return (id, name, c, e) } else { return nil } }
@@ -147,6 +152,8 @@ struct AnthropicClient: AIClient {
                 return ["type": "tool_use", "id": id, "name": name, "input": input]
             case .toolResult(let id, _, let text, let isError):
                 return ["type": "tool_result", "tool_use_id": id, "content": text, "is_error": isError]
+            case .image(let data, let mime):
+                return ["type": "image", "source": ["type": "base64", "media_type": mime, "data": data.base64EncodedString()]]
             }
         }
         return ["role": m.role == .user ? "user" : "assistant", "content": content]
@@ -165,7 +172,15 @@ struct OpenAICompatibleClient: AIClient {
             switch m.role {
             case .user:
                 for r in m.toolResults { wire.append(["role": "tool", "tool_call_id": r.id, "content": r.content]) }
-                if !m.text.isEmpty { wire.append(["role": "user", "content": m.text]) }
+                if !m.images.isEmpty {
+                    var parts: [[String: Any]] = m.images.map {
+                        ["type": "image_url", "image_url": ["url": "data:\($0.mimeType);base64,\($0.data.base64EncodedString())"]]
+                    }
+                    if !m.text.isEmpty { parts.insert(["type": "text", "text": m.text], at: 0) }
+                    wire.append(["role": "user", "content": parts])
+                } else if !m.text.isEmpty {
+                    wire.append(["role": "user", "content": m.text])
+                }
             case .assistant:
                 var entry: [String: Any] = ["role": "assistant", "content": m.text]
                 let calls = m.toolUses.map { use -> [String: Any] in
@@ -210,6 +225,8 @@ struct GeminiClient: AIClient {
                 case .toolUse(_, let name, let input): return ["functionCall": ["name": name, "args": input]]
                 case .toolResult(_, let name, let content, _):
                     return ["functionResponse": ["name": name, "response": ["content": content]]]
+                case .image(let data, let mime):
+                    return ["inline_data": ["mime_type": mime, "data": data.base64EncodedString()]]
                 }
             }
             return ["role": m.role == .user ? "user" : "model", "parts": parts]

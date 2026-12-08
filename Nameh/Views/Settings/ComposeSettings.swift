@@ -224,3 +224,44 @@ struct UndoSettingsView: View {
         .navigationTitle("Undo")
     }
 }
+
+// MARK: - Mail list and gestures
+
+struct MailListSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var s = settings
+        Form {
+            Section("Message list") {
+                Picker("Unread mark", selection: $s.data.unreadMark) {
+                    ForEach(UnreadMark.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Show tags in the list", isOn: $s.data.showTagsInList)
+                Picker("Preview", selection: $s.data.listPreviewLines) {
+                    Text("None").tag(0)
+                    Text("1 line").tag(1)
+                    Text("2 lines").tag(2)
+                    Text("3 lines").tag(3)
+                }
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Toggle("Swipe left/right for next and previous", isOn: $s.data.swipeBetweenMessages)
+                if settings.data.swipeBetweenMessages {
+                    Toggle("Reverse swipe direction", isOn: $s.data.reverseSwipe)
+                }
+                Toggle("Pull down far to go back to the list", isOn: $s.data.pullDownToClose)
+            } header: {
+                Text("Gestures")
+            } footer: {
+                Text("Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap, then let go.")
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("Mail list & gestures")
+    }
+}

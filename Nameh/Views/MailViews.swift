@@ -665,7 +665,7 @@ struct MessageRow: View {
         HStack(alignment: .top, spacing: 12) {
             Avatar(name: message.senderDisplay, email: message.fromAddress, size: compact ? 30 : 42)
                 .overlay(alignment: .topLeading) {
-                    if !message.isRead {
+                    if !message.isRead && settings.data.unreadMark != .envelope {
                         Circle().fill(theme.accent)
                             .frame(width: 11, height: 11)
                             .overlay(Circle().stroke(theme.surface, lineWidth: 2))
@@ -674,6 +674,12 @@ struct MessageRow: View {
                 }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if !message.isRead && settings.data.unreadMark != .dot {
+                        Image(systemName: "envelope.fill")
+                            .font(.caption)
+                            .foregroundStyle(theme.accent)
+                            .accessibilityLabel(Text("Unread"))
+                    }
                     Text(verbatim: message.senderDisplay)
                         .appFont(.headline, weight: message.isRead ? .regular : .semibold)
                         .lineLimit(1)
@@ -700,7 +706,7 @@ struct MessageRow: View {
                     .appFont(.subheadline, weight: message.isRead ? .regular : .medium)
                     .lineLimit(1)
                 let tags = settings.data.tags(of: message)
-                if !tags.isEmpty { TagChips(tags: tags) }
+                if !tags.isEmpty && settings.data.showTagsInList { TagChips(tags: tags) }
                 if !message.preview.isEmpty, previewLines > 0 {
                     BidiText(message.preview)
                         .appFont(.subheadline)

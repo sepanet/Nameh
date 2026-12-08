@@ -18,6 +18,21 @@ struct NamehApp: App {
             fatalError("Could not open the database: \(error)")
         }
         NotificationService.shared.start()
+        Self.styleNavigationTitles(language: SettingsStore.shared.uiLanguageCode)
+    }
+
+    /// Persian and Arabic titles use Vazirmatn instead of the system's Arabic font.
+    static func styleNavigationTitles(language: String) {
+        guard ["fa", "ar", "ur", "ps"].contains(language),
+              let large = UIFont(name: "Vazirmatn-Bold", size: 32),
+              let inline = UIFont(name: "Vazirmatn-Bold", size: 17) else { return }
+        let metrics = UIFontMetrics(forTextStyle: .largeTitle)
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: metrics.scaledFont(for: large)]
+        bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
+        if let tab = UIFont(name: "Vazirmatn-Regular", size: 10) {
+            UITabBarItem.appearance().setTitleTextAttributes([.font: tab], for: .normal)
+        }
     }
 
     var body: some Scene {

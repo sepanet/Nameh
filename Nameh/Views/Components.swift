@@ -276,3 +276,103 @@ struct UndoBar: View {
         .frame(maxWidth: 520)
     }
 }
+
+// MARK: - Floating, draggable bar (like AssistiveTouch)
+
+/// Holds `content` at the left or right edge; drag it anywhere, it snaps to the nearer side and stays there.
+struct DraggableDock<Content: View>: View {
+    var storageKey: String
+    @ViewBuilder var content: Content
+    @AppStorage private var side: String
+    @AppStorage private var yFraction: Double
+    @GestureState private var drag: CGSize = .zero
+    @State private var size: CGSize = CGSize(width: 56, height: 200)
+    @Environment(\.layoutDirection) private var direction
+
+    init(storageKey: String, @ViewBuilder content: () -> Content) {
+        self.storageKey = storageKey
+        self.content = content()
+        _side = AppStorage(wrappedValue: "", "\(storageKey).side")
+        _yFraction = AppStorage(wrappedValue: 0.55, "\(storageKey).y")
+    }
+
+    var body: some View {
+        let rtl = direction == .rightToLeft
+        GeometryReader { geo in
+            let onLeft = side.isEmpty ? rtl : side == "left"
+            let margin: CGFloat = 8
+            let x = onLeft ? margin + size.width / 2 : geo.size.width - margin - size.width / 2
+            let half = size.height / 2
+            let y = min(max(geo.size.height * yFraction, half + 8), max(half + 8, geo.size.height - half - 8))
+            content
+                .environment(\.layoutDirection, direction)
+                .fixedSize()
+                .background(GeometryReader { g in Color.clear.onAppear { size = g.size }.onChange(of: g.size) { _, s in size = s } })
+                .scaleEffect(drag == .zero ? 1 : 1.06)
+                .opacity(drag == .zero ? 0.92 : 1)
+                .position(x: x + drag.width, y: y + drag.height)
+                .animation(.spring(duration: 0.35), value: side)
+                .animation(.spring(duration: 0.35), value: yFraction)
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 10, coordinateSpace: .named("dock"))
+                        .updating($drag) { v, state, _ in state = v.translation }
+                        .onEnded { v in
+                            side = (x + v.translation.width) < geo.size.width / 2 ? "left" : "right"
+                            yFraction = min(0.92, max(0.08, (y + v.translation.height) / max(geo.size.height, 1)))
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                )
+        }
+        .coordinateSpace(name: "dock")
+        // Physical left/right, whatever the reading direction.
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+// MARK: - Page gestures (next / previous / back to list)
+
+extension View {
+    /// Horizontal swipe to the next or previous item. `forward` is true for "next".
+    func pageSwipe(enabled: Bool, reverse: Bool, rtl: Bool, onSwipe: @escaping (_ forward: Bool) -> Void) -> some View {
+        simultaneousGesture(
+            DragGesture(minimumDistance: 40)
+                .onEnded { v in
+                    guard enabled else { return }
+                    let dx = v.translation.width, dy = v.translation.height
+                    guard abs(dx) > 90, abs(dx) > abs(dy) * 2 else { return }
+                    // Left-to-right languages: swipe left for the next one. Right-to-left: the other way.
+                    var forward = dx < 0
+                    if rtl { forward.toggle() }
+                    if reverse { forward.toggle() }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onSwipe(forward)
+                },
+            including: enabled ? .all : .subviews
+        )
+    }
+}
+
+/// Put at the very top of a ScrollView's content (with `.coordinateSpace(name:)` on the ScrollView):
+/// pulling down far past the top calls `onPull` once.
+struct PullToCloseMarker: View {
+    var space: String
+    var enabled: Bool
+    var onPull: () -> Void
+    @State private var fired = false
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.onChange(of: g.frame(in: .named(space)).minY) { _, y in
+                guard enabled else { return }
+                if y > 130, !fired {
+                    fired = true
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onPull()
+                } else if y < 20 {
+                    fired = false
+                }
+            }
+        }
+        .frame(height: 0)
+    }
+}

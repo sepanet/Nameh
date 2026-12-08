@@ -272,6 +272,13 @@ struct SettingsData: Codable, Equatable {
     var bottomToolbar: [MessageAction] = [.reply, .translate, .ai]
     /// Senders whose e-mails always load remote images (lowercased addresses).
     var trustedImageSenders: [String] = []
+    /// Message list.
+    var showTagsInList = true
+    var unreadMark: UnreadMark = .dot
+    /// Gestures in an open e-mail or note.
+    var swipeBetweenMessages = true
+    var reverseSwipe = false
+    var pullDownToClose = true
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -328,6 +335,11 @@ extension SettingsData {
         d.showFloatingToolbar = c.value(.showFloatingToolbar) ?? d.showFloatingToolbar
         d.bottomToolbar = c.value(.bottomToolbar) ?? d.bottomToolbar
         d.trustedImageSenders = c.value(.trustedImageSenders) ?? d.trustedImageSenders
+        d.showTagsInList = c.value(.showTagsInList) ?? d.showTagsInList
+        d.unreadMark = c.value(.unreadMark) ?? d.unreadMark
+        d.swipeBetweenMessages = c.value(.swipeBetweenMessages) ?? d.swipeBetweenMessages
+        d.reverseSwipe = c.value(.reverseSwipe) ?? d.reverseSwipe
+        d.pullDownToClose = c.value(.pullDownToClose) ?? d.pullDownToClose
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
@@ -490,7 +502,7 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
 /// Actions that can be placed at the top of an open e-mail.
 enum MessageAction: String, Codable, CaseIterable, Identifiable {
     case readAloud, readingMode, translate, summarize, flag, comments, markUnread, archive, delete, move, task, replyAll, forward
-    case reply, ai, previous, next, tags, calendar
+    case reply, ai, previous, next, tags, calendar, print
     var id: String { rawValue }
 
     /// Tolerant: a button saved by a newer version is dropped instead of resetting the whole list.
@@ -520,6 +532,7 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .next: "Next e-mail"
         case .tags: "Tags"
         case .calendar: "Add to calendar"
+        case .print: "Print"
         }
     }
 
@@ -544,6 +557,20 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .next: "chevron.down"
         case .tags: "tag"
         case .calendar: "calendar.badge.plus"
+        case .print: "printer"
+        }
+    }
+}
+
+/// How unread messages are marked in the list.
+enum UnreadMark: String, Codable, CaseIterable, Identifiable {
+    case dot, envelope, both
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .dot: "Dot on the picture"
+        case .envelope: "Closed envelope before the name"
+        case .both: "Both"
         }
     }
 }

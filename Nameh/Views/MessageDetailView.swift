@@ -84,12 +84,25 @@ struct MessageDetailView: View {
     }
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    /// A small coloured heading so summary, notes and the e-mail itself are easy to tell apart.
+    private func sectionHeader(_ title: LocalizedStringKey, icon: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+            Text(title).textCase(.uppercase)
+            Rectangle().fill(color.opacity(0.3)).frame(height: 1)
+        }
+        .font(.caption.weight(.bold))
+        .foregroundStyle(color)
+        .padding(.top, 4)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose) { onClose() }
                 header
-                if shouldOfferTranslation, let lang = detectedLanguage { translationBanner(lang) }
                 if blocksImages { imagesBanner }
                 if let busy { busyRow(busy) }
                 if let errorText {
@@ -97,19 +110,24 @@ struct MessageDetailView: View {
                         .font(.footnote).foregroundStyle(.orange)
                 }
                 if let summary = message.aiSummary { summaryCard(summary) }
+                if !message.comments.isEmpty { commentsPreview }
+                sectionHeader("Message", icon: "envelope.open", color: theme.secondaryText)
                 if showTranslation { translatedLabel }
                 bodyContent
                 attachments
-                if !message.comments.isEmpty { commentsPreview }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .padding(.bottom, showsFloatingBar ? 56 : 0)
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
         }
-        .overlay(alignment: .bottom) {
-            if showsFloatingBar { floatingBar.padding(.bottom, 10) }
+        .coordinateSpace(name: "detailScroll")
+        .pageSwipe(enabled: settings.data.swipeBetweenMessages, reverse: settings.data.reverseSwipe,
+                   rtl: layoutDirection == .rightToLeft) { forward in perform(forward ? .next : .previous) }
+        .overlay {
+            if showsFloatingBar {
+                DraggableDock(storageKey: "messageDock") { floatingBar }
+            }
         }
         .background(theme.readingBackground.ignoresSafeArea())
         .foregroundStyle(theme.text)
@@ -209,23 +227,6 @@ struct MessageDetailView: View {
 
     // MARK: Cards
 
-    private func translationBanner(_ language: String) -> some View {
-        Card {
-            HStack(spacing: 12) {
-                Image(systemName: "translate").font(.title3).foregroundStyle(theme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Written in \(settings.languageName(language))").font(.subheadline.weight(.semibold))
-                    Text("Translate to \(settings.languageName(settings.data.translationTarget))?")
-                        .font(.footnote).foregroundStyle(theme.secondaryText)
-                }
-                Spacer()
-                Button("Translate") { toggleTranslation() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-            }
-        }
-    }
-
     private var translatedLabel: some View {
         HStack {
             Label("Translated", systemImage: "translate")
@@ -238,19 +239,27 @@ struct MessageDetailView: View {
     }
 
     private func summaryCard(_ summary: String) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("Summary", systemImage: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(theme.accent)
-                    Spacer()
-                    Button { message.aiSummary = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(theme.secondaryText)
-                        .accessibilityLabel(Text("Close"))
-                }
-                BidiText(summary).appFont(.callout).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("AI summary", systemImage: "sparkles").font(.caption.weight(.bold)).textCase(.uppercase)
+                Spacer()
+                Button { message.aiSummary = nil } label: { Image(systemName: "xmark.circle.fill") }
+                    .foregroundStyle(Self.summaryColor.opacity(0.7))
+                    .accessibilityLabel(Text("Close"))
             }
+            .foregroundStyle(Self.summaryColor)
+            BidiText(summary).appFont(.callout).textSelection(.enabled)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Self.summaryColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16).fill(Self.summaryColor).frame(width: 4)
         }
     }
+
+    static let summaryColor = Color(red: 0.55, green: 0.36, blue: 0.96)
+    static let notesColor = Color(red: 0.93, green: 0.66, blue: 0.0)
 
     private func busyRow(_ label: LocalizedStringKey) -> some View {
         HStack(spacing: 10) {
@@ -319,13 +328,22 @@ struct MessageDetailView: View {
 
     private var commentsPreview: some View {
         Button { showComments = true } label: {
-            Card {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Comments", systemImage: "text.bubble").font(.subheadline.weight(.semibold))
-                    ForEach(message.comments.sorted { $0.createdAt < $1.createdAt }.suffix(2)) { comment in
-                        BidiText(comment.text).font(.callout).lineLimit(2)
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label("Your notes", systemImage: "note.text").font(.caption.weight(.bold)).textCase(.uppercase)
+                    Spacer()
+                    Text(message.comments.count, format: .number).font(.caption.weight(.bold))
                 }
+                .foregroundStyle(Self.notesColor)
+                ForEach(message.comments.sorted { $0.createdAt < $1.createdAt }.suffix(2)) { comment in
+                    BidiText(comment.text).font(.callout).lineLimit(2).foregroundStyle(theme.text)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Self.notesColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(alignment: .leading) {
+                UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16).fill(Self.notesColor).frame(width: 4)
             }
         }
         .buttonStyle(.plain)
@@ -426,12 +444,16 @@ struct MessageDetailView: View {
     }
 
     private var floatingBar: some View {
-        HStack(spacing: 2) {
+        VStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(theme.secondaryText)
+                .accessibilityHidden(true)
             ForEach(floatingActions) { action in
                 if action == .ai {
                     actionButton(action, bar: .floating)
                         .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 40)
+                        .frame(width: 46, height: 46)
                 } else {
                     Menu {
                         if let page = SettingsPage.for(action) {
@@ -441,14 +463,15 @@ struct MessageDetailView: View {
                             Label("Customize buttons…", systemImage: "slider.horizontal.3")
                         }
                     } label: {
-                        HStack(spacing: 3) {
+                        VStack(spacing: 1) {
                             Image(systemName: icon(for: action))
                             // Language-aware: shows which language the e-mail is in.
                             if action == .translate, let lang = detectedLanguage, !showTranslation {
                                 Text(verbatim: String(lang.prefix(2)).uppercased()).font(.caption2.weight(.bold))
                             }
                         }
-                        .frame(minWidth: 44, minHeight: 40)
+                        .frame(width: 46, height: 46)
+                        .contentShape(Rectangle())
                     } primaryAction: {
                         perform(action)
                     }
@@ -457,9 +480,10 @@ struct MessageDetailView: View {
                 }
             }
         }
-        .font(.system(size: 17, weight: .medium))
+        .font(.system(size: 19, weight: .medium))
         .foregroundStyle(theme.accent)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 10)
         .background(.regularMaterial, in: Capsule())
         .overlay(Capsule().stroke(theme.separator.opacity(0.5), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
@@ -502,6 +526,7 @@ struct MessageDetailView: View {
                 Task { await calendar.requestAccess(); showEventEditor = true }
             } label: { Label("Add to calendar", systemImage: "calendar.badge.plus") }
             Button { showComments = true } label: { Label("Add comment", systemImage: "text.bubble") }
+            Button { printMessage() } label: { Label("Print", systemImage: "printer") }
             Button { showTags = true } label: { Label("Tags", systemImage: "tag") }
         }
         Section {
@@ -572,10 +597,38 @@ struct MessageDetailView: View {
                 ? .editDraft(message) : .reply(to: message, all: false, account: mail.account(message.accountID))
         case .calendar: Task { await calendar.requestAccess(); showEventEditor = true }
         case .tags: showTags = true
+        case .print: printMessage()
         case .previous: if let m = neighbor(-1) { onNavigate(m) }
         case .next: if let m = neighbor(1) { onNavigate(m) }
         case .ai: summarize()
         }
+    }
+
+    /// Prints the e-mail (or its translation) with a short header, via the system print dialog.
+    private func printMessage() {
+        let date = message.date.formatted(date: .long, time: .shortened)
+        var header = "<h2>\(message.subject.htmlEscaped)</h2><p style='color:#555'>"
+        header += "<b>\(String(localized: "From")):</b> \(message.senderDisplay.htmlEscaped) &lt;\(message.fromAddress.htmlEscaped)&gt;<br>"
+        if !message.toAddresses.isEmpty {
+            header += "<b>\(String(localized: "To")):</b> \(message.toAddresses.joined(separator: ", ").htmlEscaped)<br>"
+        }
+        header += "<b>\(String(localized: "Date")):</b> \(date.htmlEscaped)</p><hr>"
+        let body: String
+        if showTranslation, let t = message.translatedText {
+            body = "<div style='white-space:pre-wrap'>\(t.htmlEscaped)</div>"
+        } else if let html = message.htmlBody {
+            body = html
+        } else {
+            body = "<div style='white-space:pre-wrap'>\(message.bodyText.htmlEscaped)</div>"
+        }
+        let page = "<html><head><meta charset='utf-8'><style>body{font-family:-apple-system,'Vazirmatn',sans-serif;font-size:12pt}</style></head><body dir='auto'>\(header)\(body)</body></html>"
+        let info = UIPrintInfo(dictionary: nil)
+        info.outputType = .general
+        info.jobName = message.subject.isEmpty ? "Nameh" : message.subject
+        let controller = UIPrintInteractionController.shared
+        controller.printInfo = info
+        controller.printFormatter = UIMarkupTextPrintFormatter(markupText: page)
+        controller.present(animated: true)
     }
 
     private func toggleTranslation() {

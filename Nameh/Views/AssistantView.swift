@@ -1,11 +1,24 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct ChatEntry: Identifiable, Codable {
     enum Kind: String, Codable { case user, assistant, tool, error }
     var id = UUID()
     let kind: Kind
     let text: String
+    /// Names of files and pictures sent with a user message.
+    var files: [String]? = nil
+}
+
+/// A file or picture waiting to be sent to the assistant.
+struct ChatAttachment: Identifiable {
+    let id = UUID()
+    var name: String
+    var mimeType: String
+    var data: Data
+    var isImage: Bool { mimeType.hasPrefix("image/") }
 }
 
 /// A saved conversation with the assistant.
@@ -72,6 +85,10 @@ struct AssistantScreen: View {
     @State private var busy = false
     @State private var providerID: UUID?
     @FocusState private var inputFocused: Bool
+    @State private var pendingFiles: [ChatAttachment] = []
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var showPhotos = false
+    @State private var showFiles = false
 
     private var suggestions: [String] {
         [String(localized: "Summarize my unread e-mails from today"),
@@ -192,12 +209,21 @@ struct AssistantScreen: View {
         case .user:
             HStack {
                 Spacer(minLength: 40)
-                Text(verbatim: entry.text)
-                    .padding(12)
-                    .foregroundStyle(.white)
-                    .background(theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
-                    .textSelection(.enabled)
+                VStack(alignment: .trailing, spacing: 4) {
+                    ForEach(entry.files ?? [], id: \.self) { name in
+                        Label(name, systemImage: "paperclip").font(.caption).lineLimit(1)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(theme.surface, in: Capsule())
+                    }
+                    if !entry.text.isEmpty {
+                        Text(verbatim: entry.text)
+                            .padding(12)
+                            .foregroundStyle(.white)
+                            .background(theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
+                            .textSelection(.enabled)
+                    }
+                }
             }
         case .assistant:
             Text(Self.markdown(entry.text))
@@ -236,8 +262,79 @@ struct AssistantScreen: View {
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 
+    private var attachMenu: some View {
+        Menu {
+            Button { showPhotos = true } label: { Label("Photos", systemImage: "photo") }
+            Button { showFiles = true } label: { Label("Files", systemImage: "doc") }
+        } label: {
+            Image(systemName: "paperclip").font(.system(size: 22))
+        }
+        .accessibilityLabel(Text("Attach file"))
+        .padding(.bottom, 6)
+        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 5, matching: .images)
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty else { return }
+            Task {
+                for (i, item) in items.enumerated() {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+                       let jpeg = image.resizedForAI().jpegData(compressionQuality: 0.8) {
+                        pendingFiles.append(ChatAttachment(name: String(localized: "Picture \(i + 1)"), mimeType: "image/jpeg", data: jpeg))
+                    }
+                }
+                photoItems = []
+            }
+        }
+        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else { continue }
+                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                if mime.hasPrefix("image/"), let image = UIImage(data: data), let jpeg = image.resizedForAI().jpegData(compressionQuality: 0.8) {
+                    pendingFiles.append(ChatAttachment(name: url.lastPathComponent, mimeType: "image/jpeg", data: jpeg))
+                } else {
+                    pendingFiles.append(ChatAttachment(name: url.lastPathComponent, mimeType: mime, data: data))
+                }
+            }
+        }
+    }
+
+    private var pendingStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(pendingFiles) { file in
+                    HStack(spacing: 6) {
+                        if file.isImage, let image = UIImage(data: file.data) {
+                            Image(uiImage: image).resizable().scaledToFill().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 6))
+                        } else {
+                            Image(systemName: "doc").foregroundStyle(theme.accent)
+                        }
+                        Text(verbatim: file.name).font(.caption).lineLimit(1)
+                        Button { pendingFiles.removeAll { $0.id == file.id } } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
+                        }
+                        .accessibilityLabel(Text("Remove"))
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(theme.surface, in: Capsule())
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
     private var inputBar: some View {
+        VStack(spacing: 6) {
+            if !pendingFiles.isEmpty { pendingStrip.padding(.top, 6) }
+            inputRow
+        }
+        .background(.bar)
+    }
+
+    private var inputRow: some View {
         HStack(alignment: .bottom, spacing: 10) {
+            attachMenu
             TextField("Ask anything…", text: $input, axis: .vertical)
                 .lineLimit(1...6)
                 .focused($inputFocused)
@@ -250,7 +347,7 @@ struct AssistantScreen: View {
             Button(action: send) {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
             }
-            .disabled(input.trimmed.isEmpty || busy)
+            .disabled((input.trimmed.isEmpty && pendingFiles.isEmpty) || busy)
             .accessibilityLabel(Text("Send"))
             if inputFocused {
                 Button { inputFocused = false } label: {
@@ -262,7 +359,6 @@ struct AssistantScreen: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
-        .background(.bar)
     }
 
     private var systemPrompt: String {
@@ -284,12 +380,28 @@ struct AssistantScreen: View {
 
     private func send() {
         let text = input.trimmed
-        guard !text.isEmpty, !busy else { return }
+        let files = pendingFiles
+        guard !text.isEmpty || !files.isEmpty, !busy else { return }
         input = ""
-        entries.append(ChatEntry(kind: .user, text: text))
-        history.append(.user(text))
+        pendingFiles = []
+        entries.append(ChatEntry(kind: .user, text: text, files: files.isEmpty ? nil : files.map(\.name)))
         busy = true
         Task {
+            // Pictures go to the model as images; other files as their text (PDF, Word, Excel …).
+            var blocks: [AIBlock] = []
+            var body = text.isEmpty ? String(localized: "Look at the attached files.") : text
+            for f in files {
+                if f.isImage {
+                    blocks.append(.image(data: f.data, mimeType: f.mimeType))
+                } else if let extracted = await AttachmentText.extract(MailAttachment(filename: f.name, mimeType: f.mimeType, data: f.data),
+                                                                        maxCharacters: 30_000) {
+                    body += "\n\n--- Attached file: \(f.name) ---\n" + extracted
+                } else {
+                    body += "\n\n(Attached file \(f.name) could not be read.)"
+                }
+            }
+            blocks.insert(.text(body), at: 0)
+            history.append(AIMessage(role: .user, blocks: blocks))
             do {
                 var handlers = LocalTools.handlers(context: context, calendar: calendar, settings: settings, mail: mail) { c in
                     composing = c

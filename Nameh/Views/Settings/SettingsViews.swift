@@ -23,6 +23,9 @@ struct SettingsScreen: View {
                     NavigationLink { MessageToolbarSettingsView() } label: {
                         Label("E-mail buttons", systemImage: "menubar.rectangle")
                     }
+                    NavigationLink { MailListSettingsView() } label: {
+                        Label("Mail list & gestures", systemImage: "hand.draw")
+                    }
                 }
                 .listRowBackground(theme.surface)
 
