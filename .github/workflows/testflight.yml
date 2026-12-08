@@ -1,7 +1,8 @@
 name: TestFlight
 
 # Builds a signed release and uploads it to TestFlight.
-# Run it from the Actions tab ("Run workflow") or by pushing a tag like v1.0.3.
+# Runs by itself when MARKETING_VERSION in project.yml changes on main (a new version),
+# and can also be started from the Actions tab ("Run workflow") or by pushing a tag like v1.0.3.
 # Needs four repository secrets (Settings › Secrets and variables › Actions):
 #   APPLE_TEAM_ID        – 10-character team ID (developer.apple.com › Membership)
 #   ASC_KEY_ID           – App Store Connect API key ID
@@ -10,11 +11,39 @@ name: TestFlight
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: [project.yml]
     tags: ["v*"]
 
 jobs:
+  # Pushes to main only upload when the version number really changed.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          now=$(grep -m1 'MARKETING_VERSION' project.yml | tr -dc '0-9.')
+          old=$(git show "$BEFORE:project.yml" 2>/dev/null | grep -m1 'MARKETING_VERSION' | tr -dc '0-9.')
+          echo "version $old -> $now"
+          if [ -n "$now" ] && [ "$now" != "$old" ]; then echo "release=true" >> "$GITHUB_OUTPUT"; else echo "release=false" >> "$GITHUB_OUTPUT"; fi
+
   upload:
+    needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: macos-latest
+    concurrency:
+      group: testflight
+      cancel-in-progress: false
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

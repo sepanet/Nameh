@@ -6,6 +6,7 @@
 - Every other user-visible update: bump MINOR (2.0 → 2.1). Pure fixes to the previous update in the same session do not bump again.
 - Add an entry to `CHANGELOG.md` (newest first) with every bump.
 - The build number (`CFBundleVersion`) is set automatically from `git rev-list --count HEAD`; never edit it.
+- A change of `MARKETING_VERSION` pushed to main uploads to TestFlight automatically (`testflight.yml`); minor bumps included.
 
 ## Conventions
 - Reply to the owner in Persian.
