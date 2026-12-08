@@ -1,19 +1,21 @@
 import SwiftUI
 import AVFoundation
 import NaturalLanguage
+import CryptoKit
 
 // MARK: - Engines
 
 /// Where the voice comes from. iOS has no Persian voice, so Persian needs one of the online engines.
 enum SpeechEngine: String, Codable, CaseIterable, Identifiable {
-    case automatic, system, googleFree, azure, openAI
+    case automatic, system, edgeFree, googleFree, azure, openAI
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
         switch self {
         case .automatic: "Automatic"
         case .system: "iOS voices (offline)"
-        case .googleFree: "Google voice (free, online)"
+        case .edgeFree: "Microsoft Edge voice (free, online, Persian)"
+        case .googleFree: "Google voice (free, online, no Persian)"
         case .azure: "Azure neural voices (API key)"
         case .openAI: "OpenAI voices (API key)"
         }
@@ -21,6 +23,17 @@ enum SpeechEngine: String, Codable, CaseIterable, Identifiable {
 
     var keychainKey: String { "speech.\(rawValue)" }
     var apiKey: String { Keychain.get(keychainKey) ?? "" }
+
+    /// The OpenAI key from the voice settings, or else from an OpenAI entry in the AI providers.
+    @MainActor static var openAIKey: String {
+        let own = SpeechEngine.openAI.apiKey
+        if !own.isEmpty { return own }
+        return SettingsStore.shared.data.aiProviders
+            .first { $0.baseURL.contains("api.openai.com") && !($0.apiKey ?? "").isEmpty }?.apiKey ?? ""
+    }
+
+    /// Languages Google's free voice cannot speak.
+    static let googleUnsupported: Set<String> = ["fa", "ps", "ku", "ckb"]
 }
 
 // MARK: - Reader with play / pause / previous / next
@@ -117,11 +130,12 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
     private func engine(for lang: String) -> SpeechEngine {
         let chosen = SettingsStore.shared.data.speechEngine
+        if chosen == .googleFree, SpeechEngine.googleUnsupported.contains(lang) { return .edgeFree }
         if chosen != .automatic { return chosen }
         if Self.systemVoice(for: lang) != nil { return .system }
         if !SpeechEngine.azure.apiKey.isEmpty, !SettingsStore.shared.data.azureSpeechRegion.isEmpty { return .azure }
-        if !SpeechEngine.openAI.apiKey.isEmpty { return .openAI }
-        return .googleFree
+        if !SpeechEngine.openAIKey.isEmpty { return .openAI }
+        return .edgeFree
     }
 
     /// The language chosen by hand in Settings, if any.
@@ -195,7 +209,14 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
     private func audio(for i: Int, engine: SpeechEngine, lang: String) async throws -> Data {
         if let cached = audioCache[i] { return cached }
-        let data = try await Self.fetchAudio(sentences[i], lang: lang, engine: engine)
+        let key = engine == .openAI ? SpeechEngine.openAIKey : engine.apiKey
+        var data: Data
+        do {
+            data = try await Self.fetchAudio(sentences[i], lang: lang, engine: engine, key: key)
+        } catch where engine != .edgeFree && SettingsStore.shared.data.speechEngine == .automatic {
+            // Fall back to the free Edge voice instead of stopping.
+            data = try await Self.fetchAudio(sentences[i], lang: lang, engine: .edgeFree, key: "")
+        }
         audioCache[i] = data
         return data
     }
@@ -251,9 +272,15 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         return result
     }
 
-    nonisolated static func fetchAudio(_ text: String, lang: String, engine: SpeechEngine) async throws -> Data {
+    nonisolated static func fetchAudio(_ text: String, lang: String, engine: SpeechEngine, key: String) async throws -> Data {
         switch engine {
-        case .googleFree, .automatic, .system:
+        case .edgeFree, .automatic, .system:
+            return try await EdgeTTS.synthesize(text, voice: azureVoice(lang), lang: lang)
+
+        case .googleFree:
+            if googleUnsupported.contains(lang) {
+                throw MailError.unsupported(String(localized: "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility."))
+            }
             // Same public endpoint Google Translate's speaker button uses (unofficial, short texts only).
             var comps = URLComponents(string: "https://translate.google.com/translate_tts")!
             comps.queryItems = [URLQueryItem(name: "ie", value: "UTF-8"), URLQueryItem(name: "client", value: "tw-ob"),
@@ -263,7 +290,6 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             return try await HTTP.data(req)
 
         case .azure:
-            let key = engine.apiKey
             let region = await MainActor.run { SettingsStore.shared.data.azureSpeechRegion.trimmed }
             guard !key.isEmpty, !region.isEmpty else {
                 throw MailError.auth(String(localized: "Add the Azure Speech key and region in Settings › Reading & accessibility."))
@@ -284,7 +310,6 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             return try await HTTP.data(req)
 
         case .openAI:
-            let key = engine.apiKey
             guard !key.isEmpty else {
                 throw MailError.auth(String(localized: "Add the OpenAI key in Settings › Reading & accessibility."))
             }
@@ -375,6 +400,77 @@ struct SpeechPlayerBar: View {
             .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
             .padding(.horizontal, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
+
+// MARK: - Microsoft Edge "Read aloud" voices
+
+/// The free neural voices Microsoft Edge uses for its Read Aloud feature (unofficial, may change).
+/// They include natural Persian voices (fa-IR-DilaraNeural, fa-IR-FaridNeural).
+enum EdgeTTS {
+    private static let trustedToken = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
+    private static let chromiumVersion = "143.0.3650.75"
+
+    /// Rolling token the service requires: SHA-256 of Windows file-time ticks (rounded to 5 minutes) + client token.
+    private static func secMSGEC() -> String {
+        var seconds = Date().timeIntervalSince1970 + 11_644_473_600
+        seconds -= seconds.truncatingRemainder(dividingBy: 300)
+        let ticks = String(format: "%.0f", seconds * 10_000_000)
+        let digest = SHA256.hash(data: Data((ticks + trustedToken).utf8))
+        return digest.map { String(format: "%02X", $0) }.joined()
+    }
+
+    static func synthesize(_ text: String, voice: String, lang: String) async throws -> Data {
+        let connectionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        var comps = URLComponents(string: "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1")!
+        comps.queryItems = [
+            .init(name: "TrustedClientToken", value: trustedToken),
+            .init(name: "Sec-MS-GEC", value: secMSGEC()),
+            .init(name: "Sec-MS-GEC-Version", value: "1-\(chromiumVersion)"),
+            .init(name: "ConnectionId", value: connectionID),
+        ]
+        var request = URLRequest(url: comps.url!, timeoutInterval: 20)
+        request.setValue("chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold", forHTTPHeaderField: "Origin")
+        request.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(chromiumVersion.split(separator: ".")[0]).0.0.0 Safari/537.36 Edg/\(chromiumVersion)",
+                         forHTTPHeaderField: "User-Agent")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        let socket = URLSession.shared.webSocketTask(with: request)
+        socket.resume()
+        defer { socket.cancel(with: .normalClosure, reason: nil) }
+
+        let stamp = Date().formatted(.iso8601)
+        let config = """
+        X-Timestamp:\(stamp)\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n\
+        {"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},\
+        "outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}
+        """
+        try await socket.send(.string(config))
+        let ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='\(lang)'>"
+            + "<voice name='\(voice)'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>\(text.htmlEscaped)</prosody></voice></speak>"
+        let message = "X-RequestId:\(connectionID)\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:\(stamp)Z\r\nPath:ssml\r\n\r\n" + ssml
+        try await socket.send(.string(message))
+
+        var audio = Data()
+        while true {
+            switch try await socket.receive() {
+            case .string(let s):
+                if s.contains("Path:turn.end") {
+                    guard !audio.isEmpty else { throw MailError.server("Edge voice returned no audio") }
+                    return audio
+                }
+            case .data(let d):
+                // 2-byte big-endian header length, header text, then MP3 bytes.
+                guard d.count > 2 else { continue }
+                let headerLength = Int(d[d.startIndex]) << 8 | Int(d[d.startIndex + 1])
+                let start = d.startIndex + 2 + headerLength
+                guard start <= d.endIndex else { continue }
+                let header = String(decoding: d[(d.startIndex + 2)..<start], as: UTF8.self)
+                if header.contains("Path:audio") { audio.append(d[start...]) }
+            @unknown default:
+                continue
+            }
         }
     }
 }

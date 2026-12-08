@@ -516,3 +516,9 @@
 "Hide this account" = "Masquer ce compte";
 "Show in search and assistant" = "Afficher dans la recherche et l’assistant";
 "Hide from search and assistant" = "Masquer de la recherche et de l’assistant";
+
+/* Edge voices */
+"Microsoft Edge voice (free, online, Persian)" = "Voix Microsoft Edge (gratuite, en ligne, persan)";
+"Google voice (free, online, no Persian)" = "Voix Google (gratuite, en ligne, sans persan)";
+"Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility." = "La voix gratuite de Google ne parle pas cette langue. Choisissez la voix Microsoft Edge dans Réglages › Lecture et accessibilité.";
+"iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian." = "iOS n’a pas de voix persane. « Automatique » utilise la voix iOS si elle existe, sinon Azure ou OpenAI avec une clé (une clé OpenAI des fournisseurs d’IA suffit), sinon les voix neuronales gratuites de Microsoft Edge, persan compris. La voix gratuite de Google n’a pas de persan.";

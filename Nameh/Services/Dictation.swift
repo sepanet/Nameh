@@ -138,7 +138,7 @@ final class Dictation {
     }
 
     private static func whisperEndpoint(_ settings: SettingsStore) -> (url: URL, key: String, model: String)? {
-        let speechKey = SpeechEngine.openAI.apiKey
+        let speechKey = SpeechEngine.openAIKey
         if !speechKey.isEmpty { return (URL(string: "https://api.openai.com/v1/audio/transcriptions")!, speechKey, "whisper-1") }
         for p in settings.data.aiProviders where p.kind == .openAICompatible {
             guard let key = p.apiKey, !key.isEmpty else { continue }

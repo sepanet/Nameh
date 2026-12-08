@@ -276,10 +276,24 @@ enum Keychain {
 // MARK: - HTTP
 
 enum HTTP {
+    /// Error pages are often full HTML documents; keep just their title or text.
+    static func readableErrorBody(_ data: Data) -> String {
+        let raw = String(decoding: data.prefix(20000), as: UTF8.self)
+        guard raw.range(of: "<html", options: .caseInsensitive) != nil else { return String(raw.prefix(400)) }
+        if let r = raw.range(of: #"(?is)<title>(.*?)</title>"#, options: .regularExpression) {
+            let title = raw[r].replacingOccurrences(of: #"(?i)</?title>"#, with: "", options: .regularExpression).trimmed
+            if !title.isEmpty { return title }
+        }
+        let text = raw.replacingOccurrences(of: #"(?is)<(script|style)[^>]*>.*?</\1>"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmed
+        return String(text.prefix(300))
+    }
+
     static func data(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw MailError.http(http.statusCode, String(decoding: data, as: UTF8.self))
+            throw MailError.http(http.statusCode, readableErrorBody(data))
         }
         return data
     }

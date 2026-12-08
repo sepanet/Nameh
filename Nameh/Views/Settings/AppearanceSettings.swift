@@ -315,7 +315,7 @@ struct SpeechSettingsSection: View {
         } header: {
             Text("Read aloud")
         } footer: {
-            Text("iOS has no Persian voice. Automatic uses the iOS voice when one exists and otherwise an online voice: Azure or OpenAI if you added a key, else Google's free voice (unofficial). Azure offers natural Persian voices and 500,000 free characters per month.")
+            Text("iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian.")
         }
         .onChange(of: azureKey) { _, v in save(v, .azure) }
         .onChange(of: openAIKey) { _, v in save(v, .openAI) }
