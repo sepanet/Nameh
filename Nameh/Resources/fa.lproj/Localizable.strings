@@ -522,3 +522,12 @@
 "Google voice (free, online, no Persian)" = "صدای گوگل (رایگان، آنلاین، بدون فارسی)";
 "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility." = "صدای رایگان گوگل این زبان را ندارد. در «تنظیمات › خوانایی و دسترس‌پذیری» صدای Microsoft Edge را انتخاب کنید.";
 "iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian." = "iOS صدای فارسی ندارد. حالت «خودکار» اگر صدای iOS برای آن زبان باشد از آن استفاده می‌کند؛ وگرنه اگر کلید Azure یا OpenAI وارد کرده باشید (کلید OpenAI در بخش سرویس‌های هوش مصنوعی هم کافی است) از آن‌ها، و در غیر این صورت از صداهای عصبی رایگان Microsoft Edge که فارسی هم دارند. صدای رایگان گوگل فارسی ندارد.";
+
+/* Attachments, e-mail buttons */
+"Reading attachment" = "خواندن پیوست";
+"Load folders" = "بارگیری پوشه‌ها";
+"E-mail buttons" = "دکمه‌های ایمیل";
+"Shown at the top of an e-mail" = "نمایش در بالای ایمیل";
+"Drag to reorder, swipe to remove. On iPhone three or four buttons fit best; everything else stays in the ••• menu at the bottom." = "برای تغییر ترتیب بکشید و برای حذف به کنار بکشید. روی آیفون سه یا چهار دکمه بهتر جا می‌شود؛ بقیه در منوی ••• پایین صفحه هستند.";
+"Add a button" = "افزودن دکمه";
+"Restore default buttons" = "بازگرداندن دکمه‌های پیش‌فرض";

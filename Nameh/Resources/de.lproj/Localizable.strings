@@ -522,3 +522,12 @@
 "Google voice (free, online, no Persian)" = "Google-Stimme (kostenlos, online, kein Persisch)";
 "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility." = "Googles kostenlose Stimme kann diese Sprache nicht. Wähle die Microsoft-Edge-Stimme unter Einstellungen › Lesen & Bedienungshilfen.";
 "iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian." = "iOS hat keine persische Stimme. „Automatisch“ nutzt die iOS-Stimme, wenn es eine gibt, sonst Azure oder OpenAI mit Schlüssel (auch ein OpenAI-Schlüssel aus den KI-Anbietern), sonst die kostenlosen neuronalen Stimmen von Microsoft Edge, auch auf Persisch. Googles kostenlose Stimme kann kein Persisch.";
+
+/* Attachments, e-mail buttons */
+"Reading attachment" = "Anhang wird gelesen";
+"Load folders" = "Ordner laden";
+"E-mail buttons" = "E-Mail-Tasten";
+"Shown at the top of an e-mail" = "Oben in einer E-Mail";
+"Drag to reorder, swipe to remove. On iPhone three or four buttons fit best; everything else stays in the ••• menu at the bottom." = "Ziehen zum Sortieren, wischen zum Entfernen. Auf dem iPhone passen drei bis vier Tasten am besten; alles andere bleibt im •••-Menü unten.";
+"Add a button" = "Taste hinzufügen";
+"Restore default buttons" = "Standardtasten wiederherstellen";
