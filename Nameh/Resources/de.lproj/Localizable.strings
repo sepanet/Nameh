@@ -510,3 +510,9 @@
 "Use as default" = "Als Standard verwenden";
 "Writing e-mail" = "E-Mail wird geschrieben";
 "Writing reply" = "Antwort wird geschrieben";
+
+/* Hidden accounts */
+"Show this account" = "Dieses Konto einblenden";
+"Hide this account" = "Dieses Konto ausblenden";
+"Show in search and assistant" = "In Suche und Assistent anzeigen";
+"Hide from search and assistant" = "In Suche und Assistent ausblenden";

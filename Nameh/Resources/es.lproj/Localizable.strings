@@ -510,3 +510,9 @@
 "Use as default" = "Usar como predeterminado";
 "Writing e-mail" = "Escribiendo correo";
 "Writing reply" = "Escribiendo respuesta";
+
+/* Hidden accounts */
+"Show this account" = "Mostrar esta cuenta";
+"Hide this account" = "Ocultar esta cuenta";
+"Show in search and assistant" = "Mostrar en búsqueda y asistente";
+"Hide from search and assistant" = "Ocultar de búsqueda y asistente";

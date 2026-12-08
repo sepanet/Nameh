@@ -510,3 +510,9 @@
 "Use as default" = "پیش‌فرض شود";
 "Writing e-mail" = "نوشتن ایمیل";
 "Writing reply" = "نوشتن پاسخ";
+
+/* Hidden accounts */
+"Show this account" = "نمایش این حساب";
+"Hide this account" = "پنهان کردن این حساب";
+"Show in search and assistant" = "نمایش در جستجو و دستیار";
+"Hide from search and assistant" = "پنهان از جستجو و دستیار";
