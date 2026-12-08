@@ -5,6 +5,8 @@ import UIKit
 
 enum OAuthProvider: String, Codable {
     case google, microsoft
+    /// Google Calendar (CalDAV) and Contacts (CardDAV).
+    case googleDAV
 }
 
 struct OAuthToken: Codable {
@@ -31,12 +33,12 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
     }
 
     private var currentSession: ASWebAuthenticationSession?
-    private var refreshTasks: [UUID: Task<String, Error>] = [:]
+    private var refreshTasks: [String: Task<String, Error>] = [:]
 
     func config(for provider: OAuthProvider) throws -> Config {
         let s = SettingsStore.shared.data
         switch provider {
-        case .google:
+        case .google, .googleDAV:
             guard !s.googleClientID.isEmpty else {
                 throw MailError.auth(String(localized: "Add your Google OAuth client ID in Settings › Accounts › Advanced."))
             }
@@ -46,9 +48,13 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
                           tokenURL: "https://oauth2.googleapis.com/token",
                           clientID: s.googleClientID,
                           redirectURI: "\(reversed):/oauth2redirect",
-                          scopes: ["openid", "email", "profile",
-                                   "https://www.googleapis.com/auth/gmail.modify",
-                                   "https://www.googleapis.com/auth/gmail.send"],
+                          scopes: provider == .googleDAV
+                            ? ["openid", "email", "profile",
+                               "https://www.googleapis.com/auth/calendar",
+                               "https://www.googleapis.com/auth/carddav"]
+                            : ["openid", "email", "profile",
+                               "https://www.googleapis.com/auth/gmail.modify",
+                               "https://www.googleapis.com/auth/gmail.send"],
                           extra: ["access_type": "offline", "prompt": "consent"])
         case .microsoft:
             guard !s.microsoftClientID.isEmpty else {
@@ -142,21 +148,29 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
     }
 
     func save(_ token: OAuthToken, for accountID: UUID) {
+        save(token, key: AccountSnapshot.secretKey(for: accountID))
+    }
+
+    func save(_ token: OAuthToken, key: String) {
         if let data = try? JSONEncoder().encode(token) {
-            Keychain.set(String(decoding: data, as: UTF8.self), for: AccountSnapshot.secretKey(for: accountID))
+            Keychain.set(String(decoding: data, as: UTF8.self), for: key)
         }
     }
 
-    private func load(_ accountID: UUID) -> OAuthToken? {
-        guard let raw = Keychain.get(AccountSnapshot.secretKey(for: accountID)) else { return nil }
+    private func load(_ key: String) -> OAuthToken? {
+        guard let raw = Keychain.get(key) else { return nil }
         return try? JSONDecoder().decode(OAuthToken.self, from: Data(raw.utf8))
     }
 
     /// A valid access token, refreshed transparently when it is about to expire.
     func accessToken(for accountID: UUID, provider: OAuthProvider) async throws -> String {
-        guard let token = load(accountID) else { throw MailError.missingCredentials }
+        try await accessToken(key: AccountSnapshot.secretKey(for: accountID), provider: provider)
+    }
+
+    func accessToken(key: String, provider: OAuthProvider) async throws -> String {
+        guard let token = load(key) else { throw MailError.missingCredentials }
         if token.expiresAt > Date().addingTimeInterval(90) { return token.accessToken }
-        if let running = refreshTasks[accountID] { return try await running.value }
+        if let running = refreshTasks[key] { return try await running.value }
 
         let task = Task<String, Error> {
             guard let refresh = token.refreshToken else {
@@ -166,11 +180,11 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
             let fresh = try await Self.exchange(cfg, ["grant_type": "refresh_token",
                                                       "refresh_token": refresh,
                                                       "client_id": cfg.clientID], previous: token)
-            self.save(fresh, for: accountID)
+            self.save(fresh, key: key)
             return fresh.accessToken
         }
-        refreshTasks[accountID] = task
-        defer { refreshTasks[accountID] = nil }
+        refreshTasks[key] = task
+        defer { refreshTasks[key] = nil }
         return try await task.value
     }
 

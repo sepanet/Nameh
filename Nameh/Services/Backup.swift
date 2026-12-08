@@ -140,6 +140,7 @@ final class BackupService {
             keys += settings.mcpServers.map(\.tokenKey)
             keys += settings.translators.map(\.keychainKey)
             keys += SpeechEngine.allCases.map(\.keychainKey)
+            keys += settings.davAccounts.map(\.secretKey)
             secrets = Dictionary(keys.compactMap { k in Keychain.get(k).map { (k, $0) } }, uniquingKeysWith: { a, _ in a })
         }
 

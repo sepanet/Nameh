@@ -29,6 +29,30 @@ struct AccountsSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
+            if !settings.data.davAccounts.isEmpty {
+                Section {
+                    ForEach(settings.data.davAccounts) { account in
+                        NavigationLink { DavAccountEditView(accountID: account.id) } label: {
+                            Label {
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: account.name.isEmpty ? account.username : account.name)
+                                    Text(verbatim: "\(account.provider.title) · \(account.collections.filter(\.enabled).count)/\(account.collections.count)")
+                                        .font(.caption).foregroundStyle(theme.secondaryText)
+                                }
+                            } icon: {
+                                Image(systemName: account.service == .calendar ? "calendar" : "person.crop.circle")
+                                    .foregroundStyle(Color(hex: account.colorHex))
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Calendars & contacts")
+                } footer: {
+                    Text("Calendars and contacts added in iOS Settings appear automatically as well.")
+                }
+                .listRowBackground(theme.surface)
+            }
+
             Section {
                 TextField("Google OAuth client ID (iOS)", text: $s.data.googleClientID)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -51,7 +75,7 @@ struct AccountsSettingsView: View {
 
 // MARK: - Setup wizard
 
-enum AccountPreset: String, CaseIterable, Identifiable {
+enum AccountPreset: String, CaseIterable, Identifiable, Hashable {
     case gmail, outlook, icloud, yahoo, fastmail, imap, pop3, jmap
     var id: String { rawValue }
 
@@ -117,50 +141,18 @@ enum AccountPreset: String, CaseIterable, Identifiable {
     }
 }
 
-struct AccountSetupView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.theme) private var theme
-    @State private var preset: AccountPreset?
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(AccountPreset.allCases) { p in
-                        Button { preset = p } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: p.symbol)
-                                    .font(.title3)
-                                    .foregroundStyle(.white)
-                                    .frame(width: 40, height: 40)
-                                    .background(p.color.gradient, in: RoundedRectangle(cornerRadius: 10))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: p.title).font(.headline)
-                                    Text(p.subtitle).font(.caption).foregroundStyle(theme.secondaryText)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.forward").font(.footnote).foregroundStyle(theme.secondaryText)
-                            }
-                        }
-                        .foregroundStyle(theme.text)
-                    }
-                } footer: {
-                    Text("Calendars and reminders from iCloud, Google, Exchange and CalDAV servers come from the accounts in iOS Settings.")
-                }
-                .listRowBackground(theme.surface)
-            }
-            .themedList(theme)
-            .navigationTitle("Add account")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .navigationDestination(item: $preset) { AccountFormView(preset: $0) { dismiss() } }
-        }
-    }
-}
-
 struct AccountFormView: View {
     let preset: AccountPreset
+    /// Values found by automatic setup.
+    var prefill: Prefill? = nil
     var onDone: () -> Void
+
+    struct Prefill: Hashable {
+        var name = ""
+        var email = ""
+        var password = ""
+        var settings: DiscoveredSettings?
+    }
 
     @Environment(\.modelContext) private var context
     @Environment(MailStore.self) private var mail
@@ -295,6 +287,18 @@ struct AccountFormView: View {
         let d = preset.defaults
         (kind, inHost, inPort, inSecurity, outHost, outPort, outSecurity, jmapURL) = d
         showServers = [.imap, .pop3, .jmap].contains(preset)
+        if let prefill {
+            name = prefill.name
+            email = prefill.email
+            password = prefill.password
+            if let f = prefill.settings, !f.inHost.isEmpty {
+                (kind, inHost, inPort, inSecurity, outHost, outPort, outSecurity) =
+                    (f.kind, f.inHost, f.inPort, f.inSecurity, f.outHost, f.outPort, f.outSecurity)
+                if f.username != email { username = f.username }
+                showServers = true
+                if preset.supportsOAuth { useOAuth = false }
+            }
+        }
     }
 
     private func guessServers() {

@@ -60,6 +60,11 @@ final class ContactBook {
             }
         }
 
+        // Address books added in Nameh (CardDAV).
+        for c in DavStore.shared.contacts {
+            for address in c.emails { add(c.name.isEmpty ? c.organization : c.name, address, book: true) }
+        }
+
         var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
         descriptor.fetchLimit = 3000
         for m in (try? context.fetch(descriptor)) ?? [] where !SettingsStore.shared.isHidden(m) {

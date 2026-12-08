@@ -179,22 +179,29 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     func rescheduleEvents(calendar: CalendarService) async {
         await removePending(prefix: "event.")
-        guard settings.events, allowed, calendar.eventsAccess else { return }
+        guard settings.events, allowed else { return }
         let lead = Double(settings.eventLead) * 60
-        let events = calendar.events(from: .now, to: .now.addingTimeInterval(8 * 86400))
-            .filter { !$0.isAllDay && $0.startDate.addingTimeInterval(-lead) > .now }
-            .prefix(30)
-        for e in events {
+        let range = (Date.now, Date.now.addingTimeInterval(8 * 86400))
+        var upcoming: [(id: String, title: String, start: Date, location: String?)] = []
+        if calendar.eventsAccess {
+            upcoming += calendar.events(from: range.0, to: range.1).filter { !$0.isAllDay }
+                .map { ($0.eventIdentifier ?? UUID().uuidString, $0.title ?? "", $0.startDate, $0.location) }
+        }
+        if DavStore.shared.hasCalendars {
+            upcoming += await DavStore.shared.events(from: range.0, to: range.1).filter { !$0.allDay }
+                .map { ($0.uid, $0.title, $0.start, $0.location) }
+        }
+        let due = upcoming.filter { $0.start.addingTimeInterval(-lead) > .now }.sorted { $0.start < $1.start }.prefix(30)
+        for e in due {
             let content = UNMutableNotificationContent()
-            content.title = e.title ?? String(localized: "Event")
+            content.title = e.title.isEmpty ? String(localized: "Event") : e.title
             var body = settings.eventLead == 0 ? String(localized: "Starting now")
-                : String(localized: "Starts at \(e.startDate.formatted(date: .omitted, time: .shortened))")
+                : String(localized: "Starts at \(e.start.formatted(date: .omitted, time: .shortened))")
             if let place = e.location, !place.isEmpty { body += " · " + place }
             content.body = body
             content.sound = settings.sound ? .default : nil
             content.userInfo = ["kind": "event"]
-            let id = "event.\(e.eventIdentifier ?? UUID().uuidString).\(Int(e.startDate.timeIntervalSince1970))"
-            post(id, content, trigger: calendarTrigger(e.startDate.addingTimeInterval(-lead)))
+            post("event.\(e.id).\(Int(e.start.timeIntervalSince1970))", content, trigger: calendarTrigger(e.start.addingTimeInterval(-lead)))
         }
     }
 

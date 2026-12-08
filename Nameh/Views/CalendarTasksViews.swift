@@ -11,6 +11,16 @@ struct CalendarScreen: View {
     @Environment(\.calendar) private var calendar
     @State private var date = Date()
     @State private var showEditor = false
+    @State private var davTarget: DavTarget?
+    @State private var davEvents: [DavEvent] = []
+    @State private var loadingDav = false
+    private var dav: DavStore { .shared }
+
+    /// Events from iOS calendars and from calendars added in Nameh, in one list.
+    private var items: [AgendaItem] {
+        let ek = service.eventsAccess ? service.events.map(AgendaItem.init) : []
+        return (ek + davEvents.map(AgendaItem.init)).sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -30,11 +40,21 @@ struct CalendarScreen: View {
                             Button("Allow access") { Task { await service.requestAccess(); reload() } }
                                 .buttonStyle(.borderedProminent)
                         }
-                    } else if service.events.isEmpty {
-                        Text("No events").foregroundStyle(theme.secondaryText)
+                    }
+                    if items.isEmpty {
+                        if loadingDav { ProgressView() } else if service.eventsAccess || dav.hasCalendars {
+                            Text("No events").foregroundStyle(theme.secondaryText)
+                        }
                     } else {
-                        ForEach(Array(service.events.enumerated()), id: \.offset) { _, event in
-                            EventRow(event: event)
+                        ForEach(items) { item in
+                            EventRow(item: item)
+                                .swipeActions {
+                                    if let event = item.dav {
+                                        Button(role: .destructive) {
+                                            Task { try? await dav.deleteEvent(event); reload() }
+                                        } label: { Label("Delete", systemImage: "trash") }
+                                    }
+                                }
                         }
                     }
                 } header: {
@@ -43,53 +63,206 @@ struct CalendarScreen: View {
                 .listRowBackground(theme.surface)
             }
             .themedList(theme)
+            .refreshable { dav.invalidate(); reload() }
             .navigationTitle("Calendar")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Today") { date = .now }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { showEditor = true } label: { Image(systemName: "plus") }
+                    if dav.writableCalendars.isEmpty {
+                        Button { showEditor = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel(Text("New event"))
+                            .disabled(!service.eventsAccess)
+                    } else {
+                        Menu {
+                            if service.eventsAccess {
+                                Button { showEditor = true } label: { Label("iOS calendars", systemImage: "calendar") }
+                            }
+                            ForEach(dav.writableCalendars, id: \.1.url) { account, collection in
+                                Button { davTarget = DavTarget(account: account, collection: collection, date: date) } label: {
+                                    Text(verbatim: collection.name)
+                                }
+                            }
+                        } label: { Image(systemName: "plus") }
                         .accessibilityLabel(Text("New event"))
-                        .disabled(!service.eventsAccess)
+                    }
                 }
             }
             .sheet(isPresented: $showEditor) {
                 EventEditView(store: service.store, title: "") { showEditor = false; reload() }
                     .ignoresSafeArea()
             }
+            .sheet(item: $davTarget) { target in
+                DavEventEditor(target: target) { reload() }
+                    .environment(\.theme, theme)
+                    .environment(settings)
+            }
             .task { service.refreshStatus(); reload() }
             .onChange(of: date) { reload() }
         }
     }
 
-    private func reload() { service.loadEvents(on: date, calendar: calendar) }
+    private func reload() {
+        service.loadEvents(on: date, calendar: calendar)
+        guard dav.hasCalendars else { davEvents = []; return }
+        let start = calendar.startOfDay(for: date)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        Task {
+            loadingDav = true
+            let list = await dav.events(from: start, to: end)
+            davEvents = list.filter { $0.end > start || ($0.allDay && $0.start == start) }
+            loadingDav = false
+        }
+    }
+}
+
+/// One row in the day list, from EventKit or CalDAV.
+struct AgendaItem: Identifiable {
+    var id: String
+    var title: String
+    var start: Date
+    var end: Date
+    var allDay: Bool
+    var location: String?
+    var color: Color
+    var calendarName: String
+    var dav: DavEvent?
+
+    init(_ e: EKEvent) {
+        id = (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)"
+        title = e.title ?? ""
+        start = e.startDate
+        end = e.endDate
+        allDay = e.isAllDay
+        location = e.location
+        color = Color(cgColor: e.calendar.cgColor)
+        calendarName = e.calendar.title
+    }
+
+    init(_ e: DavEvent) {
+        id = e.id
+        title = e.title
+        start = e.start
+        end = e.end
+        allDay = e.allDay
+        location = e.location
+        color = Color(hex: e.colorHex)
+        calendarName = e.calendarName
+        dav = e
+    }
 }
 
 private struct EventRow: View {
-    let event: EKEvent
+    let item: AgendaItem
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(Color(cgColor: event.calendar.cgColor))
+                .fill(item.color)
                 .frame(width: 4)
             VStack(alignment: .leading, spacing: 3) {
-                BidiText(event.title ?? "").appFont(.body, weight: .medium)
-                if event.isAllDay {
+                BidiText(item.title).appFont(.body, weight: .medium)
+                if item.allDay {
                     Text("All day").font(.footnote).foregroundStyle(theme.secondaryText)
                 } else {
-                    Text(verbatim: "\(settings.format(event.startDate, date: .omitted, time: .shortened)) – \(settings.format(event.endDate, date: .omitted, time: .shortened))")
+                    Text(verbatim: "\(settings.format(item.start, date: .omitted, time: .shortened)) – \(settings.format(item.end, date: .omitted, time: .shortened))")
                         .font(.footnote).foregroundStyle(theme.secondaryText)
                 }
-                if let location = event.location, !location.isEmpty {
+                if let location = item.location, !location.isEmpty {
                     Label(location, systemImage: "mappin").font(.caption).foregroundStyle(theme.secondaryText)
                 }
+                Text(verbatim: item.calendarName).font(.caption2).foregroundStyle(theme.secondaryText)
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+struct DavTarget: Identifiable {
+    let account: DavAccount
+    let collection: DavCollection
+    var date: Date
+    var id: String { collection.url }
+}
+
+/// New event in a CalDAV calendar.
+struct DavEventEditor: View {
+    let target: DavTarget
+    var onSaved: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @State private var title = ""
+    @State private var location = ""
+    @State private var notes = ""
+    @State private var allDay = false
+    @State private var start = Date()
+    @State private var end = Date()
+    @State private var saving = false
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Title", text: $title)
+                    TextField("Location", text: $location)
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    Toggle("All day", isOn: $allDay)
+                    DatePicker("Starts", selection: $start, displayedComponents: allDay ? .date : [.date, .hourAndMinute])
+                    DatePicker("Ends", selection: $end, in: start..., displayedComponents: allDay ? .date : [.date, .hourAndMinute])
+                }
+                .listRowBackground(theme.surface)
+                Section("Notes") {
+                    TextEditor(text: $notes).frame(minHeight: 80)
+                }
+                .listRowBackground(theme.surface)
+                if let errorText {
+                    Section { Label(errorText, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                        .listRowBackground(theme.surface)
+                }
+            }
+            .themedList(theme)
+            .navigationTitle(Text(verbatim: target.collection.name))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving { ProgressView() } else {
+                        Button("Add") { Task { await save() } }.disabled(title.trimmed.isEmpty)
+                    }
+                }
+            }
+            .onAppear {
+                let cal = Calendar.current
+                let hour = cal.component(.hour, from: .now) + 1
+                start = cal.date(bySettingHour: min(hour, 23), minute: 0, second: 0, of: target.date) ?? target.date
+                end = start.addingTimeInterval(3600)
+            }
+            .onChange(of: start) { _, new in if end <= new { end = new.addingTimeInterval(3600) } }
+        }
+    }
+
+    private func save() async {
+        saving = true
+        defer { saving = false }
+        var s = start, e = end
+        if allDay {
+            s = Calendar.current.startOfDay(for: start)
+            e = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: end)) ?? s
+        }
+        do {
+            try await DavStore.shared.createEvent(account: target.account, collection: target.collection, title: title.trimmed,
+                                                  start: s, end: e, allDay: allDay, location: location, notes: notes)
+            onSaved()
+            dismiss()
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 }
 

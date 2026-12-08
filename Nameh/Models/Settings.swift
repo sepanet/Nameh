@@ -248,6 +248,10 @@ struct SettingsData: Codable, Equatable {
     var azureSpeechRegion = ""
 
     var notifications = NotificationSettings()
+    /// Calendars (CalDAV) and address books (CardDAV) added in Nameh.
+    var davAccounts: [DavAccount] = []
+    /// Push relay server for instant new-mail notifications (empty = off).
+    var pushServerURL = ""
     var autoBackup: AutoBackupInterval = .weekly
 
     var googleClientID = ""
@@ -292,6 +296,8 @@ extension SettingsData {
         d.speechLanguage = c.value(.speechLanguage) ?? d.speechLanguage
         d.azureSpeechRegion = c.value(.azureSpeechRegion) ?? d.azureSpeechRegion
         d.notifications = c.value(.notifications) ?? d.notifications
+        d.davAccounts = c.value(.davAccounts) ?? d.davAccounts
+        d.pushServerURL = c.value(.pushServerURL) ?? d.pushServerURL
         d.autoBackup = c.value(.autoBackup) ?? d.autoBackup
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID

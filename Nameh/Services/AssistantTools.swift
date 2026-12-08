@@ -278,23 +278,34 @@ enum LocalTools {
                                      description: "List calendar events between two dates.",
                                      schema: object(["from": str("ISO-8601"), "to": str("ISO-8601")], required: ["from"])),
                         label: String(localized: "Reading calendar")) { args in
-                if !calendar.eventsAccess { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
+                let dav = DavStore.shared
+                if !calendar.eventsAccess && !dav.hasCalendars { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
                 guard let from = FlexibleDate.parse(args["from"] as? String) else { return "Invalid date." }
                 let to = FlexibleDate.parse(args["to"] as? String) ?? from.addingTimeInterval(86400)
-                let events = calendar.events(from: from, to: to)
-                guard !events.isEmpty else { return "No events." }
-                return events.map { "- \($0.title ?? "") | \(FlexibleDate.string($0.startDate)) → \(FlexibleDate.string($0.endDate))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") }
-                    .joined(separator: "\n")
+                var lines = calendar.events(from: from, to: to).map { "- \($0.title ?? "") | \(FlexibleDate.string($0.startDate)) → \(FlexibleDate.string($0.endDate))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") + " | \($0.calendar.title)" }
+                lines += await dav.events(from: from, to: to).map { "- \($0.title) | \(FlexibleDate.string($0.start)) → \(FlexibleDate.string($0.end))" + (($0.location ?? "").isEmpty ? "" : " | \($0.location!)") + " | \($0.calendarName)" }
+                guard !lines.isEmpty else { return "No events." }
+                return lines.joined(separator: "\n")
             },
 
             ToolHandler(tool: AITool(name: "create_calendar_event",
-                                     description: "Create an event in the user's default calendar.",
+                                     description: "Create an event. Without `calendar` it goes to the user's default calendar. Calendars added in Nameh: \(DavStore.shared.writableCalendars.map(\.1.name).joined(separator: ", ")).",
                                      schema: object(["title": str("Title"), "start": str("ISO-8601"), "end": str("ISO-8601"),
-                                                     "location": str("Place"), "notes": str("Notes")], required: ["title", "start"])),
+                                                     "location": str("Place"), "notes": str("Notes"),
+                                                     "calendar": str("Calendar name (optional)")], required: ["title", "start"])),
                         label: String(localized: "Adding to calendar")) { args in
-                if !calendar.eventsAccess { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
                 guard let start = FlexibleDate.parse(args["start"] as? String) else { return "Invalid start date." }
                 let end = FlexibleDate.parse(args["end"] as? String) ?? start.addingTimeInterval(3600)
+                let wanted = (args["calendar"] as? String)?.lowercased() ?? ""
+                let davTargets = DavStore.shared.writableCalendars
+                if case let (account, collection)? = davTargets.first(where: { !wanted.isEmpty && $0.1.name.lowercased().contains(wanted) })
+                    ?? (calendar.eventsAccess ? nil : davTargets.first) {
+                    try await DavStore.shared.createEvent(account: account, collection: collection, title: args["title"] as? String ?? "",
+                                                          start: start, end: end, allDay: false,
+                                                          location: args["location"] as? String, notes: args["notes"] as? String)
+                    return "Event created in \(collection.name)."
+                }
+                if !calendar.eventsAccess { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
                 _ = try calendar.addEvent(title: args["title"] as? String ?? "", start: start, end: end,
                                           notes: args["notes"] as? String, location: args["location"] as? String)
                 return "Event created."

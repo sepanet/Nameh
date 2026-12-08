@@ -125,6 +125,10 @@ struct RootView: View {
             mail.attach(context); AIService.shared.mail = mail
             await mail.refreshAll()
             NotificationService.shared.updateBadge(context: context)
+            if settings.data.davAccounts.contains(where: { $0.service == .contacts }) {
+                await DavStore.shared.refreshContacts()
+                ContactBook.shared.reload(context: context)
+            }
         }
     }
 }
