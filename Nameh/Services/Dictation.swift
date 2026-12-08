@@ -150,7 +150,7 @@ final class Dictation {
     }
 
     private static func whisper(_ file: URL, language: String, settings: SettingsStore) async throws -> String {
-        guard let endpoint = whisperEndpoint(settings) else { throw AIError.unavailable }
+        guard let endpoint = whisperEndpoint(settings) else { throw AIError.unavailable("Whisper") }
         let boundary = "nameh-\(UUID().uuidString)"
         var body = Data()
         func field(_ name: String, _ value: String) {
