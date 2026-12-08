@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.0
+- Notes (in the Tasks tab): formatted text (font, size, colour, bold, lists, alignment, right-to-left / left-to-right), pictures, dictation in Persian and other languages, read aloud, translation, AI writing help, swipe between notes.
+- AI chat: attach pictures (the model sees them) and files (PDF, Word, Excel …).
+- Floating bar in an open e-mail is vertical and can be dragged anywhere; it snaps to the nearest side and remembers its place.
+- Gestures: swipe left/right for the next/previous e-mail, pull down far to go back to the list (Settings › Mail list & gestures).
+- Summary, your notes and the e-mail itself are visually distinct.
+- Print from the ••• menu.
+- Unread mark can be a closed envelope before the sender; tags can be hidden in the list.
+- The translation banner is gone (the floating bar's translate button does the job).
+- Persian titles use Vazirmatn.
+
 ## 3.0
 - Search history: the last 10 searches under the search field, each removable.
 - Read aloud and Translation are now in the main settings; About section with website and e-mail.
