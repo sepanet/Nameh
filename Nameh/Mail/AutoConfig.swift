@@ -1,7 +1,7 @@
 import Foundation
 
 /// Server settings found for an e-mail address.
-struct DiscoveredSettings: Equatable {
+struct DiscoveredSettings: Hashable {
     var kind: MailProtocolKind = .imap
     var inHost = ""
     var inPort = 993
