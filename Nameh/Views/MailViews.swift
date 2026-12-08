@@ -349,11 +349,11 @@ struct MessageListView: View {
         return filtered.filter { m in
             if useAdvanced && !advanced.matches(m, calendar: cal) { return false }
             switch view.listFilter {
-            case .all: true
-            case .unread: !m.isRead
-            case .flagged: m.isFlagged
-            case .withNotes: !m.comments.isEmpty
-            case .translated: m.translatedText != nil
+            case .all: return true
+            case .unread: return !m.isRead
+            case .flagged: return m.isFlagged
+            case .withNotes: return !m.comments.isEmpty
+            case .translated: return m.translatedText != nil
             }
         }
     }
