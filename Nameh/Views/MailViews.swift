@@ -65,6 +65,18 @@ struct MailboxSidebar: View {
                 let main = boxes.filter { $0.role != .other }
                 let others = boxes.filter { $0.role == .other }
                 Section(isExpanded: expansion("account", account.id, default: true)) {
+                    if boxes.isEmpty {
+                        HStack {
+                            if mail.syncing.contains(account.id) {
+                                ProgressView()
+                            } else {
+                                Button { Task { await mail.refresh(accountID: account.id) } } label: {
+                                    Label("Load folders", systemImage: "arrow.clockwise")
+                                }
+                            }
+                        }
+                        .task { if !mail.syncing.contains(account.id) { await mail.refresh(accountID: account.id) } }
+                    }
                     ForEach(main) { box in row(box, account: account) }
                     if !others.isEmpty {
                         DisclosureGroup(isExpanded: expansion("folders", account.id, default: false)) {
@@ -90,6 +102,7 @@ struct MailboxSidebar: View {
                         Spacer()
                         Button {
                             withAnimation { settings.setHidden(account: account.id, !hidden) }
+                            if hidden { Task { await mail.refresh(accountID: account.id) } }
                         } label: {
                             Image(systemName: hidden ? "eye.slash" : "eye")
                                 .foregroundStyle(hidden ? Color.orange : theme.secondaryText)

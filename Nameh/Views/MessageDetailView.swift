@@ -31,6 +31,7 @@ struct MessageDetailView: View {
     @State private var replyInstruction = ""
     @State private var webHeight: CGFloat = 300
     @State private var allowImagesOnce = false
+    @State private var showMove = false
 
     private var effectiveMode: BodyMode {
         if showTranslation || message.htmlBody == nil { return .reading }
@@ -80,6 +81,7 @@ struct MessageDetailView: View {
             if !message.hasBody || mail.attachments[message.uid] == nil { await mail.loadBody(message) }
         }
         .sheet(item: $composing) { ComposeView(context: $0) }
+        .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { onClose() } }
         .sheet(isPresented: $showComments) { CommentsSheet(message: message) }
         .sheet(item: $taskDraft) { TaskEditorSheet(draft: $0) }
         .sheet(isPresented: $showEventEditor) {
@@ -286,14 +288,12 @@ struct MessageDetailView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { mail.toggleFlag(message) } label: {
-                Image(systemName: message.isFlagged ? "flag.fill" : "flag")
+            ForEach(settings.data.messageToolbar) { action in
+                if action != .readingMode || message.htmlBody != nil {
+                    Button { perform(action) } label: { Image(systemName: icon(for: action)) }
+                        .accessibilityLabel(Text(action.title))
+                }
             }
-            .accessibilityLabel(Text("Flag"))
-            Button { showComments = true } label: {
-                Image(systemName: message.comments.isEmpty ? "text.bubble" : "text.bubble.fill")
-            }
-            .accessibilityLabel(Text("Comments"))
         }
         ToolbarItemGroup(placement: .bottomBar) {
             if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
@@ -379,6 +379,41 @@ struct MessageDetailView: View {
     }
 
     // MARK: Actions
+
+    private func icon(for action: MessageAction) -> String {
+        switch action {
+        case .flag: message.isFlagged ? "flag.fill" : "flag"
+        case .comments: message.comments.isEmpty ? "text.bubble" : "text.bubble.fill"
+        case .readAloud: SpeechReader.shared.isActive ? "stop.circle" : "speaker.wave.2"
+        case .readingMode: effectiveMode == .reading ? "doc.richtext" : "text.alignright"
+        case .translate: showTranslation ? "translate" : "character.bubble"
+        default: action.icon
+        }
+    }
+
+    private func perform(_ action: MessageAction) {
+        switch action {
+        case .readAloud:
+            if SpeechReader.shared.isActive { SpeechReader.shared.stop(); return }
+            let content = MailContent(showTranslation ? (message.translatedText ?? "") : message.bodyText)
+            SpeechReader.shared.speak(showQuoted ? content.full : content.main)
+        case .readingMode:
+            bodyMode = effectiveMode == .reading ? .original : .reading
+        case .translate: toggleTranslation()
+        case .summarize: summarize()
+        case .flag: mail.toggleFlag(message)
+        case .comments: showComments = true
+        case .markUnread: mail.setRead(message, false); onClose()
+        case .archive: mail.archive(message); onClose()
+        case .delete: mail.delete(message); onClose()
+        case .move: showMove = true
+        case .task:
+            taskDraft = TaskDraft(title: message.subject, notes: String(message.bodyText.prefix(500)),
+                                  sourceUID: message.uid, sourceSubject: message.subject)
+        case .replyAll: composing = .reply(to: message, all: true, account: mail.account(message.accountID))
+        case .forward: composing = .forward(message, account: mail.account(message.accountID))
+        }
+    }
 
     private func toggleTranslation() {
         if showTranslation { showTranslation = false; return }

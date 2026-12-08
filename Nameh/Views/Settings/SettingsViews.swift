@@ -20,6 +20,9 @@ struct SettingsScreen: View {
                     NavigationLink { ReadingSettingsView() } label: {
                         Label("Reading & accessibility", systemImage: "textformat.size")
                     }
+                    NavigationLink { MessageToolbarSettingsView() } label: {
+                        Label("E-mail buttons", systemImage: "menubar.rectangle")
+                    }
                 }
                 .listRowBackground(theme.surface)
 
@@ -112,5 +115,53 @@ struct LanguageSettingsView: View {
         }
         .themedList(theme)
         .navigationTitle("Language & region")
+    }
+}
+
+
+// MARK: - Buttons on an open e-mail
+
+struct MessageToolbarSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(settings.data.messageToolbar) { action in
+                    Label { Text(action.title) } icon: { Image(systemName: action.icon).foregroundStyle(theme.accent) }
+                }
+                .onMove { settings.data.messageToolbar.move(fromOffsets: $0, toOffset: $1) }
+                .onDelete { settings.data.messageToolbar.remove(atOffsets: $0) }
+            } header: {
+                Text("Shown at the top of an e-mail")
+            } footer: {
+                Text("Drag to reorder, swipe to remove. On iPhone three or four buttons fit best; everything else stays in the ••• menu at the bottom.")
+            }
+            .listRowBackground(theme.surface)
+
+            let unused = MessageAction.allCases.filter { !settings.data.messageToolbar.contains($0) }
+            if !unused.isEmpty {
+                Section("Add a button") {
+                    ForEach(unused) { action in
+                        Button { settings.data.messageToolbar.append(action) } label: {
+                            HStack {
+                                Label { Text(action.title).foregroundStyle(theme.text) } icon: { Image(systemName: action.icon) }
+                                Spacer()
+                                Image(systemName: "plus.circle.fill").foregroundStyle(.green)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(theme.surface)
+            }
+            Section {
+                Button("Restore default buttons") { settings.data.messageToolbar = SettingsData().messageToolbar }
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .environment(\.editMode, .constant(.active))
+        .navigationTitle("E-mail buttons")
     }
 }

@@ -82,7 +82,7 @@ struct RootView: View {
                 .environment(lookup)
         }
         .task {
-            mail.attach(context)
+            mail.attach(context); AIService.shared.mail = mail
             await mail.refreshAll()
         }
     }

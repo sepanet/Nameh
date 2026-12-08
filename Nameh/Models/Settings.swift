@@ -232,6 +232,8 @@ struct SettingsData: Codable, Equatable {
     var listPreviewLines = 2
     /// Accounts and folders ("accountID|mailboxID") left out of lists, search and the assistant.
     var hiddenAccounts: [UUID] = []
+    /// Buttons at the top of an open e-mail, in order.
+    var messageToolbar: [MessageAction] = [.readAloud, .readingMode, .flag, .comments]
     var hiddenMailboxes: [String] = []
     var loadRemoteImages = false
     var syncTasksToReminders = false
@@ -277,6 +279,7 @@ extension SettingsData {
         d.listFilter = c.value(.listFilter) ?? d.listFilter
         d.listPreviewLines = c.value(.listPreviewLines) ?? d.listPreviewLines
         d.hiddenAccounts = c.value(.hiddenAccounts) ?? d.hiddenAccounts
+        d.messageToolbar = c.value(.messageToolbar) ?? d.messageToolbar
         d.hiddenMailboxes = c.value(.hiddenMailboxes) ?? d.hiddenMailboxes
         d.loadRemoteImages = c.value(.loadRemoteImages) ?? d.loadRemoteImages
         d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
@@ -439,6 +442,49 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
         case .flagged: "flag"
         case .withNotes: "text.bubble"
         case .translated: "translate"
+        }
+    }
+}
+
+
+/// Actions that can be placed at the top of an open e-mail.
+enum MessageAction: String, Codable, CaseIterable, Identifiable {
+    case readAloud, readingMode, translate, summarize, flag, comments, markUnread, archive, delete, move, task, replyAll, forward
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .readAloud: "Read aloud"
+        case .readingMode: "Reading mode"
+        case .translate: "Translate"
+        case .summarize: "Summarize"
+        case .flag: "Flag"
+        case .comments: "Comments"
+        case .markUnread: "Mark as unread"
+        case .archive: "Archive"
+        case .delete: "Delete"
+        case .move: "Move to…"
+        case .task: "Convert to task"
+        case .replyAll: "Reply all"
+        case .forward: "Forward"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .readAloud: "speaker.wave.2"
+        case .readingMode: "text.alignright"
+        case .translate: "translate"
+        case .summarize: "text.badge.star"
+        case .flag: "flag"
+        case .comments: "text.bubble"
+        case .markUnread: "envelope.badge"
+        case .archive: "archivebox"
+        case .delete: "trash"
+        case .move: "folder"
+        case .task: "checkmark.circle"
+        case .replyAll: "arrowshape.turn.up.left.2"
+        case .forward: "arrowshape.turn.up.right"
         }
     }
 }

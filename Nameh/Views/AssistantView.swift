@@ -269,7 +269,7 @@ struct AssistantScreen: View {
         The user's accounts: \(accounts.isEmpty ? "none" : accounts).
         The user's interface language is \(Prompts.languageName(settings.uiLanguageCode)); reply in the language the user writes in.
         You can act, not only talk. Always use the tools:
-        • To find e-mails use search_emails (with after/before for dates, folder, from, unread_only); then read_email for the full text.
+        • To find e-mails use search_emails (with after/before for dates, folder, from, unread_only); then read_email for the full text and the content of its attachments (PDF, Word, Excel, PowerPoint, pictures); read_attachment gives one attachment in full.
         • To write a new e-mail call compose_email with the complete text; to answer one call reply_to_email. Look up addresses with search_contacts. The user reviews and sends.
         • Mark, flag or move e-mails with update_email.
         • Tasks: list_tasks, create_task, update_task (complete or delete). Calendar: list_events, create_calendar_event.

@@ -67,9 +67,14 @@ final class MailStore {
 
     func refreshAll() async {
         await withTaskGroup(of: Void.self) { group in
-            for account in accounts() where !SettingsStore.shared.isHidden(account: account.id) {
+            for account in accounts() {
                 let id = account.id
-                group.addTask { await self.refresh(accountID: id) }
+                if SettingsStore.shared.isHidden(account: id) {
+                    // Hidden accounts keep their folder list but are not synced.
+                    if self.mailboxes[id] == nil { group.addTask { await self.refreshFolders(accountID: id) } }
+                } else {
+                    group.addTask { await self.refresh(accountID: id) }
+                }
             }
         }
     }
@@ -88,6 +93,11 @@ final class MailStore {
               let provider = provider(for: accountID) else { return }
         do { try await sync(accountID: accountID, mailbox: box, provider: provider) }
         catch { errors[accountID] = error.localizedDescription }
+    }
+
+    func refreshFolders(accountID: UUID) async {
+        guard let provider = provider(for: accountID) else { return }
+        if let boxes = try? await provider.mailboxes() { mailboxes[accountID] = RemoteMailbox.organize(boxes) }
     }
 
     func refresh(accountID: UUID) async {

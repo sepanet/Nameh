@@ -98,7 +98,7 @@ final class AIService {
         Give 2–4 short bullet points (use "• "), then one line starting with "→" stating what the reader needs to do, if anything.
         No preamble.
         """
-        return try await ask(Self.describe(m), system: system, maxTokens: 800)
+        return try await ask((await describeWithAttachments(m)), system: system, maxTokens: 800)
     }
 
     func draftReply(to m: MailMessage, instruction: String, language: String?) async throws -> String {
@@ -108,7 +108,7 @@ final class AIService {
         You write e-mail replies on behalf of the user. \(langRule)
         Match the tone of the original. Output only the reply body (greeting, text, sign-off), no subject line.
         """
-        let prompt = Self.describe(m) + "\n\n---\nWhat the reply should say: " + (instruction.isEmpty ? "A helpful, polite reply." : instruction)
+        let prompt = (await describeWithAttachments(m)) + "\n\n---\nWhat the reply should say: " + (instruction.isEmpty ? "A helpful, polite reply." : instruction)
         return try await ask(prompt, system: system, maxTokens: 1500)
     }
 
@@ -154,7 +154,7 @@ final class AIService {
         Respond ONLY with a JSON array: [{"title": string, "due": ISO-8601 date-time or null, "notes": string or null}].
         Write titles in \(Prompts.languageName(language)), short and starting with a verb. Return [] when there are none.
         """
-        let text = try await ask(Self.describe(m), system: system, maxTokens: 1500)
+        let text = try await ask((await describeWithAttachments(m)), system: system, maxTokens: 1500)
         guard let start = text.firstIndex(of: "["), let end = text.lastIndex(of: "]"),
               let array = try? JSONSerialization.jsonObject(with: Data(text[start...end].utf8)) as? [[String: Any]] else {
             return []
@@ -210,6 +210,23 @@ final class AIService {
     }
 
     // MARK: Helpers
+
+    /// Set at launch so mail features can include attachment contents.
+    weak var mail: MailStore?
+
+    /// The e-mail plus the text of its attachments (PDF, Office, OCR of pictures…), for summaries, replies and tasks.
+    func describeWithAttachments(_ m: MailMessage) async -> String {
+        var out = Self.describe(m)
+        guard m.hasAttachments, let mail else { return out }
+        if mail.attachments[m.uid] == nil { await mail.loadBody(m) }
+        var budget = 25_000
+        for f in mail.attachments[m.uid] ?? [] where budget > 500 {
+            guard let text = await AttachmentText.extract(f, maxCharacters: min(budget, 12_000)) else { continue }
+            out += "\n\n--- Attachment: \(f.filename) ---\n" + text
+            budget -= text.count
+        }
+        return out
+    }
 
     static func describe(_ m: MailMessage) -> String {
         """

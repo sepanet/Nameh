@@ -114,9 +114,42 @@ enum LocalTools {
                                      schema: object(["id": str("The e-mail id")], required: ["id"])),
                         label: String(localized: "Reading e-mail")) { args in
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
-                if !m.hasBody { await mail.loadBody(m) }
-                let names = (mail.attachments[m.uid] ?? []).map(\.filename)
-                return AIService.describe(m) + (names.isEmpty ? "" : "\n\nAttachments: " + names.joined(separator: ", "))
+                if !m.hasBody || (m.hasAttachments && mail.attachments[m.uid] == nil) { await mail.loadBody(m) }
+                var out = AIService.describe(m)
+                let files = mail.attachments[m.uid] ?? []
+                if !files.isEmpty {
+                    out += "\n\n=== Attachments (\(files.count)) ==="
+                    var budget = 40_000
+                    for f in files {
+                        out += "\n\n--- \(f.filename) (\(f.mimeType), \(ByteCountFormatter.string(fromByteCount: Int64(f.data.count), countStyle: .file))) ---\n"
+                        if budget > 500, let text = await AttachmentText.extract(f, maxCharacters: min(budget, 15_000)) {
+                            out += text
+                            budget -= text.count
+                        } else if AttachmentText.isReadable(f) {
+                            out += "[Not shown here; call read_attachment for its content.]"
+                        } else {
+                            out += "[This file type cannot be read.]"
+                        }
+                    }
+                }
+                return out
+            },
+
+            ToolHandler(tool: AITool(name: "read_attachment",
+                                     description: "Read the full content of one attachment of an e-mail (PDF, Word, Excel, PowerPoint, picture text via OCR, text files).",
+                                     schema: object(["email_id": str("The e-mail id"), "filename": str("Attachment file name")],
+                                                    required: ["email_id", "filename"])),
+                        label: String(localized: "Reading attachment")) { args in
+                guard let m = try message(args["email_id"] as? String ?? "") else { return "E-mail not found." }
+                if mail.attachments[m.uid] == nil { await mail.loadBody(m) }
+                let files = mail.attachments[m.uid] ?? []
+                let wanted = (args["filename"] as? String ?? "").lowercased()
+                guard let f = files.first(where: { $0.filename.lowercased() == wanted })
+                        ?? files.first(where: { $0.filename.lowercased().contains(wanted) || wanted.contains($0.filename.lowercased()) }) else {
+                    return "No attachment named “\(wanted)”. Attachments: " + files.map(\.filename).joined(separator: ", ")
+                }
+                return await AttachmentText.extract(f, maxCharacters: 60_000)
+                    ?? "Could not read text from \(f.filename) (\(f.mimeType))."
             },
 
             ToolHandler(tool: AITool(name: "compose_email",
