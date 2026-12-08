@@ -257,7 +257,7 @@ struct MailListSettingsView: View {
             } header: {
                 Text("Gestures")
             } footer: {
-                Text("Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap, then let go.")
+                Text("Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap.")
             }
             .listRowBackground(theme.surface)
         }

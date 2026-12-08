@@ -312,6 +312,7 @@ enum TaskFilter: Hashable {
 }
 
 struct TasksScreen: View {
+    var section: Binding<String>? = nil
     @Query(sort: \TaskItem.createdAt, order: .reverse) private var tasks: [TaskItem]
     @Environment(\.modelContext) private var context
     @Environment(CalendarService.self) private var calendar
@@ -388,11 +389,15 @@ struct TasksScreen: View {
             .themedList(theme)
             .environment(\.editMode, $editMode)
             .navigationTitle("Tasks")
+            .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(editMode.isEditing ? LocalizedStringKey("Done") : LocalizedStringKey("Select")) {
                         withAnimation { editMode = editMode.isEditing ? .inactive : .active; selection = [] }
                     }
+                }
+                if let section {
+                    ToolbarItem(placement: .principal) { TasksNotesPicker(section: section) }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { editing = TaskDraft(category: currentCategory) } label: { Image(systemName: "plus") }

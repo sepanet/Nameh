@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 
 enum MailProtocolKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case imap, pop3, jmap, gmail, microsoft
@@ -220,5 +221,39 @@ final class TaskItem {
         self.createdAt = .now
         self.sourceMessageUID = sourceMessageUID
         self.sourceSubject = sourceSubject
+    }
+}
+
+/// A note written in Nameh (formatted text, kept on this device and in backups).
+@Model
+final class Note {
+    @Attribute(.unique) var id: UUID
+    var title: String
+    /// Plain text, for the list, search, reading aloud and the AI.
+    var plainText: String
+    /// The formatted text (RTFD, may include pictures).
+    @Attribute(.externalStorage) var content: Data?
+    var createdAt: Date
+    var updatedAt: Date
+    var pinned: Bool = false
+
+    init(title: String = "", plainText: String = "", content: Data? = nil) {
+        id = UUID()
+        self.title = title
+        self.plainText = plainText
+        self.content = content
+        createdAt = .now
+        updatedAt = .now
+    }
+
+    var displayTitle: String {
+        let t = title.trimmed
+        if !t.isEmpty { return t }
+        return plainText.trimmed.components(separatedBy: "\n").first.map { String($0.prefix(60)) } ?? ""
+    }
+
+    var attributed: NSAttributedString? {
+        guard let content else { return nil }
+        return try? NSAttributedString(data: content, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)
     }
 }

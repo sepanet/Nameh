@@ -263,6 +263,58 @@ final class RichTextController {
         changed()
     }
 
+    /// Right-to-left or left-to-right for the selected paragraphs (and what is typed next).
+    func setDirection(_ direction: NSWritingDirection) {
+        guard let tv = textView else { return }
+        let ns = tv.text as NSString
+        let range = ns.paragraphRange(for: tv.selectedRange)
+        let s = NSMutableAttributedString(attributedString: tv.attributedText)
+        if range.length > 0 {
+            s.enumerateAttribute(.paragraphStyle, in: range) { v, sub, _ in
+                let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                p.baseWritingDirection = direction
+                p.alignment = .natural
+                s.addAttribute(.paragraphStyle, value: p, range: sub)
+            }
+        }
+        let sel = tv.selectedRange
+        tv.attributedText = s
+        tv.selectedRange = sel
+        var t = tv.typingAttributes
+        let p = ((t[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+        p.baseWritingDirection = direction
+        p.alignment = .natural
+        t[.paragraphStyle] = p
+        tv.typingAttributes = t
+        changed()
+    }
+
+    /// Loads formatted text (a saved note).
+    func setAttributed(_ text: NSAttributedString) {
+        guard let tv = textView else { return }
+        tv.attributedText = text
+        tv.typingAttributes = baseAttributes
+        changed()
+    }
+
+    /// The whole text with formatting and pictures, for saving.
+    var rtfd: Data? {
+        guard let s = textView?.attributedText, s.length > 0 else { return nil }
+        return try? s.data(from: NSRange(location: 0, length: s.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
+    }
+
+    /// Types `text` at the cursor (dictation).
+    func insertAtCursor(_ text: String) {
+        guard let tv = textView, !text.isEmpty else { return }
+        let range = tv.selectedRange
+        let s = NSMutableAttributedString(attributedString: tv.attributedText)
+        let safe = NSRange(location: min(range.location, s.length), length: min(range.length, max(0, s.length - range.location)))
+        s.replaceCharacters(in: safe, with: NSAttributedString(string: text, attributes: tv.typingAttributes))
+        tv.attributedText = s
+        tv.selectedRange = NSRange(location: safe.location + (text as NSString).length, length: 0)
+        changed()
+    }
+
     /// Prefixes the selected paragraphs with "• " (or removes it).
     func toggleList(numbered: Bool) {
         guard let tv = textView else { return }
@@ -442,6 +494,8 @@ struct RichTextEditor: UIViewRepresentable {
     let controller: RichTextController
     var initialText: String
     var minHeight: CGFloat = 320
+    /// Formatted text to start with instead of `initialText`.
+    var initialAttributed: NSAttributedString? = nil
 
     func makeUIView(context: Context) -> UITextView {
         let tv = UITextView()
@@ -454,7 +508,11 @@ struct RichTextEditor: UIViewRepresentable {
         tv.adjustsFontForContentSizeCategory = true
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         controller.textView = tv
-        controller.setText(initialText)
+        if let initialAttributed, initialAttributed.length > 0 {
+            controller.setAttributed(initialAttributed)
+        } else {
+            controller.setText(initialText)
+        }
         return tv
     }
 
@@ -568,6 +626,9 @@ struct FormattingBar<Leading: View>: View {
                     Button { controller.setAlignment(.right) } label: { Label("Right", systemImage: "text.alignright") }
                     Button { controller.setAlignment(.center) } label: { Label("Center", systemImage: "text.aligncenter") }
                     Button { controller.setAlignment(.left) } label: { Label("Left", systemImage: "text.alignleft") }
+                    Divider()
+                    Button { controller.setDirection(.rightToLeft) } label: { Label("Right to left", systemImage: "arrow.left") }
+                    Button { controller.setDirection(.leftToRight) } label: { Label("Left to right", systemImage: "arrow.right") }
                 } label: { icon("text.justify", "Alignment") }
                 divider
                 Button(action: onPhoto) { icon("photo", "Insert picture") }

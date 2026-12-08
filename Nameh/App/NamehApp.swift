@@ -13,7 +13,7 @@ struct NamehApp: App {
 
     init() {
         do {
-            container = try ModelContainer(for: MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self)
+            container = try ModelContainer(for: MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self, Note.self)
         } catch {
             fatalError("Could not open the database: \(error)")
         }
@@ -111,9 +111,9 @@ struct RootView: View {
             CalendarScreen()
                 .tag(AppTab.calendar)
                 .tabItem { Label("Calendar", systemImage: "calendar") }
-            TasksScreen()
+            TasksAndNotesScreen()
                 .tag(AppTab.tasks)
-                .tabItem { Label("Tasks", systemImage: "checklist") }
+                .tabItem { Label("Tasks & notes", systemImage: "checklist") }
             AssistantScreen()
                 .tag(AppTab.assistant)
                 .tabItem { Label("Assistant", systemImage: "sparkles") }

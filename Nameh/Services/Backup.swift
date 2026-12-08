@@ -31,8 +31,17 @@ struct BackupFile: Codable {
     /// Messages with notes, translations or summaries (all mail lives on the server), plus every POP3 message.
     var messages: [MessageRecord]
     var chats: [SavedChat]
+    var notes: [NoteRecord]? = nil
     /// Passwords and API keys; only written into password-protected backups.
     var secrets: [String: String]?
+
+    struct NoteRecord: Codable {
+        var id: UUID
+        var title, plainText: String
+        var content: Data?
+        var createdAt, updatedAt: Date
+        var pinned: Bool
+    }
 
     struct AccountRecord: Codable {
         var id: UUID
@@ -172,6 +181,10 @@ final class BackupService {
             chats: ChatArchive.shared.chats,
             secrets: secrets)
         file.device = UIDevice.current.name
+        file.notes = ((try? context.fetch(FetchDescriptor<Note>())) ?? []).map {
+            .init(id: $0.id, title: $0.title, plainText: $0.plainText, content: $0.content,
+                  createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned)
+        }
         return file
     }
 
@@ -267,6 +280,19 @@ final class BackupService {
                 }()
                 t.title = r.title; t.notes = r.notes; t.dueDate = r.dueDate; t.isDone = r.isDone; t.priority = r.priority
                 t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category
+            }
+            let notes = Dictionary(((try? context.fetch(FetchDescriptor<Note>())) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for r in file.notes ?? [] {
+                let n = notes[r.id] ?? { () -> Note in
+                    let n = Note()
+                    n.id = r.id
+                    context.insert(n)
+                    return n
+                }()
+                // Merge: the newer version wins.
+                guard notes[r.id] == nil || r.updatedAt > n.updatedAt else { continue }
+                n.title = r.title; n.plainText = r.plainText; n.content = r.content
+                n.createdAt = r.createdAt; n.updatedAt = r.updatedAt; n.pinned = r.pinned
             }
         }
 
