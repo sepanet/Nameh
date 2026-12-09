@@ -17,6 +17,17 @@ enum CalendarMode: String, CaseIterable, Identifiable {
         }
     }
 
+    var titleText: String {
+        switch self {
+        case .day: String(localized: "Day")
+        case .threeDay: String(localized: "3 days")
+        case .week: String(localized: "Week")
+        case .month: String(localized: "Month")
+        case .schedule: String(localized: "Schedule")
+        case .year: String(localized: "Year")
+        }
+    }
+
     var icon: String {
         switch self {
         case .day: "calendar.day.timeline.left"
@@ -112,8 +123,11 @@ struct TimeGridView: View {
     @Environment(\.theme) private var theme
     @Environment(\.calendar) private var cal
     @Environment(SettingsStore.self) private var settings
-    private let hourHeight: CGFloat = 46
-    private let gutter: CGFloat = 40
+    // The Mac has room for taller hours and larger text.
+    private let hourHeight: CGFloat = Platform.isMac ? 58 : 46
+    private let gutter: CGFloat = Platform.isMac ? 54 : 40
+    private let small: CGFloat = Platform.isMac ? 11 : 10
+    private let titleSize: CGFloat = Platform.isMac ? 12.5 : 10
 
     struct Block: Identifiable {
         let item: AgendaItem
@@ -161,7 +175,7 @@ struct TimeGridView: View {
                             ForEach(0..<24, id: \.self) { hour in
                                 HStack(alignment: .top, spacing: 0) {
                                     Text(verbatim: hourLabel(hour))
-                                        .font(.system(size: 10))
+                                        .font(.system(size: small))
                                         .foregroundStyle(theme.secondaryText)
                                         .frame(width: gutter - 4, alignment: .trailing)
                                         .padding(.trailing, 4)
@@ -197,12 +211,13 @@ struct TimeGridView: View {
     private func dayHeader(_ day: Date) -> some View {
         let today = cal.isDateInToday(day)
         return VStack(spacing: 2) {
-            Text(verbatim: day.formatted(settings.dateStyle.weekday(.abbreviated)))
-                .font(.caption2).foregroundStyle(theme.secondaryText)
+            Text(verbatim: day.formatted(settings.dateStyle.weekday(Platform.isMac ? .wide : .abbreviated)))
+                .font(Platform.isMac ? .callout : .caption2).foregroundStyle(theme.secondaryText)
+                .lineLimit(1)
             Text(verbatim: day.formatted(settings.dateStyle.day()))
-                .font(.callout.weight(today ? .bold : .regular))
+                .font((Platform.isMac ? Font.title3 : .callout).weight(today ? .bold : .regular))
                 .foregroundStyle(today ? Color.white : theme.text)
-                .frame(width: 28, height: 28)
+                .frame(width: Platform.isMac ? 34 : 28, height: Platform.isMac ? 34 : 28)
                 .background(Circle().fill(today ? theme.accent : .clear))
         }
     }
@@ -221,7 +236,7 @@ struct TimeGridView: View {
             if item.taskID != nil { Image(systemName: item.done ? "checkmark.circle.fill" : "circle").font(.system(size: 8)) }
             Text(verbatim: item.title).lineLimit(1)
         }
-        .font(.system(size: 10, weight: .medium))
+        .font(.system(size: small, weight: .medium))
         .padding(.horizontal, 3)
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -259,11 +274,11 @@ struct TimeGridView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 2) {
                     if item.taskID != nil { Image(systemName: item.done ? "checkmark.circle.fill" : "circle").font(.system(size: 8)) }
-                    Text(verbatim: item.title).font(.system(size: 10, weight: .semibold)).lineLimit(height > 36 ? 3 : 1)
+                    Text(verbatim: item.title).font(.system(size: titleSize, weight: .semibold)).lineLimit(height > 36 ? 3 : 1)
                 }
                 if height > 34 {
                     Text(verbatim: item.start.formatted(settings.dateStyle.hour().minute()))
-                        .font(.system(size: 9)).foregroundStyle(theme.secondaryText)
+                        .font(.system(size: small - 1)).foregroundStyle(theme.secondaryText)
                 }
             }
             .padding(.horizontal, 3)
@@ -384,6 +399,129 @@ struct MonthGridView: View {
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .top)
         .background(RoundedRectangle(cornerRadius: 6).stroke(isSelected ? theme.accent : .clear, lineWidth: 1.5))
         .opacity(inMonth ? 1 : 0.55)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Month on the Mac
+
+/// A month that fills the window: every day is a tall box with as many events as fit.
+/// Click a day to see it in the sidebar, double-click to open it.
+struct MacMonthGrid: View {
+    let month: Date
+    let items: [AgendaItem]
+    var selected: Date?
+    var onSelect: (Date) -> Void
+    var onOpen: (Date) -> Void
+    var onTap: (AgendaItem) -> Void
+    @Environment(\.theme) private var theme
+    @Environment(\.calendar) private var cal
+    @Environment(SettingsStore.self) private var settings
+
+    private var weeks: [[Date]] {
+        let range = CalendarMode.month.interval(for: month, calendar: cal)
+        var days: [Date] = []
+        var d = range.start
+        while d < range.end, days.count < 42 {
+            days.append(d)
+            d = cal.date(byAdding: .day, value: 1, to: d) ?? d.addingTimeInterval(86400)
+        }
+        return stride(from: 0, to: days.count, by: 7).map { Array(days[$0..<min($0 + 7, days.count)]) }
+    }
+
+    private var symbols: [String] {
+        let s = cal.standaloneWeekdaySymbols
+        let first = cal.firstWeekday - 1
+        return Array(s[first...] + s[..<first])
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(Array(symbols.enumerated()), id: \.offset) { _, s in
+                    Text(verbatim: s)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(theme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.vertical, 8)
+            Divider()
+            GeometryReader { geo in
+                let rows = weeks
+                let height = geo.size.height / CGFloat(max(1, rows.count))
+                VStack(spacing: 0) {
+                    ForEach(rows, id: \.self) { week in
+                        HStack(spacing: 0) {
+                            ForEach(week, id: \.self) { day in cell(day, height: height) }
+                        }
+                        .frame(height: height)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cell(_ day: Date, height: CGFloat) -> some View {
+        let inMonth = cal.isDate(day, equalTo: month, toGranularity: .month)
+        let today = cal.isDateInToday(day)
+        let isSelected = selected.map { cal.isDate($0, inSameDayAs: day) } ?? false
+        let list = AgendaItem.on(day, in: items, calendar: cal)
+        let room = max(0, Int((height - 34) / 20))
+        let shown = list.count > room ? max(0, room - 1) : list.count
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Spacer()
+                Text(verbatim: day.formatted(settings.dateStyle.day()))
+                    .font(.callout.weight(today ? .bold : .medium))
+                    .foregroundStyle(today ? Color.white : (inMonth ? theme.text : theme.secondaryText))
+                    .frame(minWidth: 26, minHeight: 26)
+                    .background(Circle().fill(today ? theme.accent : .clear))
+            }
+            ForEach(list.prefix(shown)) { item in
+                Button { onTap(item) } label: { chip(item) }
+                    .buttonStyle(.plain)
+            }
+            if list.count > shown {
+                Text("+\(list.count - shown) more")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(theme.secondaryText)
+                    .padding(.leading, 4)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(isSelected ? theme.accent.opacity(0.10) : (inMonth ? Color.clear : theme.secondaryText.opacity(0.05)))
+        .overlay(alignment: .trailing) { Rectangle().fill(theme.separator.opacity(0.6)).frame(width: 0.5) }
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.separator.opacity(0.6)).frame(height: 0.5) }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { onOpen(day) }
+        .onTapGesture { onSelect(day) }
+    }
+
+    private func chip(_ item: AgendaItem) -> some View {
+        HStack(spacing: 5) {
+            if item.taskID != nil {
+                Image(systemName: item.done ? "checkmark.circle.fill" : "circle").font(.system(size: 10))
+            } else if !item.allDay {
+                Circle().fill(item.color).frame(width: 7, height: 7)
+            }
+            if !item.allDay {
+                Text(verbatim: item.start.formatted(settings.dateStyle.hour().minute()))
+                    .foregroundStyle(theme.secondaryText)
+            }
+            Text(verbatim: item.title).lineLimit(1).strikethrough(item.done)
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .padding(.horizontal, 5)
+        .frame(height: 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 4).fill(item.allDay ? item.color.opacity(0.3) : Color.clear))
+        .foregroundStyle(theme.text)
         .contentShape(Rectangle())
     }
 }

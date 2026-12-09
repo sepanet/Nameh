@@ -665,6 +665,36 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// The title as plain text (Mac toolbar).
+    var titleText: String {
+        switch self {
+        case .readAloud: String(localized: "Read aloud")
+        case .readingMode: String(localized: "Reading mode")
+        case .translate: String(localized: "Translate")
+        case .summarize: String(localized: "Summarize")
+        case .flag: String(localized: "Flag")
+        case .comments: String(localized: "Comments")
+        case .markUnread: String(localized: "Mark as unread")
+        case .archive: String(localized: "Archive")
+        case .delete: String(localized: "Delete")
+        case .move: String(localized: "Move to…")
+        case .task: String(localized: "Convert to task")
+        case .replyAll: String(localized: "Reply all")
+        case .forward: String(localized: "Forward")
+        case .reply: String(localized: "Reply")
+        case .ai: String(localized: "AI")
+        case .previous: String(localized: "Previous e-mail")
+        case .next: String(localized: "Next e-mail")
+        case .tags: String(localized: "Tags")
+        case .calendar: String(localized: "Add to calendar")
+        case .print: String(localized: "Print")
+        case .readingStyle: String(localized: "Switch reading style")
+        case .essence: String(localized: "Just the point")
+        case .conversation: String(localized: "Conversation view")
+        case .defaultView: String(localized: "Default view")
+        }
+    }
+
     var icon: String {
         switch self {
         case .readAloud: "speaker.wave.2"

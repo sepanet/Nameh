@@ -179,7 +179,7 @@ enum ReadingFormatter {
     /// Builds the attributed body. Each paragraph gets its own base direction, so Persian and
     /// English paragraphs inside one e-mail are both aligned and punctuated correctly.
     static func attributed(_ text: String, settings r: ReadingSettings, theme: Theme) -> NSAttributedString {
-        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17) * r.textScale
+        let size = HTMLComposer.baseSize(r)
         let font = r.font.uiFont(size: size)
         let boldFont = r.font.uiFont(size: size, bold: true)
         let color = UIColor(theme.text)
@@ -248,9 +248,58 @@ enum HTMLComposer {
             .contains { html.range(of: $0, options: .caseInsensitive) != nil }
     }
 
+    /// Words that introduce quoted history ("… wrote:", "-----Original Message-----", "From:" …).
+    private static let attributionWords = [
+        "wrote", "writes", "schrieb", "a écrit", "a ecrit", "escribió", "escribio", "scrisse", "schreef", "نوشت", "نوشته",
+        "original message", "ursprüngliche nachricht", "message d'origine", "mensaje original", "forwarded message",
+        "weitergeleitete nachricht", "message transféré", "mensaje reenviado", "from:", "von:", "de:", "sent:", "gesendet:",
+        "envoyé :", "enviado:", "-----",
+    ]
+    private static var citeCache: (key: Int, value: String)?
+
+    /// Ticket systems and notification mails put the real message in a `<blockquote type="cite">` right after
+    /// "Information:" or similar. A quote that no "… wrote:" line introduces is content, not history:
+    /// it is relabelled so hiding earlier messages leaves it visible.
+    static func revealStandaloneCites(_ html: String) -> String {
+        guard html.range(of: "cite", options: .caseInsensitive) != nil else { return html }
+        let key = html.hashValue
+        if let cached = citeCache, cached.key == key { return cached.value }
+        guard let tagPattern = try? NSRegularExpression(
+            pattern: #"<blockquote\b[^>]*\btype\s*=\s*["']?cite["']?[^>]*>"#, options: [.caseInsensitive]),
+              let typePattern = try? NSRegularExpression(pattern: #"\btype\s*=\s*["']?cite["']?"#, options: [.caseInsensitive]),
+              let tags = try? NSRegularExpression(pattern: "<[^>]*>")
+        else { return html }
+        let ns = html as NSString
+        var result = html
+        for match in tagPattern.matches(in: html, range: NSRange(location: 0, length: ns.length)).reversed() {
+            let start = max(0, match.range.location - 1200)
+            let before = ns.substring(with: NSRange(location: start, length: match.range.location - start))
+            let text = tags.stringByReplacingMatches(in: before, range: NSRange(location: 0, length: (before as NSString).length),
+                                                     withTemplate: " ")
+                .replacingOccurrences(of: "&nbsp;", with: " ")
+                .replacingOccurrences(of: "&gt;", with: ">")
+                .replacingOccurrences(of: "&lt;", with: "<")
+                .lowercased()
+            let recent = String(text.suffix(220))
+            guard !attributionWords.contains(where: { recent.contains($0) }) else { continue }
+            let tag = ns.substring(with: match.range)
+            let relabelled = typePattern.stringByReplacingMatches(in: tag, range: NSRange(location: 0, length: (tag as NSString).length),
+                                                                 withTemplate: "data-cite=\"content\"")
+            if let r = Range(match.range, in: result) { result.replaceSubrange(r, with: relabelled) }
+        }
+        citeCache = (key, result)
+        return result
+    }
+
+    /// The base text size of e-mails. The Mac reads from further away and its body style is small, so it starts larger.
+    static func baseSize(_ r: ReadingSettings) -> CGFloat {
+        let base = Platform.isMac ? 16 : UIFontMetrics(forTextStyle: .body).scaledValue(for: 17)
+        return base * r.textScale
+    }
+
     static func document(_ html: String, reading r: ReadingSettings, theme: Theme, dominantRTL: Bool,
                          hideQuoted: Bool = false) -> String {
-        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17) * r.textScale
+        let size = baseSize(r)
         let fontFaces = ReadingFont.allCases.compactMap { font -> String? in
             guard let file = font.fileName else { return nil }
             let family = font.cssFamily.components(separatedBy: ",").first ?? ""
@@ -277,7 +326,8 @@ enum HTMLComposer {
         body {
           margin: 0; padding: 0;
           font-family: \(r.font.cssFamily);
-          font-size: \(Int(size))px;
+          /* Many mails set a tiny size on <body> (12px is common): the reader's size wins. */
+          font-size: \(Int(size))px !important;
           line-height: \(r.lineSpacing);
           word-spacing: \(r.wordSpacing)em;
           letter-spacing: \(letter)em;

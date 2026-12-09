@@ -142,6 +142,8 @@ struct HTMLMessageView: UIViewRepresentable {
         config.dataDetectorTypes = [.link, .phoneNumber, .calendarEvent, .address]
         // E-mail JavaScript never runs; our measuring script lives in a separate content world.
         config.defaultWebpagePreferences.allowsContentJavaScript = false
+        // Tiny print (9–11px footers) is unreadable on a desktop screen.
+        if Platform.isMac { config.preferences.minimumFontSize = 12 }
         let measure = """
         (function(){
           function post(){ window.webkit.messageHandlers.height.postMessage(Math.ceil(document.documentElement.scrollHeight)); }
@@ -322,7 +324,7 @@ struct ConversationView: View {
     }
 
     var body: some View {
-        let size = UIFont.preferredFont(forTextStyle: .body).pointSize * reading.textScale
+        let size = HTMLComposer.baseSize(reading)
         VStack(spacing: 12) {
             if parts.count < 2 {
                 Text("No earlier messages were found in this e-mail.")

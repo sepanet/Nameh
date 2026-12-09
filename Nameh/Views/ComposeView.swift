@@ -125,6 +125,7 @@ struct ComposeView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeComposer) private var closeComposer
     @Environment(\.layoutDirection) private var layoutDirection
 
     @State private var editor = RichTextController()
@@ -174,6 +175,11 @@ struct ComposeView: View {
         composer.countsAsComposer()
     }
 
+    /// Closes the sheet, or the window on the Mac.
+    private func close() {
+        if let closeComposer { closeComposer() } else { dismiss() }
+    }
+
     private var composer: some View {
         NavigationStack {
             ScrollView {
@@ -212,7 +218,7 @@ struct ComposeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { if hasContent { confirmCancel = true } else { dismiss() } }
+                    Button("Cancel") { if hasContent { confirmCancel = true } else { close() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if sending {
@@ -225,8 +231,8 @@ struct ComposeView: View {
                 }
             }
             .confirmationDialog("Save this message as a draft?", isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button("Save draft") { Task { if await saveDraft() { dismiss() } } }
-                Button("Delete", role: .destructive) { dismiss() }
+                Button("Save draft") { Task { if await saveDraft() { close() } } }
+                Button("Delete", role: .destructive) { close() }
                 Button("Keep editing", role: .cancel) {}
             }
             .sheet(isPresented: $showAISheet) {
@@ -766,14 +772,14 @@ struct ComposeView: View {
             again.restored = true
             again.accountID = account.id
             mail.scheduleSend(buildMessage(account), accountID: account.id, delay: delay, reopen: again)
-            dismiss()
+            close()
             return
         }
         sending = true
         errorText = nil
         do {
             try await mail.send(buildMessage(account), accountID: account.id)
-            dismiss()
+            close()
         } catch {
             errorText = error.localizedDescription
         }

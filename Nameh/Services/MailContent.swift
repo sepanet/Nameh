@@ -56,13 +56,22 @@ struct MailContent {
                 let next = lines[(i + 1)..<min(lines.count, i + 5)].map { $0.trimmed.lowercased() }
                 if next.contains(where: { l in dateLabels.contains(where: { l.hasPrefix($0) }) }) { return i }
             }
-            // A block of "> " lines that runs to the end (or nearly) is quoted history.
-            if line.hasPrefix(">") {
+            // A block of "> " lines that runs to the end (or nearly) is quoted history, unless the line
+            // before it introduces it as content ("Information:" in ticket notifications).
+            if line.hasPrefix(">"), !introducedAsContent(lines, before: i) {
                 let tail = lines[i...].filter { !$0.trimmed.isEmpty }
                 if tail.filter({ $0.trimmed.hasPrefix(">") }).count * 10 >= tail.count * 7 { return i }
             }
         }
         return lines.count
+    }
+
+    /// True when the last text line before `index` ends with a colon: "Information:", "Details:" …
+    /// ("… wrote:" lines never get here: they already started the quote).
+    private static func introducedAsContent(_ lines: [String], before index: Int) -> Bool {
+        guard let prev = lines[..<index].last(where: { !$0.trimmed.isEmpty && !$0.trimmed.hasPrefix(">") }) else { return false }
+        let t = prev.trimmed
+        return t.hasSuffix(":") || t.hasSuffix("：")
     }
 
     // MARK: Signature

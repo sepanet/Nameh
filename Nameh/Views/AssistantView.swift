@@ -98,8 +98,62 @@ struct AssistantScreen: View {
     }
 
     var body: some View {
+        Group {
+            if Platform.isMac {
+                // Mac: saved chats in a sidebar, the conversation beside them.
+                NavigationSplitView {
+                    macChatList
+                        .macModuleBar()
+                        .macColumnWidth(min: 220, ideal: 260, max: 340)
+                } detail: {
+                    chat
+                }
+            } else {
+                chat
+            }
+        }
+        .onAppCommand(pending: [.newChat, .chatHistory]) { command in
+            switch command {
+            case .newChat: newChat()
+            case .chatHistory: showHistory = true
+            default: break
+            }
+        }
+    }
+
+    private var macChatList: some View {
+        let archive = ChatArchive.shared
+        return List(selection: Binding<UUID?>(get: { chatID }, set: { id in
+            if let id, let saved = archive.chats.first(where: { $0.id == id }) { open(saved) }
+        })) {
+            Section {
+                Button { newChat() } label: { Label("New chat", systemImage: "square.and.pencil") }
+            }
+            Section("Chat history") {
+                ForEach(archive.chats) { saved in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: saved.title).lineLimit(2)
+                        Text(saved.updated, format: .relative(presentation: .named))
+                            .font(.caption).foregroundStyle(theme.secondaryText)
+                    }
+                    .padding(.vertical, 2)
+                    .tag(saved.id)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            archive.delete([saved.id])
+                            if saved.id == chatID { newChat() }
+                        } label: { Label("Delete", systemImage: "trash") }
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationTitle("Assistant")
+    }
+
+    private var chat: some View {
         @Bindable var s = settings
-        NavigationStack {
+        return NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -153,7 +207,7 @@ struct AssistantScreen: View {
             .sheet(isPresented: $showHistory) {
                 ChatHistoryView(currentID: chatID) { open($0) }
             }
-            .sheet(item: $composing) { ComposeView(context: $0) }
+            .composer(item: $composing)
         }
     }
 

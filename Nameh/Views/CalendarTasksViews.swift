@@ -19,6 +19,7 @@ struct CalendarScreen: View {
     @State private var loadingDav = false
     @State private var rangeItems: [AgendaItem] = []
     @State private var selectedDay: Date?
+    @State private var choosingCalendar = false
     private var dav: DavStore { .shared }
     private var mode: CalendarMode { CalendarMode(rawValue: modeRaw) ?? .day }
 
@@ -40,6 +41,48 @@ struct CalendarScreen: View {
     }
 
     var body: some View {
+        Group {
+            if Platform.isMac { macLayout } else { phoneLayout }
+        }
+        .sheet(isPresented: $showEditor) {
+            EventEditView(store: service.store, title: "") { showEditor = false; reload() }
+                .ignoresSafeArea()
+        }
+        .sheet(item: $davTarget) { target in
+            DavEventEditor(target: target) { reload() }
+                .environment(\.theme, theme)
+                .environment(settings)
+        }
+        .confirmationDialog("New event", isPresented: $choosingCalendar, titleVisibility: .visible) {
+            if service.eventsAccess {
+                Button("iOS calendars") { showEditor = true }
+            }
+            ForEach(dav.writableCalendars, id: \.1.url) { account, collection in
+                Button(collection.name) { davTarget = DavTarget(account: account, collection: collection, date: selectedDay ?? date) }
+            }
+        }
+        .task { service.refreshStatus(); reload() }
+        .onChange(of: date) { reload() }
+        .onChange(of: modeRaw) { reload() }
+        .onChange(of: NotificationRouter.shared.eventDate, initial: true) { _, new in
+            guard let new else { return }
+            NotificationRouter.shared.eventDate = nil
+            date = new
+            modeRaw = CalendarMode.day.rawValue
+        }
+        .onAppCommand(pending: [.newEvent, .calendarToday, .calendarBack, .calendarForward]) { command in
+            switch command {
+            case .newEvent: newEvent()
+            case .calendarToday: withAnimation { date = .now; selectedDay = nil }
+            case .calendarBack: withAnimation { date = mode.step(date, by: -1, calendar: calendar); selectedDay = nil }
+            case .calendarForward: withAnimation { date = mode.step(date, by: 1, calendar: calendar); selectedDay = nil }
+            default: break
+            }
+        }
+    }
+
+    /// iPhone and iPad.
+    private var phoneLayout: some View {
         NavigationStack {
             Group {
                 if mode == .day {
@@ -77,23 +120,130 @@ struct CalendarScreen: View {
                 }
                 ToolbarItem(placement: .primaryAction) { addButton }
             }
-            .sheet(isPresented: $showEditor) {
-                EventEditView(store: service.store, title: "") { showEditor = false; reload() }
-                    .ignoresSafeArea()
+        }
+    }
+
+    /// New event: straight into the only calendar there is, or a choice of calendars.
+    private func newEvent() {
+        if dav.writableCalendars.isEmpty {
+            if service.eventsAccess { showEditor = true } else { Task { await service.requestAccess(); reload() } }
+        } else {
+            choosingCalendar = true
+        }
+    }
+
+    // MARK: Mac
+
+    /// Mac: a sidebar with a small month and the chosen day's agenda; the calendar itself fills the window.
+    private var macLayout: some View {
+        NavigationSplitView {
+            macSidebar
+                .macModuleBar()
+                .macColumnWidth(min: 230, ideal: 270, max: 340)
+        } detail: {
+            VStack(spacing: 0) {
+                macHeader
+                Divider()
+                macContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .sheet(item: $davTarget) { target in
-                DavEventEditor(target: target) { reload() }
-                    .environment(\.theme, theme)
-                    .environment(settings)
+            .background(theme.background)
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private var macSidebar: some View {
+        let day = selectedDay ?? date
+        let agenda = AgendaItem.on(day, in: rangeItems, calendar: calendar)
+        return List {
+            Section {
+                DatePicker("Date", selection: Binding(get: { selectedDay ?? date }, set: { date = $0; selectedDay = nil }),
+                           displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
             }
-            .task { service.refreshStatus(); reload() }
-            .onChange(of: date) { reload() }
-            .onChange(of: modeRaw) { reload() }
-            .onChange(of: NotificationRouter.shared.eventDate, initial: true) { _, new in
-                guard let new else { return }
-                NotificationRouter.shared.eventDate = nil
-                date = new
-                modeRaw = CalendarMode.day.rawValue
+            Section {
+                accessPrompt
+                if agenda.isEmpty {
+                    Text("No events").foregroundStyle(theme.secondaryText)
+                } else {
+                    ForEach(agenda) { item in
+                        Button { open(item) } label: { EventRow(item: item) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                if let event = item.dav {
+                                    Button(role: .destructive) {
+                                        Task { try? await dav.deleteEvent(event); reload() }
+                                    } label: { Label("Delete", systemImage: "trash") }
+                                }
+                            }
+                    }
+                }
+            } header: {
+                Text(settings.format(day, date: .complete, time: .omitted))
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationTitle("Calendar")
+    }
+
+    private var macHeader: some View {
+        HStack(spacing: 14) {
+            Text(verbatim: macTitle)
+                .font(.system(size: 22, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Spacer(minLength: 12)
+            HStack(spacing: 2) {
+                Button { withAnimation { date = mode.step(date, by: -1, calendar: calendar); selectedDay = nil } } label: {
+                    Image(systemName: "chevron.backward").frame(width: 28, height: 24)
+                }
+                .help(Text("Previous"))
+                Button("Today") { withAnimation { date = .now; selectedDay = nil } }
+                Button { withAnimation { date = mode.step(date, by: 1, calendar: calendar); selectedDay = nil } } label: {
+                    Image(systemName: "chevron.forward").frame(width: 28, height: 24)
+                }
+                .help(Text("Next"))
+            }
+            .buttonStyle(.bordered)
+            Picker("View", selection: $modeRaw) {
+                ForEach(CalendarMode.allCases) { m in Text(m.title).tag(m.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 420)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private var macTitle: String {
+        switch mode {
+        case .day: return settings.format(date, date: .complete, time: .omitted)
+        default: return pageTitle
+        }
+    }
+
+    @ViewBuilder private var macContent: some View {
+        let range = mode.interval(for: date, calendar: calendar)
+        switch mode {
+        case .day:
+            TimeGridView(days: [calendar.startOfDay(for: date)], items: rangeItems, onOpenDay: { _ in }, onTap: open)
+        case .threeDay, .week:
+            TimeGridView(days: days(in: range), items: rangeItems, onOpenDay: openDay, onTap: open)
+        case .month:
+            MacMonthGrid(month: date, items: rangeItems, selected: selectedDay,
+                         onSelect: { selectedDay = $0 }, onOpen: openDay, onTap: open)
+        case .schedule:
+            List {
+                accessPrompt.listRowBackground(theme.surface)
+                AgendaDaySections(range: range, items: rangeItems, onOpenDay: openDay, onTap: open)
+            }
+            .themedList(theme)
+        case .year:
+            YearHeatmapView(year: date, items: rangeItems) { month in
+                date = month
+                modeRaw = CalendarMode.month.rawValue
             }
         }
     }
@@ -237,13 +387,17 @@ struct CalendarScreen: View {
     private func open(_ item: AgendaItem) {
         if let id = item.taskID, let url = URL(string: DeepLink.task(id)) {
             _ = NotificationRouter.shared.open(url)
+        } else if Platform.isMac {
+            // The sidebar lists the day with the event's details.
+            selectedDay = item.start
         } else if mode != .day {
             openDay(item.start)
         }
     }
 
     private func reload() {
-        if mode == .day {
+        // The Mac shows the day on an hour grid too, so it loads it like the other views.
+        if mode == .day && !Platform.isMac {
             service.loadEvents(on: date, calendar: calendar)
             guard dav.hasCalendars else { davEvents = []; return }
             let start = calendar.startOfDay(for: date)
@@ -569,6 +723,7 @@ struct TasksScreen: View {
             .navigationTitle("Tasks")
             .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
             .sectionSwitcher(section, hidden: editMode.isEditing)
+            .onAppCommand(pending: [.newTask]) { if $0 == .newTask { editing = TaskDraft(category: currentCategory) } }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if editMode.isEditing {

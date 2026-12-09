@@ -147,6 +147,7 @@ struct MessageDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }
+                if Platform.isMac, let inbox = restoreTarget { restoreBanner(inbox) }
                 header
                 if blocksImages { imagesBanner }
                 if let busy { busyRow(busy) }
@@ -176,7 +177,7 @@ struct MessageDetailView: View {
         .countsAsOpenMessage()
         .onAppCommand { command in
             // Only when nothing is open on top of the e-mail.
-            guard CommandCenter.shared.openComposers == 0, composing == nil, settingsPage == nil else { return }
+            guard CommandCenter.shared.messageCommandsEnabled, composing == nil, settingsPage == nil else { return }
             switch command {
             case .reply: perform(.reply)
             case .replyAll: perform(.replyAll)
@@ -202,14 +203,28 @@ struct MessageDetailView: View {
         .toolbar { toolbar }
         // The message's own bottom bar sits above the app's tab bar, so both stay reachable.
         .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { bottomBar } }
-        // On a Mac every action sits in one ribbon under the title bar, with its name.
-        .safeAreaInset(edge: .top, spacing: 0) { if Platform.isMac { macRibbon } }
+        // On a Mac the actions live in the window toolbar and the menu bar; the e-mail gets the whole column.
+        .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
+        .onChange(of: toolbarState, initial: true) { _, state in CommandCenter.shared.openMessage = state }
+        .onDisappear {
+            if CommandCenter.shared.openMessage?.uid == message.uid { CommandCenter.shared.openMessage = nil }
+        }
+        .onMessageCommand { command in
+            guard composing == nil, settingsPage == nil else { return }
+            switch command {
+            case .action(let action): perform(action)
+            case .replyAI: showReplyPrompt = true
+            case .replyAllAI: replyWithAI(all: true)
+            case .forwardAI: forwardWithAI()
+            case .findTasks: extractTasks()
+            }
+        }
         .toolbar(sizeClass == .compact && !settings.data.tabBarInMessage ? .hidden : .automatic, for: .tabBar)
         .task(id: message.uid) {
             mail.setRead(message, true)
             if !message.hasBody || mail.attachments[message.uid] == nil { await mail.loadBody(message) }
         }
-        .sheet(item: $composing) { ComposeView(context: $0) }
+        .composer(item: $composing)
         .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { go(to: moveTarget) } }
         .sheet(isPresented: $showComments) { CommentsSheet(message: message) }
         .sheet(isPresented: $showTags) { TagPickerSheet(message: message) }
@@ -355,7 +370,7 @@ struct MessageDetailView: View {
             ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
         } else if let stored = message.htmlBody {
-            let html = withInlinePictures(stored)
+            let html = HTMLComposer.revealStandaloneCites(withInlinePictures(stored))
             let allowRemote = !blocksImages
             let hasQuoted = HTMLComposer.hasQuotedParts(html)
             HTMLMessageView(html: html, reading: reading, theme: theme,
@@ -469,82 +484,40 @@ struct MessageDetailView: View {
         }
     }
 
-    // MARK: Mac ribbon
-
-    private var macRibbon: some View {
-        ViewThatFits(in: .horizontal) {
-            ribbon(titles: true)
-            ribbon(titles: false)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+    /// What the Mac toolbar needs to know about this e-mail.
+    private var toolbarState: OpenMessageState {
+        OpenMessageState(uid: message.uid,
+                         isFlagged: message.isFlagged,
+                         isDraft: message.mailboxRole == MailboxRole.drafts.rawValue,
+                         readingMode: effectiveMode == .reading,
+                         canSwitchLayout: message.htmlBody != nil && !showTranslation,
+                         translated: showTranslation,
+                         speaking: SpeechReader.shared.isActive,
+                         hasPrevious: neighbor(-1) != nil,
+                         hasNext: neighbor(1) != nil,
+                         hasNotes: !message.liveComments.isEmpty)
     }
 
-    private func ribbon(titles: Bool) -> some View {
-        HStack(spacing: 2) {
-            if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
-               let inbox = mail.mailboxes[message.accountID]?.first(where: { $0.role == .inbox }) {
-                ribbonButton("Move to Inbox", "tray.and.arrow.down", titles) { leave { mail.move(message, to: inbox.id) } }
-                ribbonDivider
+    /// The inbox to move an e-mail back to, when it sits in Trash or Junk.
+    private var restoreTarget: RemoteMailbox? {
+        guard [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole) else { return nil }
+        return mail.mailboxes[message.accountID]?.first { $0.role == .inbox }
+    }
+
+    private func restoreBanner(_ inbox: RemoteMailbox) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trash").foregroundStyle(theme.secondaryText)
+            Text(message.mailboxRole == MailboxRole.junk.rawValue
+                 ? LocalizedStringKey("This e-mail is in Junk.") : LocalizedStringKey("This e-mail is in the trash."))
+                .font(.callout)
+            Spacer()
+            Button { leave { mail.move(message, to: inbox.id) } } label: {
+                Label("Move to Inbox", systemImage: "tray.and.arrow.down")
             }
-            ribbonAction(.reply, titles)
-            ribbonAction(.replyAll, titles)
-            ribbonAction(.forward, titles)
-            ribbonDivider
-            ribbonAction(.archive, titles)
-            ribbonAction(.delete, titles)
-            ribbonAction(.move, titles)
-            ribbonAction(.flag, titles)
-            ribbonAction(.markUnread, titles)
-            ribbonDivider
-            ribbonAction(.translate, titles)
-            if isAvailable(.readingMode) { ribbonAction(.readingMode, titles) }
-            ribbonAction(.readAloud, titles)
-            ribbonAction(.summarize, titles)
-            Menu { aiMenuItems } label: { ribbonLabel("AI", "sparkles", titles) }
-                .menuIndicator(.hidden)
-            ribbonAction(.comments, titles)
-            ribbonAction(.task, titles)
-            Spacer(minLength: 12)
-            ribbonAction(.previous, titles)
-            ribbonAction(.next, titles)
-            Menu { moreMenu } label: { ribbonLabel("More", "ellipsis.circle", titles) }
-                .menuIndicator(.hidden)
+            .buttonStyle(.bordered)
         }
-        .buttonStyle(.borderless)
-        .tint(theme.accent)
-    }
-
-    private var ribbonDivider: some View {
-        Divider().frame(height: 28).padding(.horizontal, 6)
-    }
-
-    private func ribbonAction(_ action: MessageAction, _ titles: Bool) -> some View {
-        Button { perform(action) } label: {
-            ribbonLabel(title(for: action), icon(for: action), titles)
-        }
-        .disabled((action == .previous || action == .next) && neighbor(action == .previous ? -1 : 1) == nil)
-        .help(Text(title(for: action)))
-        .accessibilityLabel(Text(title(for: action)))
-    }
-
-    private func ribbonButton(_ title: LocalizedStringKey, _ icon: String, _ titles: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { ribbonLabel(title, icon, titles) }
-            .help(Text(title))
-    }
-
-    private func ribbonLabel(_ title: LocalizedStringKey, _ icon: String, _ titles: Bool) -> some View {
-        VStack(spacing: 3) {
-            Image(systemName: icon).font(.system(size: 17, weight: .regular)).frame(height: 20)
-            if titles {
-                Text(title).font(.system(size: 10.5)).lineLimit(1).fixedSize()
-            }
-        }
-        .frame(minWidth: titles ? 54 : 34, minHeight: 34)
-        .contentShape(Rectangle())
+        .padding(10)
+        .background(theme.secondaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var bottomBar: some View {

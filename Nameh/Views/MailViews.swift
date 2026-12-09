@@ -27,7 +27,8 @@ struct MailRootView: View {
         @Bindable var mail = mail
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             MailboxSidebar(selection: $mail.selection)
-                .macColumnWidth(min: 180, ideal: 230, max: 340)
+                .macModuleBar()
+                .macColumnWidth(min: 200, ideal: 240, max: 340)
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search)
                 .searchable(text: $search, prompt: Text("Search mail"))
@@ -61,6 +62,8 @@ struct MailRootView: View {
                 .onSubmit(of: .search) { remember(search) }
                 .onChange(of: selectedMessage) { _, new in if new != nil, !search.trimmed.isEmpty { remember(search) } }
                 .toolbar {
+                    // On a Mac "New message" sits in the window toolbar.
+                    if !Platform.isMac {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button { composing = ComposeContext() } label: { Label("New message", systemImage: "square.and.pencil") }
@@ -73,6 +76,7 @@ struct MailRootView: View {
                         .accessibilityLabel(Text("New message"))
                         .accessibilityHint(Text("Long-press for a new message written with AI"))
                     }
+                    }
                 }
         } detail: {
             if let message = selectedMessage {
@@ -84,12 +88,14 @@ struct MailRootView: View {
                 ContentUnavailableView("No message selected", systemImage: "envelope.open")
             }
         }
-        .sheet(item: $composing) { ComposeView(context: $0) }
+        .composer(item: $composing)
         .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
-        .onAppCommand { command in
+        .onAppCommand(pending: [.newMessage, .newMessageAI, .refresh]) { command in
             switch command {
-            case .newMessage: if CommandCenter.shared.openComposers == 0 { composing = ComposeContext() }
-            case .newMessageAI: if CommandCenter.shared.openComposers == 0 { composing = ComposeContext(startWithAI: true) }
+            // The Mac opens each message in its own window, so several can be open at once.
+            case .newMessage: if Platform.isMac || CommandCenter.shared.openComposers == 0 { composing = ComposeContext() }
+            case .newMessageAI:
+                if Platform.isMac || CommandCenter.shared.openComposers == 0 { composing = ComposeContext(startWithAI: true) }
             case .refresh: Task { await mail.refreshAll() }
             default: break
             }

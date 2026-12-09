@@ -49,6 +49,19 @@ struct NamehApp: App {
         }
         .modelContainer(container)
         .commands { NamehCommands() }
+
+        // On the Mac each new message gets a window of its own.
+        WindowGroup(id: ComposeWindow.sceneID, for: UUID.self) { $id in
+            ComposeWindow(id: id)
+                .environment(settings)
+                .environment(mail)
+                .environment(calendar)
+                .environment(mcp)
+                .environment(\.locale, settings.locale)
+                .modifier(LanguageDirectionModifier(language: settings.data.appLanguage))
+                .preferredColorScheme(settings.data.appearance.colorScheme)
+        }
+        .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 mail.attach(container.mainContext)
@@ -109,27 +122,49 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var lookup = LookupCoordinator()
     @State private var tab: AppTab = .mail
+    @AppStorage("calendar.mode") private var calendarModeRaw = CalendarMode.day.rawValue
     private var router: NotificationRouter { .shared }
+
+    /// iPhone and iPad: a tab bar. Mac: one module fills the window; the module switch sits under each sidebar
+    /// (like desktop mail programs) and the window toolbar holds the module's buttons.
+    @ViewBuilder
+    private var modules: some View {
+        if Platform.isMac {
+            Group {
+                switch tab {
+                case .mail: MailRootView()
+                case .calendar: CalendarScreen()
+                case .tasks: TasksAndNotesScreen()
+                case .assistant: AssistantScreen()
+                case .settings: SettingsScreen()
+                }
+            }
+            .background(WindowSceneReader { scene in MacChrome.show(tab, in: scene) })
+        } else {
+            TabView(selection: $tab) {
+                MailRootView()
+                    .tag(AppTab.mail)
+                    .tabItem { Label("Mail", systemImage: "envelope") }
+                CalendarScreen()
+                    .tag(AppTab.calendar)
+                    .tabItem { Label("Calendar", systemImage: "calendar") }
+                TasksAndNotesScreen()
+                    .tag(AppTab.tasks)
+                    .tabItem { Label("Tasks & notes", systemImage: "checklist") }
+                AssistantScreen()
+                    .tag(AppTab.assistant)
+                    .tabItem { Label("Assistant", systemImage: "sparkles") }
+                SettingsScreen()
+                    .tag(AppTab.settings)
+                    .tabItem { Label("Settings", systemImage: "gearshape") }
+            }
+        }
+    }
 
     var body: some View {
         let theme = settings.theme(for: colorScheme)
-        TabView(selection: $tab) {
-            MailRootView()
-                .tag(AppTab.mail)
-                .tabItem { Label("Mail", systemImage: "envelope") }
-            CalendarScreen()
-                .tag(AppTab.calendar)
-                .tabItem { Label("Calendar", systemImage: "calendar") }
-            TasksAndNotesScreen()
-                .tag(AppTab.tasks)
-                .tabItem { Label("Tasks & notes", systemImage: "checklist") }
-            AssistantScreen()
-                .tag(AppTab.assistant)
-                .tabItem { Label("Assistant", systemImage: "sparkles") }
-            SettingsScreen()
-                .tag(AppTab.settings)
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-        }
+        modules
+        .composer(item: Bindable(mail).reopenCompose)
         .environment(\.theme, theme)
         .environment(\.calendar, settings.calendar)
         .environment(lookup)
@@ -158,22 +193,23 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
-        .sheet(item: Bindable(mail).reopenCompose) { ComposeView(context: $0).environment(\.theme, theme) }
         .sheet(item: Binding(get: { router.accountSettingsID.map(AccountRef.init) },
                              set: { router.accountSettingsID = $0?.id })) { ref in
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
         }
-        .onAppear { MacWindow.configure() }
         .onAppCommand { command in
-            switch command {
-            case .goMail, .newMessage, .newMessageAI, .refresh: tab = .mail
-            case .goCalendar: tab = .calendar
-            case .goTasks: tab = .tasks
-            case .goAssistant: tab = .assistant
-            case .goSettings: tab = .settings
-            default: break
-            }
+            // Commands for another module switch to it first; that module picks the command up when it appears.
+            guard let module = command.module, module != tab else { return }
+            // On iPhone and iPad every tab stays alive and gets the command itself.
+            if Platform.isMac { CommandCenter.shared.handOver(command) }
+            tab = module
         }
+        .onChange(of: tab, initial: true) { _, new in
+            CommandCenter.shared.currentTab = new
+            MacChrome.show(new, in: nil)
+        }
+        .onChange(of: CommandCenter.shared.openMessage) { MacChrome.refresh() }
+        .onChange(of: calendarModeRaw) { MacChrome.refresh() }
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }

@@ -18,6 +18,7 @@ struct MacSettingsScreen: View {
                 }
             }
             .navigationTitle("Settings")
+            .macModuleBar()
             .navigationSplitViewColumnWidth(min: 210, ideal: 250, max: 320)
         } detail: {
             NavigationStack {
@@ -60,8 +61,8 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .accounts: "Accounts"
         case .themes: "Themes"
         case .reading: "Reading & accessibility"
-        case .buttons: "E-mail buttons"
-        case .mailList: "Mail list & gestures"
+        case .buttons: "Toolbar & shortcuts"
+        case .mailList: "Mail list"
         case .signatures: "Signatures"
         case .tags: "Tags"
         case .undo: "Undo"
@@ -113,7 +114,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .accounts: AccountsSettingsView()
         case .themes: ThemeSettingsView()
         case .reading: ReadingSettingsView()
-        case .buttons: MessageToolbarSettingsView()
+        case .buttons: MacToolbarSettingsView()
         case .mailList: MailListSettingsView()
         case .signatures: SignaturesSettingsView()
         case .tags: TagSettingsView()
@@ -130,6 +131,61 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .notifications: NotificationSettingsView()
         case .backup: BackupSettingsView()
         case .crashReports: CrashReportsView()
+        }
+    }
+}
+
+/// The Mac toolbar and the keyboard shortcuts. (The floating and bottom e-mail bars exist only on iPhone and iPad.)
+struct MacToolbarSettingsView: View {
+    @Environment(\.theme) private var theme
+    @State private var style: DetailStyle = .both
+    @State private var confirmReset = false
+
+    private let shortcuts: [(LocalizedStringKey, String)] = [
+        ("New message", "⌘N"), ("New with AI", "⌥⌘N"), ("Check for new mail", "⇧⌘N"),
+        ("Reply", "⌘R"), ("Reply all", "⇧⌘R"), ("Forward", "⇧⌘F"),
+        ("Flag", "⇧⌘L"), ("Mark as unread", "⇧⌘U"), ("Archive", "⌃⌘A"), ("Delete", "⌘⌫"),
+        ("Previous e-mail", "⌘["), ("Next e-mail", "⌘]"), ("Print", "⌘P"),
+        ("Bigger text", "⌘+"), ("Smaller text", "⌘−"), ("Actual size", "⌘0"),
+        ("Mail", "⌘1"), ("Calendar", "⌘2"), ("Tasks & notes", "⌘3"), ("Assistant", "⌘4"), ("Settings", "⌘,"),
+        ("Today", "⇧⌘T"), ("New event", "⇧⌘E"), ("New task", "⇧⌘K"), ("New note", "⇧⌘J"),
+    ]
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: $style) {
+                    ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Label("Toolbar shows", systemImage: "menubar.rectangle")
+                }
+                .onChange(of: style) { _, new in MacChrome.style = new }
+            } footer: {
+                Text("To add, remove or arrange buttons, right-click the toolbar at the top of the window and choose Customize Toolbar…, then drag buttons in or out. Mail, Calendar, Tasks & notes and the Assistant each have their own toolbar.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Button("Restore default toolbars") { confirmReset = true }
+            }
+            .listRowBackground(theme.surface)
+
+            Section("Keyboard shortcuts") {
+                ForEach(Array(shortcuts.enumerated()), id: \.offset) { _, item in
+                    LabeledContent {
+                        Text(verbatim: item.1).monospaced().environment(\.layoutDirection, .leftToRight)
+                    } label: {
+                        Text(item.0)
+                    }
+                }
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .navigationTitle("Toolbar & shortcuts")
+        .onAppear { style = MacChrome.style }
+        .confirmationDialog("Restore default toolbars?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Restore") { MacChrome.resetToolbars() }
         }
     }
 }

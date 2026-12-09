@@ -338,6 +338,17 @@ struct MailListSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
+            if Platform.isMac {
+                // No touch gestures on a Mac: only what happens after deleting.
+                Section {
+                    Picker("After deleting an e-mail", selection: $s.data.afterRemoval) {
+                        ForEach(AfterRemoval.allCases) { Text($0.title).tag($0) }
+                    }
+                } footer: {
+                    Text("After deleting, archiving or moving, the previous or next e-mail opens instead of the list.")
+                }
+                .listRowBackground(theme.surface)
+            } else {
             Section {
                 Toggle("Swipe left/right for next and previous", isOn: $s.data.swipeBetweenMessages)
                 if settings.data.swipeBetweenMessages {
@@ -354,8 +365,9 @@ struct MailListSettingsView: View {
                 Text("Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list.")
             }
             .listRowBackground(theme.surface)
+            }
         }
         .themedList(theme)
-        .navigationTitle("Mail list & gestures")
+        .navigationTitle(Platform.isMac ? LocalizedStringKey("Mail list") : LocalizedStringKey("Mail list & gestures"))
     }
 }

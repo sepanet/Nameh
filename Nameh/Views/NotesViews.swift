@@ -6,16 +6,38 @@ import PhotosUI
 
 struct TasksAndNotesScreen: View {
     @AppStorage("tasksTab.section") private var section = "tasks"
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Group {
-            if section == "notes" {
-                NotesScreen(section: $section)
-            } else if section == "reports" {
-                ReportsScreen(section: $section)
+            if Platform.isMac {
+                // Mac: the three sections in a sidebar, with the module switch under it.
+                NavigationSplitView {
+                    List(selection: Binding<String?>(get: { section }, set: { if let s = $0 { section = s } })) {
+                        Label("Tasks", systemImage: "checklist").tag("tasks")
+                        Label("Notes", systemImage: "note.text").tag("notes")
+                        Label("Reports", systemImage: "chart.pie").tag("reports")
+                    }
+                    .listStyle(.sidebar)
+                    .navigationTitle("Tasks & notes")
+                    .macModuleBar()
+                    .macColumnWidth(min: 190, ideal: 220, max: 300)
+                } detail: {
+                    content
+                }
             } else {
-                TasksScreen(section: $section)
+                content
             }
+        }
+        .onAppCommand { command in
+            // "New note" while tasks are shown (or the other way round) opens the right section first.
+            guard let target = Self.section(for: command), target != section else { return }
+            CommandCenter.shared.handOver(command)
+            section = target
+        }
+        .onAppear {
+            // Came here from another module for a new task or note.
+            if let c = CommandCenter.shared.freshPending, let target = Self.section(for: c) { section = target }
         }
         // A link to a task (notification, assistant) shows the task list.
         .onChange(of: NotificationRouter.shared.taskID, initial: true) { _, id in if id != nil { section = "tasks" } }
@@ -23,6 +45,27 @@ struct TasksAndNotesScreen: View {
             guard on else { return }
             section = "tasks"
             NotificationRouter.shared.openSuggestions = false
+        }
+    }
+}
+
+extension TasksAndNotesScreen {
+    fileprivate static func section(for command: AppCommand) -> String? {
+        switch command {
+        case .newNote: "notes"
+        case .newTask: "tasks"
+        default: nil
+        }
+    }
+
+    @ViewBuilder
+    fileprivate var content: some View {
+        if section == "notes" {
+            NotesScreen(section: $section)
+        } else if section == "reports" {
+            ReportsScreen(section: $section)
+        } else {
+            TasksScreen(section: $section)
         }
     }
 }
@@ -73,7 +116,8 @@ extension View {
     /// Adds the floating Tasks | Notes | Reports switch at the bottom when the screen is part of that tab.
     func sectionSwitcher(_ section: Binding<String>?, hidden: Bool = false) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) {
-            if let section, !hidden { SectionSwitcherBar(section: section) }
+            // On a Mac the sections are in the sidebar.
+            if let section, !hidden, !Platform.isMac { SectionSwitcherBar(section: section) }
         }
     }
 }
@@ -182,6 +226,7 @@ struct NotesScreen: View {
             .navigationTitle(folder.isEmpty ? String(localized: "Notes") : folder)
             .navigationBarTitleDisplayMode(.inline)
             .sectionSwitcher($section)
+            .onAppCommand(pending: [.newNote]) { if $0 == .newNote { newNote() } }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showTrash = true } label: {
