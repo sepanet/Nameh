@@ -1,0 +1,15 @@
+name: TestFlight status
+# Read-only check of the latest builds in App Store Connect. Run by hand.
+on: workflow_dispatch
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          pip3 install --quiet "pyjwt[crypto]"
+          python3 scripts/asc_build_status.py
