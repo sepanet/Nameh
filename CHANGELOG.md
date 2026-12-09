@@ -1,5 +1,20 @@
 # Changelog
 
+## 8.0
+- Reply and forward keep the original e-mail exactly as the sender made it (its own layout, pictures and fonts), however you were viewing it. The original sits under your text, can be folded away or removed, and a forward still carries its files.
+- Reply, Reply all and Forward are the only reply buttons (each can be put in the top bar, the bottom bar or the floating bar); the separate "… with AI" variants are gone. Instead the composer shows a small "Write the reply with AI" / "Write a note for the forward with AI" hint at the top, and the AI knows whether it is a reply or a forward.
+- The AI button of an e-mail opens the Assistant with a chat about that e-mail (the same chat again next time) – ask anything about it. No more AI menu.
+- Digital signatures: a signed e-mail (S/MIME) shows a seal next to the sender – valid, not trusted or invalid – instead of a "smime.p7s" attachment. Encrypted e-mails are marked.
+- Technical details: a tiny </> button next to the sender shows where an e-mail came from – reply-to, servers on the way, sender checks (SPF/DKIM/DMARC) and all headers.
+- Translation in three steps: the first tap translates the e-mail in its own layout (Persian in Vazirmatn), the second shows the translation as large plain text, the third goes back to the original.
+- Composer: Cc and Bcc stay hidden behind a small "Cc/Bcc" button until you need them.
+- Persian and Arabic: addresses, the sender's name and the From/To/Cc labels are written left to right in English, as the addresses themselves are. In Persian "هوش مصنوعی" is now simply "AI".
+- Mac: the usual buttons sit above every e-mail – reply, reply all, forward, archive, delete, move, flag, summarize, AI, translate, previous/next and more.
+- Calendar on the iPhone: the day and week views no longer lose half the screen above the hours; the day list has a compact date bar.
+- Smart tasks: categories are gone. Each task has a little gas flame for its importance – drag it up or down (or use the big flame in the task). The AI learns your habits from your reports, reads your personal e-mails without marking them as read, suggests tasks, says what to do first and which less important tasks you had better skip. A small note shows the suggestions when you open the app.
+- The Assistant also searches the mail servers, so "e-mails from a year ago" finds mail that was never loaded onto the device.
+- Faster: e-mails stored on the device open without being downloaded again after a restart, the next and previous e-mails are fetched in advance, and opening an e-mail no longer redraws the list in the middle of the animation.
+
 ## 7.1
 - Faster everywhere, most of all with a lot of stored mail: switching tabs, opening and closing e-mails and scrolling the list no longer stall. The mail list works out its groups once per update instead of several times, dates are formatted without rebuilding the language settings for every e-mail, the list no longer loads every e-mail's full text, and an open e-mail's page and pictures are prepared once instead of on every redraw. Opening an e-mail no longer redraws the whole app.
 
