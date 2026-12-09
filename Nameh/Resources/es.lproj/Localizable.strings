@@ -1001,3 +1001,9 @@
 "Picture" = "Imagen";
 "File" = "Archivo";
 "Format" = "Formato";
+
+/* 6.0 */
+"Check for new mail" = "Comprobar correo nuevo";
+"Settings…" = "Ajustes…";
+"Print…" = "Imprimir…";
+"Go" = "Ir";

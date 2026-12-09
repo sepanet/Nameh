@@ -1,5 +1,10 @@
 # Changelog
 
+## 6.0
+- Nameh runs on the Mac (Mac Catalyst, with the Mac interface – not the enlarged iPad app). It notices by itself that it runs on a Mac: resizable window, three columns for mail, and no touch-only parts (floating button bar, swipe between e-mails, pull down to close).
+- Menu bar and keyboard shortcuts (also on an iPad with a keyboard): ⌘N new message, ⌥⌘N new with AI, ⇧⌘N check mail, ⌘R reply, ⇧⌘R reply all, ⇧⌘F forward, ⇧⌘L flag, ⇧⌘U mark as unread, ⌃⌘A archive, ⌘⌫ delete, ⌘[ / ⌘] previous / next e-mail, ⌘P print, ⌘1–4 Mail, Calendar, Tasks & notes, Assistant, ⌘, Settings. The Message menu is off while you write, so ⌘⌫ never deletes the e-mail behind the composer.
+- The Mac app is the same app (same TestFlight entry); every new version uploads an iPhone/iPad build and a Mac build.
+
 ## 5.3
 - Settings › Appearance › Buttons show: mostly icons, mostly titles, or icon with a small title where possible. Used by the e-mail bottom bar and floating bar, the composer and note editor bars, multiple selection, the Tasks/Notes/Reports switch and their top buttons.
 - New icons: personal notes on an e-mail are a paper and pencil, Translate is the speech-bubble "A文" symbol, Reading mode is a magnifier over text.
