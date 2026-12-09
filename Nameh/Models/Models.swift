@@ -142,6 +142,8 @@ final class MailMessage {
     var messageIDHeader: String?
     var translatedText: String?
     var translatedLanguage: String?
+    /// The HTML e-mail translated in its own layout (same language as `translatedText`).
+    var translatedHTML: String? = nil
     var aiSummary: String?
     /// Tags as the server stores them (keywords, label or category names).
     var tags: [String] = []

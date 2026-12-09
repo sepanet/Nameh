@@ -270,10 +270,24 @@ struct CalendarScreen: View {
 
     private var dayList: some View {
         List {
+            // One compact row instead of a month that fills half the screen; tap the date for the month.
             Section {
-                DatePicker("Date", selection: $date, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
+                HStack {
+                    Button { withAnimation { date = calendar.date(byAdding: .day, value: -1, to: date) ?? date } } label: {
+                        Image(systemName: "chevron.backward")
+                    }
+                    .accessibilityLabel(Text("Previous"))
+                    Spacer()
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                        .datePickerStyle(.compact)
+                        .labelsHidden()
+                    Spacer()
+                    Button { withAnimation { date = calendar.date(byAdding: .day, value: 1, to: date) ?? date } } label: {
+                        Image(systemName: "chevron.forward")
+                    }
+                    .accessibilityLabel(Text("Next"))
+                }
+                .buttonStyle(.borderless)
             }
             .listRowBackground(theme.surface)
 

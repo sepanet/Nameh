@@ -141,13 +141,15 @@ struct TimeGridView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Color.clear.frame(width: gutter)
+                // A fixed-height spacer: a bare Color.clear would grow and push the hours down half the screen.
+                Color.clear.frame(width: gutter, height: 1)
                 ForEach(days, id: \.self) { day in
                     Button { onOpenDay(day) } label: { dayHeader(day) }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 4)
             if days.contains(where: { !allDay($0).isEmpty }) {
                 HStack(alignment: .top, spacing: 0) {
@@ -165,6 +167,7 @@ struct TimeGridView: View {
                         .frame(maxWidth: .infinity, alignment: .top)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 4)
             }
             Divider()

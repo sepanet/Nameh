@@ -22,7 +22,11 @@ struct MessageDetailView: View {
     enum BodyMode { case reading, original, essence, conversation }
     @State private var bodyMode: BodyMode?
     @State private var showQuoted = false
+    /// Translation in three steps: in the e-mail's own layout, then as large plain text, then the original again.
     @State private var showTranslation = false
+    @State private var showLayoutTranslation = false
+    /// The pieces of the HTML sent to Apple's translator, to put back into the layout.
+    @State private var pendingSegments: HTMLTranslation.Segments?
     @State private var appleRequest: AppleTranslationRequest?
     @State private var busy: LocalizedStringKey?
     @State private var errorText: String?
@@ -49,6 +53,7 @@ struct MessageDetailView: View {
 
     private var effectiveMode: BodyMode {
         if bodyMode == .essence || bodyMode == .conversation { return bodyMode! }
+        if showLayoutTranslation, message.translatedHTML != nil { return .original }
         if showTranslation || message.htmlBody == nil { return .reading }
         if let bodyMode { return bodyMode }
         return settings.data.reading.alwaysReadingMode ? .reading : .original
@@ -150,7 +155,7 @@ struct MessageDetailView: View {
     }
 
     private var shouldOfferTranslation: Bool {
-        guard settings.data.offerTranslation, !showTranslation, let lang = detectedLanguage else { return false }
+        guard settings.data.offerTranslation, !isTranslated, let lang = detectedLanguage else { return false }
         return !lang.hasPrefix(settings.data.translationTarget)
     }
 
@@ -185,7 +190,7 @@ struct MessageDetailView: View {
                 if let summary = message.aiSummary { summaryCard(summary) }
                 if !message.liveComments.isEmpty { commentsPreview }
                 sectionHeader("Message", icon: "envelope.open", color: theme.secondaryText)
-                if showTranslation { translatedLabel }
+                if isTranslated { translatedLabel }
                 bodyContent
                 attachments
             }
@@ -229,6 +234,8 @@ struct MessageDetailView: View {
         .toolbar { toolbar }
         // The message's own bottom bar sits above the app's tab bar, so both stay reachable.
         .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { bottomBar } }
+        // Mac: the usual buttons right above the e-mail, as in other mail apps.
+        .safeAreaInset(edge: .top, spacing: 0) { if Platform.isMac { macActionBar } }
         // On a Mac the actions live in the window toolbar and the menu bar; the e-mail gets the whole column.
         .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: Platform.isMac ? toolbarState : nil, initial: true) { _, state in
@@ -271,8 +278,10 @@ struct MessageDetailView: View {
         .appleTranslation($appleRequest) { result in
             busy = nil
             switch result {
-            case .success(let text): storeTranslation(text)
-            case .failure(let error): errorText = error.localizedDescription
+            case .success(let text): appleTranslated(text)
+            case .failure(let error):
+                pendingSegments = nil
+                errorText = error.localizedDescription
             }
         }
         .toast($toast)
@@ -377,7 +386,11 @@ struct MessageDetailView: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(theme.accent)
             Spacer()
-            Button("Show original") { showTranslation = false }
+            if showLayoutTranslation {
+                Button("Plain text") { toggleTranslation() }
+                    .font(.footnote)
+            }
+            Button("Show original") { withAnimation { showTranslation = false; showLayoutTranslation = false } }
                 .font(.footnote)
         }
     }
@@ -429,13 +442,14 @@ struct MessageDetailView: View {
             let content = MailContent(sourceText)
             ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
-        } else if let stored = message.htmlBody {
+        } else if let stored = showLayoutTranslation ? (message.translatedHTML ?? message.htmlBody) : message.htmlBody {
             let page = prepared(stored)
             let html = page.html
             let allowRemote = !blocksImages
             let hasQuoted = page.hasQuoted
+            let rtl = showLayoutTranslation ? Self.rtlLanguages.contains(message.translatedLanguage ?? "") : message.bodyText.isRTL
             HTMLMessageView(html: html, reading: reading, theme: theme,
-                            dominantRTL: message.bodyText.isRTL, allowRemoteContent: allowRemote,
+                            dominantRTL: rtl, allowRemoteContent: allowRemote,
                             height: $webHeight, hideQuoted: hasQuoted && !showQuoted) { action, selection in
                 switch action {
                 case .dictionary: lookup.lookup(selection, context: message.bodyText)
@@ -448,9 +462,11 @@ struct MessageDetailView: View {
         }
     }
 
-    private var isDefaultView: Bool { bodyMode == nil && readingStyleRaw == 0 && !showTranslation && !showQuoted }
+    private var isDefaultView: Bool { bodyMode == nil && readingStyleRaw == 0 && !isTranslated && !showQuoted }
 
-    private var sourceText: String { showTranslation ? (message.translatedText ?? "") : message.bodyText }
+    private var isTranslated: Bool { showTranslation || showLayoutTranslation }
+
+    private var sourceText: String { isTranslated ? (message.translatedText ?? "") : message.bodyText }
 
     /// The account's own name and address, so my messages sit on the other side in the conversation view.
     private var myNames: [String] {
@@ -551,8 +567,8 @@ struct MessageDetailView: View {
                          isFlagged: message.isFlagged,
                          isDraft: message.mailboxRole == MailboxRole.drafts.rawValue,
                          readingMode: effectiveMode == .reading,
-                         canSwitchLayout: message.htmlBody != nil && !showTranslation,
-                         translated: showTranslation,
+                         canSwitchLayout: message.htmlBody != nil && !isTranslated,
+                         translated: isTranslated,
                          speaking: SpeechReader.shared.isActive,
                          hasPrevious: canStep(-1),
                          hasNext: canStep(1),
@@ -641,13 +657,78 @@ struct MessageDetailView: View {
         .accessibilityLabel(Text(title(for: action)))
     }
 
+    // MARK: Mac action bar
+
+    /// Reply, forward, archive, delete … above the e-mail. Titles are dropped when the column is narrow.
+    private var macActionBar: some View {
+        ViewThatFits(in: .horizontal) {
+            macActionRow(titles: true)
+            macActionRow(titles: false)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func macActionRow(titles: Bool) -> some View {
+        HStack(spacing: 2) {
+            macButton(.reply, titles: titles)
+            macButton(.replyAll, titles: titles)
+            macButton(.forward, titles: titles)
+            macSeparator
+            macButton(.archive, titles: titles)
+            macButton(.delete, titles: titles)
+            macButton(.move, titles: titles)
+            macButton(.flag, titles: titles)
+            macSeparator
+            macButton(.summarize, titles: titles)
+            macButton(.ai, titles: titles)
+            macButton(.translate, titles: titles)
+            Spacer(minLength: 8)
+            if canStep(-1) || canStep(1) {
+                macButton(.previous, titles: false)
+                macButton(.next, titles: false)
+            }
+            Menu { moreMenu } label: { Image(systemName: "ellipsis.circle") }
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(Text("More"))
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var macSeparator: some View {
+        Divider().frame(height: 18).padding(.horizontal, 4)
+    }
+
+    private func macButton(_ action: MessageAction, titles: Bool) -> some View {
+        Button { perform(action) } label: {
+            if titles {
+                Label { Text(title(for: action)) } icon: { Image(systemName: icon(for: action)) }
+                    .labelStyle(.titleAndIcon)
+            } else {
+                Image(systemName: icon(for: action))
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.callout)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
+        .help(Text(title(for: action)))
+        .accessibilityLabel(Text(title(for: action)))
+    }
+
     // MARK: Floating bar
 
     /// Buttons shown in the floating bar right now (translate only for mail in another language).
     private var floatingActions: [MessageAction] {
         settings.data.floatingToolbar.filter(isAvailable).filter { action in
             switch action {
-            case .translate: showTranslation || shouldOfferTranslation || (detectedLanguage.map { !$0.hasPrefix(settings.data.translationTarget) } ?? false)
+            case .translate: isTranslated || shouldOfferTranslation || (detectedLanguage.map { !$0.hasPrefix(settings.data.translationTarget) } ?? false)
             case .previous, .next: canStep(-1) || canStep(1)
             default: true
             }
@@ -673,7 +754,7 @@ struct MessageDetailView: View {
                         let style = settings.data.detailStyle
                         if style != .text { Image(systemName: icon(for: action)) }
                         // Language-aware: shows which language the e-mail is in.
-                        if style == .icons, action == .translate, let lang = detectedLanguage, !showTranslation {
+                        if style == .icons, action == .translate, let lang = detectedLanguage, !isTranslated {
                             Text(verbatim: String(lang.prefix(2)).uppercased()).font(.caption2.weight(.bold))
                         }
                         if style != .icons {
@@ -751,7 +832,7 @@ struct MessageDetailView: View {
         }
         Section {
             Button {
-                let content = MailContent(showTranslation ? (message.translatedText ?? "") : message.bodyText)
+                let content = MailContent(isTranslated ? (message.translatedText ?? "") : message.bodyText)
                 SpeechReader.shared.toggle(showQuoted ? content.full : content.main)
             } label: {
                 Label("Read aloud", systemImage: "speaker.wave.2")
@@ -768,7 +849,7 @@ struct MessageDetailView: View {
             Button { perform(.conversation) } label: {
                 Label(bodyMode == .conversation ? "Show all" : "Conversation view", systemImage: "bubble.left.and.bubble.right")
             }
-            if message.htmlBody != nil && !showTranslation {
+            if message.htmlBody != nil && !isTranslated {
                 Button { bodyMode = effectiveMode == .reading ? .original : .reading } label: {
                     effectiveMode == .reading
                         ? Label("Original layout", systemImage: "doc.richtext")
@@ -845,6 +926,7 @@ struct MessageDetailView: View {
                 bodyMode = nil
                 readingStyleRaw = 0
                 showTranslation = false
+                showLayoutTranslation = false
                 showQuoted = false
             }
             toast = String(localized: "Default view")
@@ -884,7 +966,9 @@ struct MessageDetailView: View {
         }
         header += "<b>\(String(localized: "Date")):</b> \(date.htmlEscaped)</p><hr>"
         let body: String
-        if showTranslation, let t = message.translatedText {
+        if showLayoutTranslation, let html = message.translatedHTML {
+            body = html
+        } else if showTranslation, let t = message.translatedText {
             body = "<div style='white-space:pre-wrap'>\(t.htmlEscaped)</div>"
         } else if let html = message.htmlBody {
             body = html
@@ -901,10 +985,66 @@ struct MessageDetailView: View {
         controller.present(animated: true)
     }
 
+    static let rtlLanguages: Set<String> = ["fa", "ar", "he", "ur", "ps", "ku"]
+
+    /// First tap: the translation in the e-mail's own layout. Second: as large plain text. Third: the original.
     private func toggleTranslation() {
-        if showTranslation { showTranslation = false; return }
+        if showTranslation { withAnimation { showTranslation = false }; return }
+        if showLayoutTranslation {
+            if message.translatedText == nil, let html = message.translatedHTML { message.translatedText = html.strippedHTML }
+            withAnimation { showLayoutTranslation = false; showTranslation = true }
+            return
+        }
         let target = settings.data.translationTarget
-        if message.translatedText != nil, message.translatedLanguage == target { showTranslation = true; return }
+        if message.htmlBody != nil {
+            if message.translatedHTML != nil, message.translatedLanguage == target {
+                withAnimation { showLayoutTranslation = true }
+            } else {
+                translateLayout(to: target)
+            }
+            return
+        }
+        if message.translatedText != nil, message.translatedLanguage == target { withAnimation { showTranslation = true }; return }
+        translatePlain(to: target)
+    }
+
+    /// Translates only the text between the HTML tags, so tables, colours and pictures stay where they were.
+    private func translateLayout(to target: String) {
+        guard let html = message.htmlBody else { return }
+        let segments = HTMLTranslation.segments(html)
+        guard !segments.isEmpty else { translatePlain(to: target); return }
+        errorText = nil
+        busy = "Translating…"
+        let translator = TranslationService.shared.defaultTranslator
+        if translator?.kind == .apple {
+            pendingSegments = segments
+            appleRequest = AppleTranslationRequest(text: HTMLTranslation.joined(segments), target: target)
+            return
+        }
+        Task {
+            do {
+                let pieces: [String]
+                if translator == nil || translator?.kind == .ai {
+                    pieces = try await HTMLTranslation.translateWithAI(segments, to: target)
+                } else {
+                    let out = try await TranslationService.shared.translate(HTMLTranslation.joined(segments), to: target, using: translator)
+                    guard let lines = HTMLTranslation.split(out, count: segments.texts.count) else { throw HTMLTranslation.Failure.mismatch }
+                    pieces = lines
+                }
+                storeLayoutTranslation(try HTMLTranslation.rebuild(segments, translated: pieces), target: target)
+                busy = nil
+            } catch HTMLTranslation.Failure.mismatch {
+                // The service merged or split lines: the plain translation still works.
+                busy = nil
+                translatePlain(to: target)
+            } catch {
+                errorText = error.localizedDescription
+                busy = nil
+            }
+        }
+    }
+
+    private func translatePlain(to target: String) {
         errorText = nil
         busy = "Translating…"
         let translator = TranslationService.shared.defaultTranslator
@@ -920,8 +1060,31 @@ struct MessageDetailView: View {
         }
     }
 
+    /// Apple's translator answered: put the pieces back into the layout, or show the plain translation.
+    private func appleTranslated(_ text: String) {
+        guard let segments = pendingSegments else { storeTranslation(text); return }
+        pendingSegments = nil
+        let target = settings.data.translationTarget
+        if let lines = HTMLTranslation.split(text, count: segments.texts.count),
+           let html = try? HTMLTranslation.rebuild(segments, translated: lines) {
+            storeLayoutTranslation(html, target: target)
+        } else {
+            translatePlain(to: target)
+        }
+    }
+
+    private func storeLayoutTranslation(_ html: String, target: String) {
+        let styled = HTMLTranslation.styled(html, target: target)
+        message.translatedHTML = styled
+        message.translatedText = styled.strippedHTML
+        message.translatedLanguage = target
+        try? context.save()
+        withAnimation { showLayoutTranslation = true }
+    }
+
     private func storeTranslation(_ text: String) {
         message.translatedText = text
+        message.translatedHTML = nil
         message.translatedLanguage = settings.data.translationTarget
         try? context.save()
         withAnimation { showTranslation = true }
