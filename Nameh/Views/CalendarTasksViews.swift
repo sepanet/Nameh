@@ -503,10 +503,21 @@ struct TasksScreen: View {
                 }
                 .font(.caption)
                 if let subject = task.sourceSubject {
-                    Label(subject, systemImage: "envelope")
-                        .font(.caption)
-                        .lineLimit(1)
-                        .foregroundStyle(theme.secondaryText)
+                    if let uid = task.sourceMessageUID, let url = URL(string: DeepLink.mail(uid)) {
+                        // Tapping the e-mail line opens the e-mail; the rest of the row opens the task.
+                        Button { _ = NotificationRouter.shared.open(url) } label: {
+                            Label(subject, systemImage: "envelope")
+                                .font(.caption)
+                                .lineLimit(1)
+                                .foregroundStyle(theme.accent)
+                        }
+                        .buttonStyle(.borderless)
+                    } else {
+                        Label(subject, systemImage: "envelope")
+                            .font(.caption)
+                            .lineLimit(1)
+                            .foregroundStyle(theme.secondaryText)
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -664,7 +675,21 @@ struct TaskEditorSheet: View {
                 }
                 if let subject = draft.sourceSubject {
                     Section("From e-mail") {
-                        Label(subject, systemImage: "envelope")
+                        if let uid = draft.sourceUID, let url = URL(string: DeepLink.mail(uid)) {
+                            Button {
+                                dismiss()
+                                // Open after the sheet has gone, so the mail tab can show it.
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { _ = NotificationRouter.shared.open(url) }
+                            } label: {
+                                HStack {
+                                    Label(subject, systemImage: "envelope").foregroundStyle(theme.accent)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.forward.square").foregroundStyle(theme.accent)
+                                }
+                            }
+                        } else {
+                            Label(subject, systemImage: "envelope")
+                        }
                     }
                     .listRowBackground(theme.surface)
                 }

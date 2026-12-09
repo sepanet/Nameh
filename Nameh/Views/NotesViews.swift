@@ -44,10 +44,14 @@ struct NotesScreen: View {
     @Environment(SettingsStore.self) private var settings
     @State private var search = ""
     @State private var opened: Note?
+    @State private var showTrash = false
+
+    private var active: [Note] { notes.filter { $0.deletedAt == nil } }
+    private var trashed: [Note] { notes.filter { $0.deletedAt != nil } }
 
     private var shown: [Note] {
         let q = search.trimmed.persianNormalized
-        let list = q.isEmpty ? notes : notes.filter {
+        let list = q.isEmpty ? active : active.filter {
             $0.displayTitle.persianNormalized.localizedCaseInsensitiveContains(q) || $0.plainText.persianNormalized.localizedCaseInsensitiveContains(q)
         }
         return list.filter(\.pinned) + list.filter { !$0.pinned }
@@ -60,7 +64,7 @@ struct NotesScreen: View {
                     Button { opened = note } label: { row(note) }
                         .listRowBackground(theme.surface)
                         .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) { context.delete(note); try? context.save() } label: {
+                            Button(role: .destructive) { withAnimation { note.deletedAt = .now }; try? context.save() } label: {
                                 Label("Delete", systemImage: "trash")
                             }
                         }
@@ -74,7 +78,7 @@ struct NotesScreen: View {
             }
             .themedList(theme)
             .overlay {
-                if notes.isEmpty {
+                if active.isEmpty {
                     ContentUnavailableView {
                         Label("No notes yet", systemImage: "note.text")
                     } description: {
@@ -94,7 +98,18 @@ struct NotesScreen: View {
                     Button { newNote() } label: { Image(systemName: "square.and.pencil") }
                         .accessibilityLabel(Text("New note"))
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showTrash = true } label: {
+                        Image(systemName: trashed.isEmpty ? "trash" : "trash.fill")
+                    }
+                    .accessibilityLabel(Text("Recently deleted"))
+                }
             }
+            .sheet(isPresented: $showTrash) {
+                NotesTrashView(notes: trashed)
+                    .environment(\.theme, theme)
+            }
+            .onAppear(perform: purgeTrash)
             .navigationDestination(item: $opened) { note in
                 NoteEditorView(note: note,
                                neighbor: { step in neighbor(of: note, step: step) },
@@ -138,6 +153,17 @@ struct NotesScreen: View {
         context.insert(note)
         try? context.save()
         opened = note
+    }
+
+    /// Notes deleted longer ago than the chosen number of days are removed for good.
+    private func purgeTrash() {
+        let limit = Calendar.current.date(byAdding: .day, value: -max(1, settings.data.noteTrashDays), to: .now) ?? .now
+        var changed = false
+        for note in trashed where (note.deletedAt ?? .now) < limit {
+            context.delete(note)
+            changed = true
+        }
+        if changed { try? context.save() }
     }
 
     private func neighbor(of note: Note, step: Int) -> Note? {
@@ -251,10 +277,13 @@ struct NoteEditorView: View {
         }
         .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                context.delete(note)
+                save()
+                note.deletedAt = .now
                 try? context.save()
                 onClose()
             }
+        } message: {
+            Text("It goes to Recently deleted and can be restored there.")
         }
         .alert("Ask the AI", isPresented: $askingAI) {
             TextField("e.g. Make a shopping list from this", text: $aiPrompt)
@@ -455,5 +484,87 @@ struct NoteEditorView: View {
             catch { errorText = error.localizedDescription }
             translating = false
         }
+    }
+}
+
+
+// MARK: - Recently deleted
+
+struct NotesTrashView: View {
+    let notes: [Note]
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+    @Environment(SettingsStore.self) private var settings
+    @State private var confirmEmpty = false
+
+    var body: some View {
+        @Bindable var s = settings
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Delete for good after", selection: $s.data.noteTrashDays) {
+                        ForEach([7, 15, 30, 60], id: \.self) { Text("\($0) days").tag($0) }
+                    }
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    if notes.isEmpty {
+                        Text("Nothing here.").foregroundStyle(theme.secondaryText)
+                    }
+                    ForEach(notes.sorted { ($0.deletedAt ?? .now) > ($1.deletedAt ?? .now) }) { note in
+                        VStack(alignment: .leading, spacing: 3) {
+                            BidiText(note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
+                                .appFont(.headline).lineLimit(1)
+                            Text(daysLeft(note)).font(.caption).foregroundStyle(theme.secondaryText)
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button { restore(note) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
+                                .tint(.green)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) { context.delete(note); try? context.save() } label: {
+                                Label("Delete for good", systemImage: "trash")
+                            }
+                        }
+                        .contextMenu {
+                            Button { restore(note) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
+                            Button(role: .destructive) { context.delete(note); try? context.save() } label: {
+                                Label("Delete for good", systemImage: "trash")
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("Swipe right to restore, left to delete for good.")
+                }
+                .listRowBackground(theme.surface)
+            }
+            .themedList(theme)
+            .navigationTitle("Recently deleted")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Empty", role: .destructive) { confirmEmpty = true }.disabled(notes.isEmpty)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .confirmationDialog("Delete all these notes for good?", isPresented: $confirmEmpty, titleVisibility: .visible) {
+                Button("Delete for good", role: .destructive) {
+                    for note in notes { context.delete(note) }
+                    try? context.save()
+                }
+            }
+        }
+    }
+
+    private func restore(_ note: Note) {
+        withAnimation { note.deletedAt = nil }
+        try? context.save()
+    }
+
+    private func daysLeft(_ note: Note) -> String {
+        let end = Calendar.current.date(byAdding: .day, value: settings.data.noteTrashDays, to: note.deletedAt ?? .now) ?? .now
+        let days = max(0, Calendar.current.dateComponents([.day], from: .now, to: end).day ?? 0)
+        return String(localized: "Deleted for good in \(days) days")
     }
 }

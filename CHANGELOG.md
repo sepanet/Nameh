@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.4
+- Settings › About me (for the AI): who you are, what counts as your task, what summaries must keep and how you write. Used by summaries, task finding, replies, compose and the assistant. Task finding is also stricter by default (no newsletters, webinars, notifications or work for others).
+- Tasks made from an e-mail link back to it: tap the e-mail line in the task list or in the task editor to open the e-mail.
+- Assistant chat: repeated tool steps are shown as one line with counts ("Reading e-mail ×18").
+- Notes: deleting moves a note to Recently deleted (trash button in Notes); restore or delete for good; emptied automatically after 7/15/30/60 days (default 30).
+
 ## 4.3
 - Read aloud: separate speech rate for Persian/Arabic and for other languages.
 - Mail list filter redesigned: its own button; icon tiles; drag across months, weeks and hours to pick a range; presets for morning…night; sender suggestions only while typing; live count; a small "Filter: …" line under the title with ✕ to remove it. Older e-mails are fetched from the server until the filter's period is covered.

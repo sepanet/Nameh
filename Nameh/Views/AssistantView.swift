@@ -104,7 +104,12 @@ struct AssistantScreen: View {
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         if entries.isEmpty { emptyState }
-                        ForEach(entries) { bubble($0).id($0.id) }
+                        ForEach(chatItems) { item in
+                            switch item {
+                            case .entry(let entry): bubble(entry).id(entry.id)
+                            case .tools(let run): toolRun(run).id(run.id)
+                            }
+                        }
                         if busy {
                             HStack { ProgressView(); Spacer() }.padding(.horizontal).id("busy")
                         }
@@ -201,6 +206,54 @@ struct AssistantScreen: View {
                 }
             }
         }
+    }
+
+    /// Tool calls in a row are shown as one line with counts ("Reading e-mail ×18") instead of a long list.
+    private struct ToolRun {
+        let id: UUID
+        var counts: [(label: String, count: Int)]
+    }
+
+    private enum ChatItem: Identifiable {
+        case entry(ChatEntry)
+        case tools(ToolRun)
+        var id: UUID {
+            switch self {
+            case .entry(let e): e.id
+            case .tools(let r): r.id
+            }
+        }
+    }
+
+    private var chatItems: [ChatItem] {
+        var out: [ChatItem] = []
+        for e in entries {
+            guard e.kind == .tool else { out.append(.entry(e)); continue }
+            if case .tools(var run) = out.last {
+                if let i = run.counts.firstIndex(where: { $0.label == e.text }) {
+                    run.counts[i].count += 1
+                } else {
+                    run.counts.append((e.text, 1))
+                }
+                // The id follows the newest entry, so scrolling to the last entry still works.
+                out[out.count - 1] = .tools(ToolRun(id: e.id, counts: run.counts))
+            } else {
+                out.append(.tools(ToolRun(id: e.id, counts: [(e.text, 1)])))
+            }
+        }
+        return out
+    }
+
+    private func toolRun(_ run: ToolRun) -> some View {
+        Label {
+            Text(verbatim: run.counts.map { $0.count > 1 ? "\($0.label) ×\($0.count.formatted())" : $0.label }
+                .joined(separator: " · "))
+        } icon: {
+            Image(systemName: "wrench.and.screwdriver")
+        }
+        .font(.caption)
+        .foregroundStyle(theme.secondaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -373,8 +426,9 @@ struct AssistantScreen: View {
         • Mark, flag or move e-mails with update_email.
         • Tasks: list_tasks, create_task, update_task (complete or delete). Calendar: list_events, create_calendar_event.
         • Tool results give each e-mail, task and event a `link` (nameh://…). Whenever your answer mentions one of them, make it a Markdown link with exactly that URL, e.g. [Invoice from Acme](nameh://mail?id=…), so the user can tap to open it. Never invent or alter links.
+        • When asked to find the user's tasks in e-mails: only real action items for this user (not newsletters, ads, webinars, automatic notifications or work assigned to others). When you create a task from an e-mail, always pass its email_id so the task links back to it.
         Never invent e-mail content. After using tools, always finish with a short answer to the user.
-        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.
+        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.\(Prompts.profile(.tasks, .summaries, .writing))
         """
     }
 

@@ -48,6 +48,7 @@ struct SettingsScreen: View {
 
                 Section("Intelligence") {
                     NavigationLink { AIProvidersView() } label: { Label("AI providers", systemImage: "sparkles") }
+                    NavigationLink { AIProfileView() } label: { Label("About me (for the AI)", systemImage: "person.text.rectangle") }
                     NavigationLink { MCPServersView() } label: {
                         Label("MCP servers", systemImage: "point.3.connected.trianglepath.dotted")
                     }
@@ -323,4 +324,48 @@ struct CrashReportsView: View {
     }
 
     private func reload() { reports = CrashReports.all() }
+}
+
+// MARK: - About me (AI profile)
+
+struct AIProfileView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var s = settings
+        Form {
+            Section {
+                Text("The AI reads this before summarising, finding tasks and writing for you. Write in any language, as freely as you like. Nothing is sent anywhere except to your own AI provider, together with the request.")
+                    .font(.footnote).foregroundStyle(theme.secondaryText)
+            }
+            .listRowBackground(Color.clear)
+            field("Who I am", "person",
+                  "e.g. I work in the IT department of a library. I look after the ticket system and user permissions. My team is …",
+                  $s.data.profileAboutMe)
+            field("What counts as my task", "checklist",
+                  "e.g. Only tickets assigned to me or my group, requests addressed to me by name, deadlines from my manager. Ignore newsletters, webinars, vendor marketing and automatic notifications.",
+                  $s.data.profileTasks)
+            field("What summaries must keep", "text.badge.star",
+                  "e.g. Always keep ticket numbers, names, deadlines, amounts and who is waiting for an answer. Short, in Persian.",
+                  $s.data.profileSummaries)
+            field("How I write e-mails", "pencil.line",
+                  "e.g. German e-mails: friendly but formal, “Hallo …” to colleagues, “Viele Grüße”. Short paragraphs, no exaggerated politeness.",
+                  $s.data.profileWriting)
+        }
+        .scrollContentBackground(.hidden)
+        .background(theme.background.ignoresSafeArea())
+        .navigationTitle("About me (for the AI)")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func field(_ title: LocalizedStringKey, _ icon: String, _ example: LocalizedStringKey, _ text: Binding<String>) -> some View {
+        Section {
+            TextField(example, text: text, axis: .vertical)
+                .lineLimit(3...12)
+        } header: {
+            Label(title, systemImage: icon)
+        }
+        .listRowBackground(theme.surface)
+    }
 }

@@ -236,6 +236,8 @@ final class Note {
     var createdAt: Date
     var updatedAt: Date
     var pinned: Bool = false
+    /// Set when the note is moved to Recently deleted; it is removed for good after a few days.
+    var deletedAt: Date? = nil
 
     init(title: String = "", plainText: String = "", content: Data? = nil) {
         id = UUID()

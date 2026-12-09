@@ -845,3 +845,25 @@
 "Months – drag across to pick a range" = "Monate – zum Auswählen eines Bereichs darüberziehen";
 "Weeks of the year" = "Kalenderwochen";
 "%lld e-mails loaded match" = "%lld geladene E-Mails passen";
+
+/* 4.4 */
+"About me (for the AI)" = "Über mich (für die KI)";
+"The AI reads this before summarising, finding tasks and writing for you. Write in any language, as freely as you like. Nothing is sent anywhere except to your own AI provider, together with the request." = "Die KI liest das, bevor sie zusammenfasst, Aufgaben findet oder für dich schreibt. Schreib in jeder Sprache, so frei du willst. Es geht nur zusammen mit der Anfrage an deinen eigenen KI-Anbieter.";
+"Who I am" = "Wer ich bin";
+"What counts as my task" = "Was als meine Aufgabe zählt";
+"What summaries must keep" = "Was Zusammenfassungen enthalten müssen";
+"How I write e-mails" = "Wie ich E-Mails schreibe";
+"e.g. I work in the IT department of a library. I look after the ticket system and user permissions. My team is …" = "z. B. Ich arbeite in der IT einer Bibliothek und betreue das Ticketsystem und Benutzerrechte. Mein Team ist …";
+"e.g. Only tickets assigned to me or my group, requests addressed to me by name, deadlines from my manager. Ignore newsletters, webinars, vendor marketing and automatic notifications." = "z. B. Nur Tickets, die mir oder meiner Gruppe zugewiesen sind, Anfragen an mich persönlich, Fristen von meiner Chefin. Newsletter, Webinare, Werbung und automatische Benachrichtigungen ignorieren.";
+"e.g. Always keep ticket numbers, names, deadlines, amounts and who is waiting for an answer. Short, in Persian." = "z. B. Ticketnummern, Namen, Fristen, Beträge und wer auf Antwort wartet immer behalten. Kurz, auf Persisch.";
+"e.g. German e-mails: friendly but formal, “Hallo …” to colleagues, “Viele Grüße”. Short paragraphs, no exaggerated politeness." = "z. B. Deutsche E-Mails: freundlich, aber förmlich, „Hallo …“ an Kollegen, „Viele Grüße“. Kurze Absätze, keine übertriebene Höflichkeit.";
+"Recently deleted" = "Zuletzt gelöscht";
+"It goes to Recently deleted and can be restored there." = "Sie kommt in „Zuletzt gelöscht“ und kann dort wiederhergestellt werden.";
+"Delete for good after" = "Endgültig löschen nach";
+"%lld days" = "%lld Tagen";
+"Nothing here." = "Hier ist nichts.";
+"Delete for good" = "Endgültig löschen";
+"Swipe right to restore, left to delete for good." = "Nach rechts wischen zum Wiederherstellen, nach links zum endgültigen Löschen.";
+"Empty" = "Leeren";
+"Delete all these notes for good?" = "Alle diese Notizen endgültig löschen?";
+"Deleted for good in %lld days" = "Wird in %lld Tagen endgültig gelöscht";

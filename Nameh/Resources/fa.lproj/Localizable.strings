@@ -845,3 +845,25 @@
 "Months – drag across to pick a range" = "ماه‌ها – برای انتخاب بازه انگشت را روی آن‌ها بکشید";
 "Weeks of the year" = "هفته‌های سال";
 "%lld e-mails loaded match" = "%lld ایمیل از ایمیل‌های بارگیری‌شده مطابق است";
+
+/* 4.4 */
+"About me (for the AI)" = "دربارهٔ من (برای هوش مصنوعی)";
+"The AI reads this before summarising, finding tasks and writing for you. Write in any language, as freely as you like. Nothing is sent anywhere except to your own AI provider, together with the request." = "هوش مصنوعی پیش از خلاصه کردن، پیدا کردن کارها و نوشتن برای شما این‌ها را می‌خواند. به هر زبان و هر طور که راحت‌اید بنویسید. این متن فقط همراه درخواست به سرویس هوش مصنوعی خودتان فرستاده می‌شود.";
+"Who I am" = "من کی هستم";
+"What counts as my task" = "چه چیزی کارِ من حساب می‌شود";
+"What summaries must keep" = "خلاصه‌ها چه چیزی را نباید جا بیندازند";
+"How I write e-mails" = "چطور ایمیل می‌نویسم";
+"e.g. I work in the IT department of a library. I look after the ticket system and user permissions. My team is …" = "مثلاً: در بخش IT یک کتابخانه کار می‌کنم و مسئول سیستم تیکت و دسترسی کاربران هستم. همکارانم …";
+"e.g. Only tickets assigned to me or my group, requests addressed to me by name, deadlines from my manager. Ignore newsletters, webinars, vendor marketing and automatic notifications." = "مثلاً: فقط تیکت‌هایی که به من یا گروهم داده شده، درخواست‌هایی که با نام من است و مهلت‌هایی که مدیرم تعیین کرده. خبرنامه، وبینار، تبلیغات فروشنده‌ها و اعلان‌های خودکار را نادیده بگیر.";
+"e.g. Always keep ticket numbers, names, deadlines, amounts and who is waiting for an answer. Short, in Persian." = "مثلاً: شمارهٔ تیکت، نام‌ها، مهلت‌ها، مبلغ‌ها و اینکه چه کسی منتظر جواب است را همیشه نگه دار. کوتاه و به فارسی.";
+"e.g. German e-mails: friendly but formal, “Hallo …” to colleagues, “Viele Grüße”. Short paragraphs, no exaggerated politeness." = "مثلاً: ایمیل‌های آلمانی دوستانه ولی رسمی؛ به همکاران «Hallo …» و در آخر «Viele Grüße». پاراگراف‌های کوتاه، بدون تعارف زیاد.";
+"Recently deleted" = "حذف‌شده‌های اخیر";
+"It goes to Recently deleted and can be restored there." = "به «حذف‌شده‌های اخیر» می‌رود و از آنجا قابل بازگرداندن است.";
+"Delete for good after" = "حذف همیشگی پس از";
+"%lld days" = "%lld روز";
+"Nothing here." = "چیزی اینجا نیست.";
+"Delete for good" = "حذف همیشگی";
+"Swipe right to restore, left to delete for good." = "برای بازگرداندن به راست و برای حذف همیشگی به چپ بکشید.";
+"Empty" = "خالی کردن";
+"Delete all these notes for good?" = "همهٔ این یادداشت‌ها برای همیشه حذف شوند؟";
+"Deleted for good in %lld days" = "%lld روز دیگر برای همیشه حذف می‌شود";

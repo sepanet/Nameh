@@ -310,6 +310,14 @@ struct SettingsData: Codable, Equatable {
     /// iPhone: keep the app's tab bar visible while an e-mail is open.
     var tabBarInMessage = true
 
+    // "About me" for the AI: who the user is and what matters to them.
+    var profileAboutMe = ""
+    var profileTasks = ""
+    var profileSummaries = ""
+    var profileWriting = ""
+    /// Days a deleted note stays in Recently deleted.
+    var noteTrashDays = 30
+
     var googleClientID = ""
     var microsoftClientID = ""
     var microsoftRedirectURI = "nameh://oauth"
@@ -375,6 +383,11 @@ extension SettingsData {
         d.reverseSwipe = c.value(.reverseSwipe) ?? d.reverseSwipe
         d.pullDownToClose = c.value(.pullDownToClose) ?? d.pullDownToClose
         d.tabBarInMessage = c.value(.tabBarInMessage) ?? d.tabBarInMessage
+        d.profileAboutMe = c.value(.profileAboutMe) ?? d.profileAboutMe
+        d.profileTasks = c.value(.profileTasks) ?? d.profileTasks
+        d.profileSummaries = c.value(.profileSummaries) ?? d.profileSummaries
+        d.profileWriting = c.value(.profileWriting) ?? d.profileWriting
+        d.noteTrashDays = c.value(.noteTrashDays) ?? d.noteTrashDays
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

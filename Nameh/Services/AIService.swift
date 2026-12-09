@@ -16,6 +16,25 @@ struct ExtractedTask: Identifiable {
 }
 
 enum Prompts {
+    enum ProfilePart { case tasks, summaries, writing }
+
+    /// What the user wrote about themselves in Settings › AI › About me, for the parts that matter to this request.
+    @MainActor static func profile(_ parts: ProfilePart...) -> String {
+        let d = SettingsStore.shared.data
+        var out: [String] = []
+        if !d.profileAboutMe.trimmed.isEmpty { out.append("About the user (written by the user):\n\(d.profileAboutMe.trimmed)") }
+        if parts.contains(.tasks), !d.profileTasks.trimmed.isEmpty {
+            out.append("What the user counts as their task, and what to ignore (follow this strictly):\n\(d.profileTasks.trimmed)")
+        }
+        if parts.contains(.summaries), !d.profileSummaries.trimmed.isEmpty {
+            out.append("What the user wants in summaries and must not be left out:\n\(d.profileSummaries.trimmed)")
+        }
+        if parts.contains(.writing), !d.profileWriting.trimmed.isEmpty {
+            out.append("How the user writes e-mails (imitate this voice):\n\(d.profileWriting.trimmed)")
+        }
+        return out.isEmpty ? "" : "\n\n" + out.joined(separator: "\n\n")
+    }
+
     static func languageName(_ code: String) -> String {
         if code == "fa" { return "Persian (Farsi)" }
         return Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
@@ -96,7 +115,8 @@ final class AIService {
         let system = """
         You summarize e-mails for a busy reader. Answer in \(Prompts.languageName(language)).
         Give 2–4 short bullet points (use "• "), then one line starting with "→" stating what the reader needs to do, if anything.
-        No preamble.
+        The "→" line is only for things this reader must do themselves; write "→ Nothing to do" otherwise.
+        No preamble.\(Prompts.profile(.summaries, .tasks))
         """
         return try await ask((await describeWithAttachments(m)), system: system, maxTokens: 800)
     }
@@ -106,7 +126,7 @@ final class AIService {
             ?? "Write the reply in the same language as the original e-mail."
         let system = """
         You write e-mail replies on behalf of the user. \(langRule)
-        Match the tone of the original. Output only the reply body (greeting, text, sign-off), no subject line.
+        Match the tone of the original. Output only the reply body (greeting, text, sign-off), no subject line.\(Prompts.profile(.writing))
         """
         let prompt = (await describeWithAttachments(m)) + "\n\n---\nWhat the reply should say: " + (instruction.isEmpty ? "A helpful, polite reply." : instruction)
         return try await ask(prompt, system: system, maxTokens: 1500)
@@ -122,7 +142,7 @@ final class AIService {
         Subject: <subject line>
 
         <e-mail body with greeting, paragraphs and sign-off; no signature block>
-        Use plain text; "• " for bullet points. For Persian use correct ی/ک, zero-width non-joiners and Persian punctuation.
+        Use plain text; "• " for bullet points. For Persian use correct ی/ک, zero-width non-joiners and Persian punctuation.\(Prompts.profile(.writing))
         """
         var prompt = "What the e-mail should say:\n\(description)"
         if let existing, !existing.trimmed.isEmpty { prompt += "\n\nDraft the user has started (keep its intent):\n\(existing)" }
@@ -143,16 +163,19 @@ final class AIService {
         let system = """
         You are a careful writing assistant. Apply the instruction to the user's e-mail text.
         Keep its language unless the instruction says otherwise. Output only the rewritten text.
-        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.
+        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.\(Prompts.profile(.writing))
         """
         return try await ask("Instruction: \(instruction)\n\nText:\n\(text)", system: system, maxTokens: 3000)
     }
 
     func extractTasks(from m: MailMessage, language: String) async throws -> [ExtractedTask] {
         let system = """
-        Extract concrete action items for the e-mail's recipient. Today is \(Prompts.now()).
+        Extract concrete action items that the user personally has to do because of this e-mail. Today is \(Prompts.now()).
+        Be strict: newsletters, marketing, webinars and events the user did not ask about, automatic notifications,
+        tasks assigned to other people, and things that are only "for information" are NOT the user's tasks.
+        When in doubt, leave it out; most e-mails contain no task for the user.
         Respond ONLY with a JSON array: [{"title": string, "due": ISO-8601 date-time or null, "notes": string or null}].
-        Write titles in \(Prompts.languageName(language)), short and starting with a verb. Return [] when there are none.
+        Write titles in \(Prompts.languageName(language)), short and starting with a verb. Return [] when there are none.\(Prompts.profile(.tasks))
         """
         let text = try await ask((await describeWithAttachments(m)), system: system, maxTokens: 1500)
         guard let start = text.firstIndex(of: "["), let end = text.lastIndex(of: "]"),
