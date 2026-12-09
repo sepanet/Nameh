@@ -1,7 +1,7 @@
 "CFBundleDisplayName" = "Nameh";
 "NSCalendarsFullAccessUsageDescription" = "«نامه» تقویم‌های شما را نشان می‌دهد و رویدادهایی را که از ایمیل‌ها می‌سازید به آن می‌افزاید.";
 "NSRemindersFullAccessUsageDescription" = "«نامه» می‌تواند کارهایی را که از ایمیل‌ها ساخته‌اید با یادآورها همگام کند.";
-"NSLocalNetworkUsageDescription" = "برای دسترسی به مدل‌های هوش مصنوعی یا سرورهای MCP در شبکهٔ محلی شما.";
+"NSLocalNetworkUsageDescription" = "برای دسترسی به مدل‌های AI یا سرورهای MCP در شبکهٔ محلی شما.";
 "NSMicrophoneUsageDescription" = "«نامه» وقتی دکمهٔ میکروفون را بزنید گوش می‌دهد تا بگویید دستیار چه بنویسد.";
 "NSSpeechRecognitionUsageDescription" = "«نامه» گفتهٔ شما را برای دستیار و پیش‌نویس ایمیل به متن تبدیل می‌کند.";
 "NSPhotoLibraryUsageDescription" = "«نامه» عکس‌هایی را که انتخاب می‌کنید به ایمیل اضافه می‌کند.";

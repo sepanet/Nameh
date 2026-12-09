@@ -32,6 +32,7 @@ struct MessageDetailView: View {
     @State private var composing: ComposeContext?
     @State private var showComments = false
     @State private var showDetails = false
+    @State private var showTechnical = false
     @State private var taskDraft: TaskDraft?
     @State private var showEventEditor = false
     @State private var webHeight: CGFloat = 300
@@ -251,6 +252,7 @@ struct MessageDetailView: View {
         .composer(item: $composing)
         .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { go(to: moveTarget) } }
         .sheet(isPresented: $showComments) { CommentsSheet(message: message) }
+        .sheet(isPresented: $showTechnical) { TechnicalDetailsSheet(message: message).environment(\.theme, theme) }
         .sheet(isPresented: $showTags) { TagPickerSheet(message: message) }
         .sheet(item: $settingsPage) { page in
             NavigationStack {
@@ -289,40 +291,79 @@ struct MessageDetailView: View {
                     .buttonStyle(.plain)
             }
 
-            HStack(alignment: .center, spacing: 12) {
-                Avatar(name: message.senderDisplay, email: message.fromAddress, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: message.senderDisplay).appFont(.headline)
-                    Text(verbatim: message.fromAddress.isolatedLTR)
+            // Names and addresses are mostly Latin: sender and addresses run left to right in every language.
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    Avatar(name: message.senderDisplay, email: message.fromAddress, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: message.senderDisplay).appFont(.headline)
+                        Text(verbatim: message.fromAddress)
+                            .font(.footnote)
+                            .foregroundStyle(theme.secondaryText)
+                            .textSelection(.enabled)
+                    }
+                    Spacer()
+                    Text(settings.format(message.date, date: .abbreviated, time: .shortened))
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryText)
-                        .textSelection(.enabled)
+                        .multilineTextAlignment(.trailing)
                 }
-                Spacer()
-                Text(settings.format(message.date, date: .abbreviated, time: .shortened))
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryText)
-                    .multilineTextAlignment(.trailing)
-            }
 
-            DisclosureGroup(isExpanded: $showDetails) {
-                VStack(alignment: .leading, spacing: 6) {
-                    addressRow("To", message.toAddresses)
-                    if !message.ccAddresses.isEmpty { addressRow("Cc", message.ccAddresses) }
+                HStack(alignment: .top, spacing: 8) {
+                    DisclosureGroup(isExpanded: $showDetails) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            addressRow("From", ["\(message.senderDisplay) <\(message.fromAddress)>"])
+                            addressRow("To", message.toAddresses)
+                            if !message.ccAddresses.isEmpty { addressRow("Cc", message.ccAddresses) }
+                        }
+                        .padding(.top, 6)
+                    } label: {
+                        Text(verbatim: "Details").font(.footnote).foregroundStyle(theme.secondaryText)
+                    }
+                    .tint(theme.secondaryText)
+                    headerBadges
                 }
-                .padding(.top, 6)
-            } label: {
-                Text("Details").font(.footnote).foregroundStyle(theme.secondaryText)
             }
-            .tint(theme.secondaryText)
+            .environment(\.layoutDirection, .leftToRight)
             Divider().overlay(theme.separator)
         }
     }
 
-    private func addressRow(_ label: LocalizedStringKey, _ addresses: [String]) -> some View {
+    /// Signature state and the button for the technical details, small and out of the way.
+    @ViewBuilder
+    private var headerBadges: some View {
+        let info = mail.technical[message.uid]
+        if let signature = info?.signature {
+            Button { showTechnical = true } label: {
+                Image(systemName: signature.symbol)
+                    .font(.footnote)
+                    .foregroundStyle(signature.color)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(signature.title))
+            .help(Text(signature.title))
+        }
+        if info?.encrypted == true {
+            Image(systemName: "lock.fill").font(.footnote).foregroundStyle(theme.secondaryText)
+                .accessibilityLabel(Text("Encrypted"))
+        }
+        Button { showTechnical = true } label: {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.caption2.weight(.semibold))
+                .padding(5)
+                .background(theme.surface, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.secondaryText)
+        .accessibilityLabel(Text("Technical details"))
+        .help(Text("Technical details"))
+    }
+
+    private func addressRow(_ label: String, _ addresses: [String]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).font(.footnote.weight(.semibold)).foregroundStyle(theme.secondaryText)
-            Text(verbatim: addresses.map(\.isolatedLTR).joined(separator: ", "))
+            Text(verbatim: label).font(.footnote.weight(.semibold)).foregroundStyle(theme.secondaryText)
+                .frame(minWidth: 34, alignment: .leading)
+            Text(verbatim: addresses.joined(separator: ", "))
                 .font(.footnote)
                 .textSelection(.enabled)
         }

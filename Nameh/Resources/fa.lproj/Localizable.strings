@@ -6,7 +6,7 @@
 "Account color" = "رنگ حساب";
 "Accounts" = "حساب‌ها";
 "Add account" = "افزودن حساب";
-"Add an AI provider in Settings › AI providers." = "در تنظیمات › سرویس‌های هوش مصنوعی یک سرویس اضافه کنید.";
+"Add an AI provider in Settings › AI providers." = "در تنظیمات › سرویس‌های AI یک سرویس اضافه کنید.";
 "Add an e-mail account from the Mailboxes list to get started." = "برای شروع، از فهرست صندوق‌ها یک حساب ایمیل اضافه کنید.";
 "Add comment" = "افزودن یادداشت";
 "Add dictionary" = "افزودن فرهنگ لغت";
@@ -18,11 +18,11 @@
 "Adding to calendar" = "افزودن به تقویم";
 "Address with {q}" = "نشانی با {q}";
 "Advanced: OAuth apps" = "پیشرفته: برنامه‌های OAuth";
-"AI" = "هوش مصنوعی";
+"AI" = "AI";
 "AI explain" = "توضیح هوشمند";
-"AI model (best quality)" = "مدل هوش مصنوعی (بهترین کیفیت)";
-"AI providers" = "سرویس‌های هوش مصنوعی";
-"AI translation gives the most natural Persian (correct half-spaces and punctuation). Apple's on-device engine is private but supports fewer languages." = "ترجمهٔ هوش مصنوعی طبیعی‌ترین فارسی را با نیم‌فاصله و نشانه‌گذاری درست می‌دهد. موتور داخلی اپل کاملاً خصوصی است ولی زبان‌های کمتری را پشتیبانی می‌کند.";
+"AI model (best quality)" = "مدل AI (بهترین کیفیت)";
+"AI providers" = "سرویس‌های AI";
+"AI translation gives the most natural Persian (correct half-spaces and punctuation). Apple's on-device engine is private but supports fewer languages." = "ترجمهٔ AI طبیعی‌ترین فارسی را با نیم‌فاصله و نشانه‌گذاری درست می‌دهد. موتور داخلی اپل کاملاً خصوصی است ولی زبان‌های کمتری را پشتیبانی می‌کند.";
 "All day" = "تمام روز";
 "All Inboxes" = "همهٔ صندوق‌های ورودی";
 "All Mail" = "همهٔ نامه‌ها";
@@ -218,7 +218,7 @@
 "Reminders access is not allowed." = "دسترسی به یادآورها داده نشده است.";
 "Reply" = "پاسخ";
 "Reply all" = "پاسخ به همه";
-"Reply with AI" = "پاسخ با هوش مصنوعی";
+"Reply with AI" = "پاسخ با AI";
 "Restore default dictionaries" = "بازگردانی فرهنگ‌های پیش‌فرض";
 "Rounded" = "گرد";
 "Save" = "ذخیره";
@@ -262,7 +262,7 @@
 "Test connection" = "آزمایش اتصال";
 "Text" = "متن";
 "Text size" = "اندازهٔ متن";
-"The AI model returned an empty answer." = "مدل هوش مصنوعی پاسخ خالی برگرداند.";
+"The AI model returned an empty answer." = "مدل AI پاسخ خالی برگرداند.";
 "The MCP server did not answer." = "سرور MCP پاسخی نداد.";
 "The server closed the connection." = "سرور اتصال را بست.";
 "Themes" = "پوسته‌ها";
@@ -300,8 +300,8 @@
 "Write" = "بنویس";
 "Write a comment" = "یادداشتی بنویسید";
 "Write a complete e-mail based on this description: %@" = "بر اساس این توضیح یک ایمیل کامل بنویس: %@";
-"Write with AI" = "نوشتن با هوش مصنوعی";
-"Write with AI…" = "نوشتن با هوش مصنوعی…";
+"Write with AI" = "نوشتن با AI";
+"Write with AI…" = "نوشتن با AI…";
 "Writing reply…" = "در حال نوشتن پاسخ…";
 "Written in %@" = "نوشته‌شده به %@";
 "You'll be taken to the provider's secure sign-in page. Nameh never sees your password." = "به صفحهٔ امن ورود سرویس‌دهنده منتقل می‌شوید؛ «نامه» هرگز گذرواژهٔ شما را نمی‌بیند.";
@@ -312,7 +312,7 @@
 "E-mail (optional, raises the daily limit)" = "ایمیل (اختیاری، سقف روزانه را بالا می‌برد)";
 "API key (Api-Key …)" = "کلید API (Api-Key …)";
 "API key (if the server needs one)" = "کلید API (اگر سرور لازم دارد)";
-"Uses your default AI provider. Best Persian quality: correct half-spaces and punctuation." = "از سرویس هوش مصنوعی پیش‌فرض شما استفاده می‌کند. بهترین کیفیت فارسی: نیم‌فاصله و نشانه‌گذاری درست.";
+"Uses your default AI provider. Best Persian quality: correct half-spaces and punctuation." = "از سرویس AI پیش‌فرض شما استفاده می‌کند. بهترین کیفیت فارسی: نیم‌فاصله و نشانه‌گذاری درست.";
 "Runs privately on the device (iOS 18+). Persian is not supported by Apple yet." = "به‌صورت خصوصی روی خود دستگاه اجرا می‌شود (iOS 18 به بالا). اپل هنوز از فارسی پشتیبانی نمی‌کند.";
 "Free public endpoint used by many translator apps. No account needed, but it is unofficial and may be rate-limited." = "سرویس عمومی رایگانی که بسیاری از برنامه‌های مترجم از آن استفاده می‌کنند. حساب کاربری لازم نیست، ولی رسمی نیست و ممکن است محدودیت تعداد درخواست داشته باشد.";
 "Free open-source front end for Google Translate. You can enter another Lingva instance." = "رابط متن‌باز و رایگان برای مترجم گوگل. می‌توانید نشانی سرور Lingva دیگری وارد کنید.";
@@ -342,7 +342,7 @@
 "Copy" = "کپی";
 "Translate button uses" = "دکمهٔ «ترجمه» از این استفاده کند";
 "Automatic (first in list)" = "خودکار (اولین مورد فهرست)";
-"AI translation gives the most natural Persian (correct half-spaces and punctuation). Selecting text and choosing Translate shows the result of every enabled service side by side." = "ترجمه با هوش مصنوعی طبیعی‌ترین فارسی را می‌دهد (نیم‌فاصله و نشانه‌گذاری درست). با انتخاب متن و زدن «ترجمه»، نتیجهٔ همهٔ سرویس‌های فعال کنار هم نمایش داده می‌شود.";
+"AI translation gives the most natural Persian (correct half-spaces and punctuation). Selecting text and choosing Translate shows the result of every enabled service side by side." = "ترجمه با AI طبیعی‌ترین فارسی را می‌دهد (نیم‌فاصله و نشانه‌گذاری درست). با انتخاب متن و زدن «ترجمه»، نتیجهٔ همهٔ سرویس‌های فعال کنار هم نمایش داده می‌شود.";
 "Apple Intelligence needs iOS 26 on a device that supports it." = "Apple Intelligence به iOS 26 و دستگاهی که از آن پشتیبانی کند نیاز دارد.";
 "This device does not support Apple Intelligence." = "این دستگاه از Apple Intelligence پشتیبانی نمی‌کند.";
 "Turn on Apple Intelligence in the iOS Settings app." = "Apple Intelligence را در برنامهٔ تنظیمات iOS روشن کنید.";
@@ -415,22 +415,22 @@
 "2 lines" = "۲ خط";
 "3 lines" = "۳ خط";
 "View options" = "گزینه‌های نمایش";
-"New with AI" = "پیام جدید با هوش مصنوعی";
-"Long-press for a new message written with AI" = "برای نوشتن پیام با هوش مصنوعی، نگه دارید";
+"New with AI" = "پیام جدید با AI";
+"Long-press for a new message written with AI" = "برای نوشتن پیام با AI، نگه دارید";
 "Edit draft" = "ویرایش پیش‌نویس";
 "Writing…" = "در حال نوشتن…";
 "Save this message as a draft?" = "این پیام به عنوان پیش‌نویس ذخیره شود؟";
 "Save draft" = "ذخیره به عنوان پیش‌نویس";
 "Saved" = "ذخیره شد";
 "Keep editing" = "ادامهٔ ویرایش";
-"Start with AI" = "شروع با هوش مصنوعی";
-"Say or type what you want; the AI writes the e-mail." = "بگویید یا بنویسید چه می‌خواهید؛ هوش مصنوعی ایمیل را می‌نویسد.";
+"Start with AI" = "شروع با AI";
+"Say or type what you want; the AI writes the e-mail." = "بگویید یا بنویسید چه می‌خواهید؛ AI ایمیل را می‌نویسد.";
 "Remove" = "حذف";
 "Insert picture" = "درج عکس";
 "Attach file" = "پیوست فایل";
 "Formatting" = "قالب‌بندی";
 "Tap the microphone and speak" = "میکروفون را بزنید و صحبت کنید";
-"The AI also uses what you have already written." = "هوش مصنوعی از آنچه تا حالا نوشته‌اید هم استفاده می‌کند.";
+"The AI also uses what you have already written." = "AI از آنچه تا حالا نوشته‌اید هم استفاده می‌کند.";
 "What should the e-mail say?" = "ایمیل چه بگوید؟";
 "e.g. Ask Sara for the March invoice, politely" = "مثلاً: مؤدبانه از سارا فاکتور اسفند را بخواه";
 "e.g. Thank them and say I can come on Tuesday" = "مثلاً: تشکر کن و بگو سه‌شنبه می‌توانم بیایم";
@@ -475,7 +475,7 @@
 "Voice input" = "ورودی صوتی";
 "OK" = "باشه";
 "Microphone access is off. Turn it on in Settings › Nameh." = "دسترسی به میکروفون خاموش است. آن را در «تنظیمات › Nameh» روشن کنید.";
-"Voice input for this language needs an OpenAI or Groq key (Settings › AI or Read aloud)." = "ورودی صوتی برای این زبان به کلید OpenAI یا Groq نیاز دارد (تنظیمات › هوش مصنوعی یا خواندن با صدا). Groq رایگان است.";
+"Voice input for this language needs an OpenAI or Groq key (Settings › AI or Read aloud)." = "ورودی صوتی برای این زبان به کلید OpenAI یا Groq نیاز دارد (تنظیمات › AI یا خواندن با صدا). Groq رایگان است.";
 
 /* Paging, sender search */
 "Load older messages" = "بارگیری پیام‌های قدیمی‌تر";
@@ -521,7 +521,7 @@
 "Microsoft Edge voice (free, online, Persian)" = "صدای Microsoft Edge (رایگان، آنلاین، فارسی)";
 "Google voice (free, online, no Persian)" = "صدای گوگل (رایگان، آنلاین، بدون فارسی)";
 "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility." = "صدای رایگان گوگل این زبان را ندارد. در «تنظیمات › خوانایی و دسترس‌پذیری» صدای Microsoft Edge را انتخاب کنید.";
-"iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian." = "iOS صدای فارسی ندارد. حالت «خودکار» اگر صدای iOS برای آن زبان باشد از آن استفاده می‌کند؛ وگرنه اگر کلید Azure یا OpenAI وارد کرده باشید (کلید OpenAI در بخش سرویس‌های هوش مصنوعی هم کافی است) از آن‌ها، و در غیر این صورت از صداهای عصبی رایگان Microsoft Edge که فارسی هم دارند. صدای رایگان گوگل فارسی ندارد.";
+"iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian." = "iOS صدای فارسی ندارد. حالت «خودکار» اگر صدای iOS برای آن زبان باشد از آن استفاده می‌کند؛ وگرنه اگر کلید Azure یا OpenAI وارد کرده باشید (کلید OpenAI در بخش سرویس‌های AI هم کافی است) از آن‌ها، و در غیر این صورت از صداهای عصبی رایگان Microsoft Edge که فارسی هم دارند. صدای رایگان گوگل فارسی ندارد.";
 
 /* Attachments, e-mail buttons */
 "Reading attachment" = "خواندن پیوست";
@@ -702,7 +702,7 @@
 "Tag name" = "نام برچسب";
 "Tags" = "برچسب‌ها";
 "Tags are saved on the mail server, so other devices and mail programs see them too: IMAP keywords (the first five match Thunderbird), Gmail labels, Outlook categories. POP3 accounts keep tags only on this device." = "برچسب‌ها روی سرور ایمیل ذخیره می‌شوند تا دستگاه‌ها و برنامه‌های دیگر هم آن‌ها را ببینند: کلیدواژه‌های IMAP (پنج‌تای اول با Thunderbird یکی است)، برچسب‌های Gmail و دسته‌های Outlook. حساب‌های POP3 برچسب‌ها را فقط روی همین دستگاه نگه می‌دارند.";
-"Tell the AI what to change…" = "به هوش مصنوعی بگویید چه چیزی را تغییر دهد…";
+"Tell the AI what to change…" = "به AI بگویید چه چیزی را تغییر دهد…";
 "The message disappears at once, but the server is only changed when the time is up." = "پیام بلافاصله از فهرست می‌رود، ولی سرور فقط وقتی زمان تمام شد تغییر می‌کند.";
 "Top" = "بالا";
 "Translation settings" = "تنظیمات ترجمه";
@@ -720,11 +720,11 @@
 "Previous" = "قبلی";
 
 /* 4.0 */
-"AI summary" = "خلاصهٔ هوش مصنوعی";
+"AI summary" = "خلاصهٔ AI";
 "Add a summary" = "افزودن خلاصه";
 "Add below" = "افزودن در پایین";
-"Ask the AI" = "از هوش مصنوعی بخواهید";
-"Ask the AI…" = "از هوش مصنوعی بخواهید…";
+"Ask the AI" = "از AI بخواهید";
+"Ask the AI…" = "از AI بخواهید…";
 "Both" = "هر دو";
 "Closed envelope before the name" = "پاکت بسته کنار نام";
 "Continue writing" = "ادامهٔ نوشتن";
@@ -756,10 +756,10 @@
 "Show tags in the list" = "نمایش برچسب‌ها در فهرست";
 "Swipe left/right for next and previous" = "کشیدن به چپ/راست برای ایمیل بعدی و قبلی";
 "Tasks & notes" = "کارها و یادداشت‌ها";
-"The AI uses your note and your request together." = "هوش مصنوعی یادداشت شما و درخواستتان را با هم در نظر می‌گیرد.";
+"The AI uses your note and your request together." = "AI یادداشت شما و درخواستتان را با هم در نظر می‌گیرد.";
 "Unread mark" = "نشانهٔ نخوانده";
 "Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap." = "در ایمیل باز و در یادداشت‌ها کار می‌کند. بالای صفحه آن‌قدر به پایین بکشید تا لرزش کوچکی حس کنید.";
-"Write, dictate in Persian or any language, format, translate and let the AI help." = "بنویسید، به فارسی یا هر زبانی دیکته کنید، قالب‌بندی و ترجمه کنید و از هوش مصنوعی کمک بگیرید.";
+"Write, dictate in Persian or any language, format, translate and let the AI help." = "بنویسید، به فارسی یا هر زبانی دیکته کنید، قالب‌بندی و ترجمه کنید و از AI کمک بگیرید.";
 "Your notes" = "یادداشت‌های شما";
 "e.g. Make a shopping list from this" = "مثلاً از این یک فهرست خرید بساز";
 "Pin" = "سنجاق";
@@ -847,8 +847,8 @@
 "%lld e-mails loaded match" = "%lld ایمیل از ایمیل‌های بارگیری‌شده مطابق است";
 
 /* 4.4 */
-"About me (for the AI)" = "دربارهٔ من (برای هوش مصنوعی)";
-"The AI reads this before summarising, finding tasks and writing for you. Write in any language, as freely as you like. Nothing is sent anywhere except to your own AI provider, together with the request." = "هوش مصنوعی پیش از خلاصه کردن، پیدا کردن کارها و نوشتن برای شما این‌ها را می‌خواند. به هر زبان و هر طور که راحت‌اید بنویسید. این متن فقط همراه درخواست به سرویس هوش مصنوعی خودتان فرستاده می‌شود.";
+"About me (for the AI)" = "دربارهٔ من (برای AI)";
+"The AI reads this before summarising, finding tasks and writing for you. Write in any language, as freely as you like. Nothing is sent anywhere except to your own AI provider, together with the request." = "AI پیش از خلاصه کردن، پیدا کردن کارها و نوشتن برای شما این‌ها را می‌خواند. به هر زبان و هر طور که راحت‌اید بنویسید. این متن فقط همراه درخواست به سرویس AI خودتان فرستاده می‌شود.";
 "Who I am" = "من کی هستم";
 "What counts as my task" = "چه چیزی کارِ من حساب می‌شود";
 "What summaries must keep" = "خلاصه‌ها چه چیزی را نباید جا بیندازند";
@@ -876,9 +876,9 @@
 "Nothing planned in this period." = "در این بازه برنامه‌ای نیست.";
 "Less" = "کمتر";
 "Account settings" = "تنظیمات حساب";
-"AI may read these e-mails" = "هوش مصنوعی اجازهٔ خواندن این ایمیل‌ها را دارد";
-"When off, the assistant, summaries, reply drafts, task suggestions and the AI memory leave this account's e-mails alone." = "اگر خاموش باشد، دستیار، خلاصه‌ها، پیش‌نویس پاسخ، پیشنهاد کارها و حافظهٔ هوش مصنوعی به ایمیل‌های این حساب دست نمی‌زنند.";
-"AI has no access to this account's e-mails." = "هوش مصنوعی به ایمیل‌های این حساب دسترسی ندارد.";
+"AI may read these e-mails" = "AI اجازهٔ خواندن این ایمیل‌ها را دارد";
+"When off, the assistant, summaries, reply drafts, task suggestions and the AI memory leave this account's e-mails alone." = "اگر خاموش باشد، دستیار، خلاصه‌ها، پیش‌نویس پاسخ، پیشنهاد کارها و حافظهٔ AI به ایمیل‌های این حساب دست نمی‌زنند.";
+"AI has no access to this account's e-mails." = "AI به ایمیل‌های این حساب دسترسی ندارد.";
 "Account not found" = "حساب پیدا نشد";
 "Reports" = "گزارش‌ها";
 "Other" = "دیگر";
@@ -904,7 +904,7 @@
 "Longest focused stretch: %@ (%@)." = "طولانی‌ترین تمرکز: %@ (%@).";
 "No scattered stretches – your time came in calm blocks." = "بازهٔ پراکنده‌ای نبود؛ وقتتان در بلوک‌های آرام گذشت.";
 "Scattered: %@ – %@, %lld switches between categories." = "پراکنده: %@ تا %@، %lld بار جابه‌جایی بین دسته‌ها.";
-"Analyse with AI" = "تحلیل با هوش مصنوعی";
+"Analyse with AI" = "تحلیل با AI";
 "Analyse again" = "تحلیل دوباره";
 "Insights" = "برداشت‌ها";
 "Work %@" = "کار %@";
@@ -915,17 +915,17 @@
 "Delete entry" = "حذف مورد";
 "Edit entry" = "ویرایش مورد";
 "e.g. Worked on the report from 9 to 12, lunch with Sara, then e-mails until 3, gym at 6…" = "مثلاً: از ۹ تا ۱۲ روی گزارش کار کردم، ناهار با سارا، بعد تا ۳ ایمیل، ساعت ۶ باشگاه…";
-"The AI turns this into entries with times and categories. You can edit them afterwards." = "هوش مصنوعی این را به موردهایی با زمان و دسته تبدیل می‌کند. بعداً می‌توانید ویرایششان کنید.";
+"The AI turns this into entries with times and categories. You can edit them afterwards." = "AI این را به موردهایی با زمان و دسته تبدیل می‌کند. بعداً می‌توانید ویرایششان کنید.";
 "Create" = "ساختن";
-"The AI answer could not be read. Try again." = "پاسخ هوش مصنوعی خوانده نشد. دوباره امتحان کنید.";
+"The AI answer could not be read. Try again." = "پاسخ AI خوانده نشد. دوباره امتحان کنید.";
 "No entries found in the text." = "در متن موردی پیدا نشد.";
 "Add category" = "افزودن دسته";
 "The first category is the default. The kind tells the report what counts as work and what as life and fun." = "دستهٔ اول پیش‌فرض است. «نوع» به گزارش می‌گوید چه چیزی کار و چه چیزی زندگی و تفریح حساب شود.";
-"AI analysis of my reports" = "تحلیل گزارش‌هایم با هوش مصنوعی";
-"Describe my day with AI" = "تعریف روزم با هوش مصنوعی";
+"AI analysis of my reports" = "تحلیل گزارش‌هایم با AI";
+"Describe my day with AI" = "تعریف روزم با AI";
 "Only what you logged in Reports is sent, and only when you tap the button." = "فقط چیزهایی که در گزارش‌ها ثبت کرده‌اید فرستاده می‌شود، و فقط وقتی دکمه را بزنید.";
-"AI memory & suggestions" = "حافظهٔ هوش مصنوعی و پیشنهادها";
-"Let the AI build a memory" = "هوش مصنوعی حافظه بسازد";
+"AI memory & suggestions" = "حافظهٔ AI و پیشنهادها";
+"Let the AI build a memory" = "AI حافظه بسازد";
 "Review" = "مرور";
 "Only when the app opens" = "فقط وقتی برنامه باز می‌شود";
 "Every %lld hours" = "هر %lld ساعت";
@@ -934,21 +934,21 @@
 "Sources" = "منابع";
 "Review now" = "همین حالا مرور کن";
 "Last review" = "آخرین مرور";
-"Accounts where the AI may not read e-mails are always skipped." = "حساب‌هایی که هوش مصنوعی اجازهٔ خواندن ایمیلشان را ندارد همیشه کنار گذاشته می‌شوند.";
-"Add something the AI should know" = "چیزی که هوش مصنوعی باید بداند اضافه کنید";
+"Accounts where the AI may not read e-mails are always skipped." = "حساب‌هایی که AI اجازهٔ خواندن ایمیلشان را ندارد همیشه کنار گذاشته می‌شوند.";
+"Add something the AI should know" = "چیزی که AI باید بداند اضافه کنید";
 "Nothing remembered yet." = "هنوز چیزی به خاطر سپرده نشده.";
-"What the AI remembers (%lld)" = "آنچه هوش مصنوعی به خاطر دارد (%lld)";
-"Tap to edit, swipe to delete. Items you write or edit are pinned and the AI never changes them." = "برای ویرایش بزنید، برای حذف بکشید. مواردی که خودتان بنویسید یا ویرایش کنید سنجاق می‌شوند و هوش مصنوعی هرگز تغییرشان نمی‌دهد.";
+"What the AI remembers (%lld)" = "آنچه AI به خاطر دارد (%lld)";
+"Tap to edit, swipe to delete. Items you write or edit are pinned and the AI never changes them." = "برای ویرایش بزنید، برای حذف بکشید. مواردی که خودتان بنویسید یا ویرایش کنید سنجاق می‌شوند و AI هرگز تغییرشان نمی‌دهد.";
 "Forget everything" = "همه چیز را فراموش کن";
-"AI memory" = "حافظهٔ هوش مصنوعی";
-"Forget everything the AI remembers?" = "هر چه هوش مصنوعی به خاطر دارد فراموش شود؟";
+"AI memory" = "حافظهٔ AI";
+"Forget everything the AI remembers?" = "هر چه AI به خاطر دارد فراموش شود؟";
 "Memory" = "حافظه";
 "Edit memory" = "ویرایش حافظه";
-"Suggested by AI" = "پیشنهاد هوش مصنوعی";
+"Suggested by AI" = "پیشنهاد AI";
 "Add task" = "افزودن کار";
 "Dismiss" = "رد کردن";
 "Task suggestions" = "پیشنهاد کارها";
-"The AI answer could not be read." = "پاسخ هوش مصنوعی خوانده نشد.";
+"The AI answer could not be read." = "پاسخ AI خوانده نشد.";
 
 /* 5.1 */
 "Username (if not the e-mail address)" = "نام کاربری (اگر با ایمیل فرق دارد)";
@@ -958,7 +958,7 @@
 "Show tags in the folder list" = "نمایش برچسب‌ها در فهرست پوشه‌ها";
 "Cancelled" = "لغوشده";
 "Cancel task" = "لغو کار";
-"AI settings" = "تنظیمات هوش مصنوعی";
+"AI settings" = "تنظیمات AI";
 "Select tasks" = "انتخاب کارها";
 "Suggest tasks" = "پیشنهاد کار";
 "No new task suggestions." = "پیشنهاد تازه‌ای نیست.";
@@ -982,7 +982,7 @@
 
 /* 5.2 */
 "This e-mail has pictures. Tap to show the original." = "این ایمیل عکس دارد. برای دیدن نسخهٔ اصلی بزنید.";
-"Forward with AI" = "هدایت با هوش مصنوعی";
+"Forward with AI" = "هدایت با AI";
 "Writes a short note for the recipients, based on who they are and what you forward." = "بر اساس اینکه گیرنده‌ها چه کسانی هستند و چه چیزی را هدایت می‌کنید، یک یادداشت کوتاه برایشان می‌نویسد.";
 "Add the recipients first; the note is written as soon as you leave the To field." = "اول گیرنده‌ها را وارد کنید؛ وقتی از فیلد «به» بیرون بیایید یادداشت نوشته می‌شود.";
 
@@ -995,7 +995,7 @@
 "Back to the list" = "برگشت به فهرست";
 "After deleting" = "بعد از حذف";
 "After deleting an e-mail" = "بعد از حذف ایمیل";
-"Reply all with AI" = "پاسخ به همه با هوش مصنوعی";
+"Reply all with AI" = "پاسخ به همه با AI";
 "Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "در ایمیل باز و در یادداشت‌ها کار می‌کند. بالای صفحه را آن‌قدر پایین بکشید تا لرزش کوچکی حس کنید. وقتی کشیدن بین ایمیل‌ها روشن است، کشیدن به پهلو هیچ‌وقت ایمیل را نمی‌بندد؛ برای برگشت از دکمهٔ بازگشت استفاده کنید. بعد از حذف، بایگانی یا جابه‌جایی، به‌جای فهرست، ایمیل قبلی یا بعدی باز می‌شود.";
 "Listen" = "شنیدن";
 "Picture" = "عکس";

@@ -280,6 +280,10 @@ struct MessageBody: Sendable {
     var attachments: [MailAttachment] = []
     /// Original message source, when the provider downloads it whole (POP3).
     var raw: Data? = nil
+    /// The header block, when the provider downloads the whole message (IMAP, Gmail, POP3).
+    var headerText: String? = nil
+    var signature: SignatureCheck? = nil
+    var encrypted = false
 
     init(plain: String?, html: String?, attachments: [MailAttachment] = []) {
         self.plain = plain
@@ -291,6 +295,12 @@ struct MessageBody: Sendable {
         plain = parsed.plain
         html = parsed.html
         attachments = parsed.attachments.map { MailAttachment(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID) }
+        headerText = parsed.headerText.isEmpty ? nil : parsed.headerText
+        signature = parsed.signature
+        encrypted = parsed.encrypted
+        if encrypted, plain == nil, html == nil {
+            plain = String(localized: "This e-mail is encrypted (S/MIME). Nameh cannot open encrypted e-mails yet.")
+        }
     }
 }
 
@@ -344,9 +354,13 @@ protocol MailProvider: Sendable {
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws
     /// Adds or removes a tag on the server. `all` is the message's full tag list after the change.
     func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws
+    /// The message's header block, for providers whose body does not include it (nil when unknown).
+    func headerText(of remoteID: String, in mailbox: String) async throws -> String?
 }
 
 extension MailProvider {
+    func headerText(of remoteID: String, in mailbox: String) async throws -> String? { nil }
+
     /// POP3 has no tags on the server; they stay on this device.
     func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {}
 

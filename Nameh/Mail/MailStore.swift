@@ -2,6 +2,13 @@ import Foundation
 import SwiftData
 import Observation
 
+/// What the technical details show about an e-mail: its headers and its digital signature.
+struct MessageTechnical {
+    var headerText: String?
+    var signature: SignatureCheck?
+    var encrypted = false
+}
+
 enum MailboxSelection: Hashable {
     case allInboxes
     case flagged
@@ -19,6 +26,8 @@ final class MailStore {
     var syncing: Set<UUID> = []
     var errors: [UUID: String] = [:]
     var attachments: [String: [MailAttachment]] = [:]
+    /// Header block and signature of e-mails opened in this session, by uid.
+    var technical: [String: MessageTechnical] = [:]
     /// Mailboxes ("account|mailbox") whose oldest message has been reached.
     var exhausted: Set<String> = []
     var loadingOlder = false
@@ -322,7 +331,22 @@ final class MailStore {
             if m.preview.isEmpty { m.preview = String(m.bodyText.collapsedWhitespace.prefix(220)) }
             body.attachments = body.attachments.map { Self.writeTemporary($0, uid: m.uid) }
             attachments[m.uid] = body.attachments
+            technical[m.uid] = MessageTechnical(headerText: body.headerText, signature: body.signature, encrypted: body.encrypted)
             try? context?.save()
+        } catch {
+            errors[m.accountID] = error.localizedDescription
+        }
+    }
+
+    /// Loads the header block for the technical details when the body did not bring it (Outlook, JMAP).
+    func loadHeaders(_ m: MailMessage) async {
+        if technical[m.uid]?.headerText != nil { return }
+        guard let provider = provider(for: m.accountID) else { return }
+        do {
+            let text = try await provider.headerText(of: m.remoteID, in: m.mailbox)
+            var info = technical[m.uid] ?? MessageTechnical()
+            info.headerText = text
+            technical[m.uid] = info
         } catch {
             errors[m.accountID] = error.localizedDescription
         }

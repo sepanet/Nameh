@@ -128,6 +128,16 @@ actor JMAPProvider: MailProvider {
                            html: join(email.arr("htmlBody"), type: "text/html"))
     }
 
+    func headerText(of remoteID: String, in mailbox: String) async throws -> String? {
+        let (_, aid) = try await session()
+        let r = try await call([["Email/get", ["accountId": aid, "ids": [remoteID], "properties": ["headers"]], "h"]])
+        let lines = (result(r, "h").arr("list").first?.arr("headers") ?? []).compactMap { h -> String? in
+            guard let name = h.str("name") else { return nil }
+            return "\(name):\(h.str("value") ?? "")"
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
     private func update(_ id: String, _ patch: [String: Any]) async throws {
         let (_, aid) = try await session()
         let r = try await call([["Email/set", ["accountId": aid, "update": [id: patch]], "u"]])

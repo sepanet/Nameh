@@ -245,6 +245,15 @@ actor GraphProvider: MailProvider {
             : MessageBody(plain: content, html: nil)
     }
 
+    func headerText(of remoteID: String, in mailbox: String) async throws -> String? {
+        let m = try await call("messages/\(Self.escape(remoteID))", query: [.init(name: "$select", value: "internetMessageHeaders")])
+        let lines = m.arr("internetMessageHeaders").compactMap { h -> String? in
+            guard let name = h.str("name") else { return nil }
+            return "\(name): \(h.str("value") ?? "")"
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {
         var patch: [String: Any] = [:]
         if let read { patch["isRead"] = read }

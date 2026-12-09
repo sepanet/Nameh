@@ -2,9 +2,15 @@ import Foundation
 
 struct ParsedEmail {
     var headers: [String: String] = [:]
+    /// The message's header block as it arrived (for the technical details).
+    var headerText = ""
     var plain: String?
     var html: String?
     var attachments: [(filename: String, mimeType: String, data: Data, contentID: String?)] = []
+    /// The digital signature (S/MIME or PGP) and what checking it found.
+    var signature: SignatureCheck?
+    /// Encrypted with S/MIME: Nameh cannot read the content.
+    var encrypted = false
 }
 
 /// RFC 5322 / MIME parser with RFC 2047 header decoding and legacy charset support
@@ -25,10 +31,45 @@ enum MIME {
         guard depth < 12 else { return }
         let (headerText, body) = splitHeaderBody(data)
         let headers = parseHeaders(headerText)
-        if isRoot { result.headers = headers }
+        if isRoot {
+            result.headers = headers
+            result.headerText = headerText
+        }
 
         let contentType = headers["content-type"] ?? "text/plain; charset=us-ascii"
         let type = mainValue(contentType).lowercased()
+
+        // Signed: the first part is the content, the second the signature (which is not an attachment).
+        if type == "multipart/signed", let boundary = parameter("boundary", in: contentType) {
+            let parts = splitMultipart(body, boundary: boundary)
+            guard let content = parts.first else { return }
+            let proto = (parameter("protocol", in: contentType) ?? "").lowercased()
+            if result.signature == nil, parts.count > 1 {
+                if proto.contains("pkcs7-signature") {
+                    let (signatureHeader, signatureBody) = splitHeaderBody(parts[1])
+                    let der = decodeTransfer(signatureBody, encoding: parseHeaders(signatureHeader)["content-transfer-encoding"])
+                    result.signature = SMIME.verify(signature: der, content: content, sender: sender(result))
+                } else if proto.contains("pgp-signature") {
+                    result.signature = SignatureCheck(kind: .pgp, status: .unchecked(String(localized: "PGP signatures are not checked yet.")))
+                }
+            }
+            walk(content, into: &result, isRoot: false, depth: depth + 1)
+            return
+        }
+
+        // S/MIME with the content inside: signed (opened and checked here) or encrypted.
+        if type == "application/pkcs7-mime" || type == "application/x-pkcs7-mime" {
+            let smimeType = (parameter("smime-type", in: contentType) ?? "").lowercased()
+            let der = decodeTransfer(body, encoding: headers["content-transfer-encoding"])
+            if smimeType != "enveloped-data", smimeType != "authenveloped-data",
+               let opened = SMIME.openSigned(der, sender: sender(result)) {
+                if result.signature == nil { result.signature = opened.check }
+                walk(opened.content, into: &result, isRoot: false, depth: depth + 1)
+            } else {
+                result.encrypted = true
+            }
+            return
+        }
 
         if type.hasPrefix("multipart/"), let boundary = parameter("boundary", in: contentType) {
             for part in splitMultipart(body, boundary: boundary) {
@@ -57,6 +98,11 @@ enum MIME {
             let ext = type.split(separator: "/").last.map(String.init) ?? "bin"
             result.attachments.append(("attachment.\(ext)", type, decoded, contentID))
         }
+    }
+
+    /// The sender's address, which a signing certificate should carry.
+    private static func sender(_ result: ParsedEmail) -> String? {
+        parseAddresses(result.headers["from"] ?? "").first?.email
     }
 
     // MARK: Structure
