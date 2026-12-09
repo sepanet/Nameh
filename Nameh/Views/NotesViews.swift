@@ -11,12 +11,19 @@ struct TasksAndNotesScreen: View {
         Group {
             if section == "notes" {
                 NotesScreen(section: $section)
+            } else if section == "reports" {
+                ReportsScreen(section: $section)
             } else {
                 TasksScreen(section: $section)
             }
         }
         // A link to a task (notification, assistant) shows the task list.
         .onChange(of: NotificationRouter.shared.taskID, initial: true) { _, id in if id != nil { section = "tasks" } }
+        .onChange(of: NotificationRouter.shared.openSuggestions, initial: true) { _, on in
+            guard on else { return }
+            section = "tasks"
+            NotificationRouter.shared.openSuggestions = false
+        }
     }
 }
 
@@ -28,9 +35,10 @@ struct TasksNotesPicker: View {
         Picker("Section", selection: $section) {
             Text("Tasks").tag("tasks")
             Text("Notes").tag("notes")
+            Text("Reports").tag("reports")
         }
         .pickerStyle(.segmented)
-        .frame(width: 200)
+        .frame(width: 270)
     }
 }
 

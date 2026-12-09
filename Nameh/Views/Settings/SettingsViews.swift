@@ -49,6 +49,8 @@ struct SettingsScreen: View {
                 Section("Intelligence") {
                     NavigationLink { AIProvidersView() } label: { Label("AI providers", systemImage: "sparkles") }
                     NavigationLink { AIProfileView() } label: { Label("About me (for the AI)", systemImage: "person.text.rectangle") }
+                    NavigationLink { AIMemoryView() } label: { Label("AI memory & suggestions", systemImage: "brain") }
+                    NavigationLink { ReportSettingsView() } label: { Label("Reports", systemImage: "chart.bar.xaxis") }
                     NavigationLink { MCPServersView() } label: {
                         Label("MCP servers", systemImage: "point.3.connected.trianglepath.dotted")
                     }

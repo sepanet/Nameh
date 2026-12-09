@@ -530,6 +530,8 @@ struct TasksScreen: View {
                         .listRowBackground(Color.clear)
                 }
 
+                if filter == .all && !editMode.isEditing { TaskSuggestionsSection() }
+
                 Section {
                     HStack {
                         Image(systemName: "plus.circle.fill").foregroundStyle(theme.accent)

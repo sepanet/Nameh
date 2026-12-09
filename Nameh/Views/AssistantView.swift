@@ -416,9 +416,13 @@ struct AssistantScreen: View {
 
     private var systemPrompt: String {
         let accounts = mail.accounts().map { "\($0.displayName) <\($0.email)>" }.joined(separator: ", ")
+        let blocked = mail.accounts().filter { !settings.aiAllowed($0.id) }
+        let blockedNote = blocked.isEmpty ? "" : "\nYou may NOT read e-mails of these accounts (the user turned it off): "
+            + blocked.map { "\($0.email) – settings link \(DeepLink.account($0.id))" }.joined(separator: "; ")
+            + ". If a request needs them, say in one short sentence that you have no access and add the settings link as a small Markdown link."
         return """
         You are Nameh's assistant inside the user's e-mail app. Current local time: \(Prompts.now()) (time zone \(TimeZone.current.identifier)).
-        The user's accounts: \(accounts.isEmpty ? "none" : accounts).
+        The user's accounts: \(accounts.isEmpty ? "none" : accounts).\(blockedNote)
         The user's interface language is \(Prompts.languageName(settings.uiLanguageCode)); reply in the language the user writes in.
         You can act, not only talk. Always use the tools:
         • To find e-mails use search_emails (with after/before for dates, folder, from, unread_only); then read_email for the full text and the content of its attachments (PDF, Word, Excel, PowerPoint, pictures); read_attachment gives one attachment in full.

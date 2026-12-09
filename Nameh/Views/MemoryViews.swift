@@ -1,0 +1,187 @@
+import SwiftUI
+import SwiftData
+
+/// Settings › AI memory: what the AI remembers (editable), how often it reviews, and from which sources.
+struct AIMemoryView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(CalendarService.self) private var calendar
+    @Environment(\.modelContext) private var context
+    @Environment(\.theme) private var theme
+    @State private var newItem = ""
+    @State private var editing: MemoryItem?
+    @State private var confirmReset = false
+    private var memory: MemoryService { .shared }
+
+    var body: some View {
+        @Bindable var s = settings
+        List {
+            Section {
+                Toggle("Let the AI build a memory", isOn: $s.data.memoryEnabled)
+                if settings.data.memoryEnabled {
+                    Picker("Review", selection: $s.data.memoryIntervalHours) {
+                        Text("Only when the app opens").tag(0)
+                        ForEach([3, 4, 5], id: \.self) { Text("Every \($0) hours").tag($0) }
+                    }
+                    Toggle("Notify me about task suggestions", isOn: $s.data.memoryNotify)
+                }
+            } footer: {
+                Text("The first review looks at the last two weeks. After that only what changed since the previous review is read, and nothing is sent when nothing changed – so it stays light on battery and data. E-mails are read by subject and preview only.")
+            }
+            .listRowBackground(theme.surface)
+
+            if settings.data.memoryEnabled {
+                Section("Sources") {
+                    Toggle(isOn: $s.data.memoryUseMail) { Label("E-mail", systemImage: "envelope") }
+                    Toggle(isOn: $s.data.memoryUseCalendar) { Label("Calendar", systemImage: "calendar") }
+                    Toggle(isOn: $s.data.memoryUseNotes) { Label("Notes", systemImage: "note.text") }
+                    Toggle(isOn: $s.data.memoryUseTasks) { Label("Tasks", systemImage: "checklist") }
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
+                    Button {
+                        Task { await memory.run(context: context, calendar: calendar) }
+                    } label: {
+                        HStack {
+                            Label("Review now", systemImage: "arrow.clockwise")
+                            Spacer()
+                            if memory.running { ProgressView() }
+                        }
+                    }
+                    .disabled(memory.running)
+                    if let last = memory.state.lastScan {
+                        LabeledContent("Last review", value: settings.format(last))
+                    }
+                    if let error = memory.state.lastError {
+                        Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                    }
+                } footer: {
+                    Text("Accounts where the AI may not read e-mails are always skipped.")
+                }
+                .listRowBackground(theme.surface)
+            }
+
+            Section {
+                HStack {
+                    TextField("Add something the AI should know", text: $newItem, axis: .vertical)
+                    Button { memory.add(newItem); newItem = "" } label: { Image(systemName: "plus.circle.fill") }
+                        .disabled(newItem.trimmed.isEmpty)
+                        .buttonStyle(.borderless)
+                }
+                if memory.items.isEmpty {
+                    Text("Nothing remembered yet.").foregroundStyle(theme.secondaryText)
+                }
+                ForEach(memory.items) { item in
+                    Button { editing = item } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: item.pinned ? "pin.fill" : "sparkle")
+                                .font(.caption)
+                                .foregroundStyle(item.pinned ? theme.accent : theme.secondaryText)
+                                .padding(.top, 3)
+                            BidiText(item.text).font(.callout).foregroundStyle(theme.text)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .onDelete { offsets in memory.remove(offsets.map { memory.items[$0].id }) }
+            } header: {
+                Text("What the AI remembers (\(memory.items.count))")
+            } footer: {
+                Text("Tap to edit, swipe to delete. Items you write or edit are pinned and the AI never changes them.")
+            }
+            .listRowBackground(theme.surface)
+
+            if !memory.items.isEmpty || memory.state.lastScan != nil {
+                Section {
+                    Button("Forget everything", role: .destructive) { confirmReset = true }
+                }
+                .listRowBackground(theme.surface)
+            }
+        }
+        .themedList(theme)
+        .navigationTitle("AI memory")
+        .sheet(item: $editing) { item in
+            MemoryItemEditor(item: item).environment(\.theme, theme)
+        }
+        .confirmationDialog("Forget everything the AI remembers?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Forget everything", role: .destructive) { memory.reset() }
+        }
+    }
+}
+
+private struct MemoryItemEditor: View {
+    @State var item: MemoryItem
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Memory", text: $item.text, axis: .vertical)
+                    .lineLimit(3...10)
+                    .environment(\.layoutDirection, item.text.isRTL ? .rightToLeft : .leftToRight)
+                    .listRowBackground(theme.surface)
+            }
+            .themedList(theme)
+            .navigationTitle("Edit memory")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { MemoryService.shared.update(item); dismiss() }.disabled(item.text.trimmed.isEmpty)
+                }
+            }
+        }
+    }
+}
+
+/// The AI's task suggestions at the top of the task list.
+struct TaskSuggestionsSection: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.theme) private var theme
+    @Environment(SettingsStore.self) private var settings
+    private var memory: MemoryService { .shared }
+
+    var body: some View {
+        if !memory.suggestions.isEmpty {
+            Section {
+                ForEach(memory.suggestions) { s in
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            BidiText(s.title).appFont(.body, weight: .medium)
+                            if !s.notes.isEmpty {
+                                BidiText(s.notes).font(.caption).foregroundStyle(theme.secondaryText).lineLimit(2)
+                            }
+                            if let due = s.due {
+                                Label(settings.format(due), systemImage: "calendar").font(.caption).foregroundStyle(theme.secondaryText)
+                            }
+                            if let uid = s.emailUID {
+                                Button {
+                                    if let url = URL(string: DeepLink.mail(uid)) { NotificationRouter.shared.open(url) }
+                                } label: {
+                                    Label(s.emailSubject ?? String(localized: "E-mail"), systemImage: "envelope").font(.caption).lineLimit(1)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Button { withAnimation { memory.accept(s, context: context) } } label: {
+                            Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(theme.accent)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("Add task"))
+                        Button { withAnimation { memory.dismiss(s) } } label: {
+                            Image(systemName: "xmark.circle").font(.title3).foregroundStyle(theme.secondaryText)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("Dismiss"))
+                    }
+                    .selectionDisabled()
+                }
+            } header: {
+                Label("Suggested by AI", systemImage: "sparkles")
+            }
+            .listRowBackground(theme.accent.opacity(0.07))
+        }
+    }
+}

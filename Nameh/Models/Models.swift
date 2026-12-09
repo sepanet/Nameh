@@ -265,3 +265,30 @@ final class Note {
         return try? NSAttributedString(data: content, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)
     }
 }
+
+// MARK: - Reports
+
+/// One stretch of time the user logged in Reports: what they did and in which category.
+@Model
+final class JournalEntry {
+    @Attribute(.unique) var id: UUID
+    var start: Date
+    var end: Date
+    var title: String
+    var note: String
+    /// `JournalCategory.id` from settings; nil means the first (default) category.
+    var categoryID: UUID?
+    var createdAt: Date
+
+    init(start: Date, end: Date, title: String, note: String = "", categoryID: UUID? = nil) {
+        self.id = UUID()
+        self.start = start
+        self.end = end
+        self.title = title
+        self.note = note
+        self.categoryID = categoryID
+        self.createdAt = .now
+    }
+
+    var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
+}

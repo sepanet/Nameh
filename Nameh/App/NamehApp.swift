@@ -13,7 +13,7 @@ struct NamehApp: App {
 
     init() {
         do {
-            container = try ModelContainer(for: MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self, Note.self)
+            container = try ModelContainer(for: MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self, Note.self, JournalEntry.self)
         } catch {
             fatalError("Could not open the database: \(error)")
         }
@@ -53,6 +53,11 @@ struct NamehApp: App {
                 mail.attach(container.mainContext)
                 mail.startLiveUpdates()
                 Trash.purge(container.mainContext)
+                Task {
+                    // Give the mail refresh a head start; the review only reads what is already on the device.
+                    try? await Task.sleep(for: .seconds(8))
+                    await MemoryService.shared.runIfDue(context: container.mainContext, calendar: calendar)
+                }
                 Task { await PushService.shared.registerIfEnabled(context: container.mainContext) }
             }
             guard phase == .background else { return }
@@ -78,6 +83,7 @@ struct NamehApp: App {
         await mail.refreshAll()
         await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
         BackupService.shared.autoBackupIfDue(context: container.mainContext)
+        await MemoryService.shared.runIfDue(context: container.mainContext, calendar: calendar)
     }
 }
 
@@ -152,6 +158,10 @@ struct RootView: View {
         }
         .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
         .sheet(item: Bindable(mail).reopenCompose) { ComposeView(context: $0).environment(\.theme, theme) }
+        .sheet(item: Binding(get: { router.accountSettingsID.map(AccountRef.init) },
+                             set: { router.accountSettingsID = $0?.id })) { ref in
+            AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
+        }
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
@@ -167,6 +177,28 @@ struct RootView: View {
                 await DavStore.shared.refreshContacts()
                 ContactBook.shared.reload(context: context)
             }
+        }
+    }
+}
+
+struct AccountRef: Identifiable { let id: UUID }
+
+/// One account's settings, opened from a "no access" link.
+struct AccountSettingsSheet: View {
+    let accountID: UUID
+    @Query private var accounts: [MailAccount]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let account = accounts.first(where: { $0.id == accountID }) {
+                    AccountEditView(account: account)
+                } else {
+                    ContentUnavailableView("Account not found", systemImage: "person.crop.circle.badge.questionmark")
+                }
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

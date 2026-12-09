@@ -51,6 +51,10 @@ final class NotificationRouter {
     var messageUID: String?
     var taskID: UUID?
     var eventDate: Date?
+    /// Account whose settings should open (e.g. to allow the AI to read its e-mails).
+    var accountSettingsID: UUID?
+    /// Show the task list with the AI's suggestions.
+    var openSuggestions = false
 
     /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
     /// Returns false for any other URL.
@@ -62,6 +66,7 @@ final class NotificationRouter {
         case "mail": messageUID = value; tab = .mail
         case "task": taskID = UUID(uuidString: value); tab = .tasks
         case "calendar": eventDate = FlexibleDate.parse(value) ?? .now; tab = .calendar
+        case "account": accountSettingsID = UUID(uuidString: value)
         default: return false
         }
         return true
@@ -76,6 +81,7 @@ enum DeepLink {
     }
     static func mail(_ uid: String) -> String { "\(scheme)://mail?id=\(encode(uid))" }
     static func task(_ id: UUID) -> String { "\(scheme)://task?id=\(id.uuidString)" }
+    static func account(_ id: UUID) -> String { "\(scheme)://account?id=\(id.uuidString)" }
     static func calendar(_ date: Date) -> String { "\(scheme)://calendar?date=\(encode(FlexibleDate.string(date)))" }
 }
 
@@ -149,6 +155,17 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             content.userInfo = ["kind": "mail"]
             post("mail.batch.\(account.id.uuidString)", content)
         }
+    }
+
+    /// "The AI has new task suggestions" after a memory review.
+    func postSuggestions(_ titles: [String]) {
+        guard allowed, !titles.isEmpty else { return }
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Task suggestions")
+        content.body = titles.prefix(3).map { "• \($0)" }.joined(separator: "\n")
+        content.userInfo = ["kind": "suggestion"]
+        content.sound = settings.sound ? .default : nil
+        post("memory.suggestions", content)
     }
 
     private func post(_ id: String, _ content: UNMutableNotificationContent, trigger: UNNotificationTrigger? = nil) {
@@ -267,6 +284,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             let router = NotificationRouter.shared
             switch kind {
             case "task": router.tab = .tasks
+            case "suggestion": router.tab = .tasks; router.openSuggestions = true
             case "event": router.tab = .calendar
             default: router.tab = .mail; router.messageUID = uid
             }

@@ -317,6 +317,23 @@ struct SettingsData: Codable, Equatable {
     var profileWriting = ""
     /// Days a deleted note stays in Recently deleted.
     var noteTrashDays = 30
+    /// Mail accounts whose e-mails the AI may not read.
+    var aiBlockedAccounts: [UUID] = []
+
+    /// Reports (journal).
+    var journalCategories: [JournalCategory] = JournalCategory.defaults
+    var journalAIInsights = true
+    var journalAIParse = true
+
+    /// AI memory: what the AI knows about the user, and task suggestions.
+    var memoryEnabled = false
+    /// Hours between reviews; 0 = only when the app opens.
+    var memoryIntervalHours = 4
+    var memoryNotify = true
+    var memoryUseMail = true
+    var memoryUseCalendar = true
+    var memoryUseNotes = true
+    var memoryUseTasks = true
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -388,6 +405,17 @@ extension SettingsData {
         d.profileSummaries = c.value(.profileSummaries) ?? d.profileSummaries
         d.profileWriting = c.value(.profileWriting) ?? d.profileWriting
         d.noteTrashDays = c.value(.noteTrashDays) ?? d.noteTrashDays
+        d.aiBlockedAccounts = c.value(.aiBlockedAccounts) ?? d.aiBlockedAccounts
+        d.journalCategories = c.value(.journalCategories) ?? d.journalCategories
+        d.journalAIInsights = c.value(.journalAIInsights) ?? d.journalAIInsights
+        d.journalAIParse = c.value(.journalAIParse) ?? d.journalAIParse
+        d.memoryEnabled = c.value(.memoryEnabled) ?? d.memoryEnabled
+        d.memoryIntervalHours = c.value(.memoryIntervalHours) ?? d.memoryIntervalHours
+        d.memoryNotify = c.value(.memoryNotify) ?? d.memoryNotify
+        d.memoryUseMail = c.value(.memoryUseMail) ?? d.memoryUseMail
+        d.memoryUseCalendar = c.value(.memoryUseCalendar) ?? d.memoryUseCalendar
+        d.memoryUseNotes = c.value(.memoryUseNotes) ?? d.memoryUseNotes
+        d.memoryUseTasks = c.value(.memoryUseTasks) ?? d.memoryUseTasks
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
@@ -471,6 +499,9 @@ final class SettingsStore {
     }
 
     func isHidden(account: UUID) -> Bool { data.hiddenAccounts.contains(account) }
+
+    /// Whether the AI may read e-mails of this account.
+    func aiAllowed(_ account: UUID) -> Bool { !data.aiBlockedAccounts.contains(account) }
 
     func isHidden(account: UUID, mailbox: String) -> Bool {
         data.hiddenAccounts.contains(account) || data.hiddenMailboxes.contains("\(account.uuidString)|\(mailbox)")
@@ -709,5 +740,32 @@ struct MailTag: Codable, Identifiable, Hashable {
         let cleaned = name.unicodeScalars.map { $0.isASCII && CharacterSet.alphanumerics.contains($0) ? String($0) : "_" }.joined()
         let ascii = cleaned.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
         return ascii.isEmpty ? "tag_" + String(UUID().uuidString.prefix(6)) : ascii
+    }
+}
+
+/// A category for report entries: a name, a colour and what kind of time it is.
+struct JournalCategory: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var name: String
+    var colorHex: String
+    var kind: Kind
+
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case other, work, personal, leisure
+        var id: String { rawValue }
+        var title: LocalizedStringKey {
+            switch self {
+            case .other: "Other"
+            case .work: "Work"
+            case .personal: "Personal life"
+            case .leisure: "Fun & rest"
+            }
+        }
+    }
+
+    static var defaults: [JournalCategory] {
+        [JournalCategory(name: String(localized: "Default"), colorHex: "#868E96", kind: .other),
+         JournalCategory(name: String(localized: "Personal"), colorHex: "#2F9E44", kind: .personal),
+         JournalCategory(name: String(localized: "Work"), colorHex: "#3B5BDB", kind: .work)]
     }
 }

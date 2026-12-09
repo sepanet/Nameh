@@ -38,6 +38,11 @@ enum LocalTools {
             if let role = MailboxRole(rawValue: n), let box = boxes.first(where: { $0.role == role }) { return box.id }
             return boxes.first { $0.name.lowercased() == n || $0.path.joined(separator: "/").lowercased() == n }?.id
         }
+        /// What the model gets when an e-mail's account is closed to the AI.
+        func noAccess(_ m: MailMessage) -> String {
+            let email = mail.account(m.accountID)?.email ?? "?"
+            return "NO ACCESS: the user has not allowed the AI to read e-mails of the account \(email). Tell the user in one short sentence that you have no access to this account, and give this link so they can allow it: [\(String(localized: "Account settings"))](\(DeepLink.account(m.accountID)))"
+        }
         func task(_ id: String) throws -> TaskItem? {
             guard let uuid = UUID(uuidString: id) else { return nil }
             return try context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == uuid })).first
@@ -70,7 +75,8 @@ enum LocalTools {
 
                 var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
                 descriptor.fetchLimit = 5000
-                let all = try context.fetch(descriptor).filter { !settings.isHidden($0) }
+                let everything = try context.fetch(descriptor).filter { !settings.isHidden($0) }
+                let all = everything.filter { settings.aiAllowed($0.accountID) }
                 let ownAddresses = Set(mail.accounts().map { $0.email.lowercased() })
                 let words = query.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init).filter { $0.count > 1 }
 
@@ -103,7 +109,14 @@ enum LocalTools {
                 if hits.isEmpty, !from.isEmpty, !fromIsOwn { hits = run(query: false, from: false, folder: true); if !hits.isEmpty { note += "(Nothing from “\(from)”; showing all e-mails in the range.) " } }
                 if hits.isEmpty { hits = run(query: false, from: false, folder: false); if !hits.isEmpty { note += "(Found in other folders.) " } }
 
+                let blocked = mail.accounts().filter { !settings.aiAllowed($0.id) }
+                if !blocked.isEmpty {
+                    note += "(Not searched — the user has not allowed the AI to read these accounts: "
+                        + blocked.map { "\($0.email) [\(String(localized: "Account settings"))](\(DeepLink.account($0.id)))" }.joined(separator: ", ")
+                        + ". If the answer may be there, say briefly that you have no access and give the link.) "
+                }
                 guard !hits.isEmpty else {
+                    if !note.isEmpty { return note + "No e-mails found in the allowed accounts." }
                     let newest = all.first.map { FlexibleDate.string($0.date) } ?? "none"
                     return "No e-mails in that range. The device has \(all.count) synced e-mails; the newest is from \(newest)."
                 }
@@ -115,6 +128,7 @@ enum LocalTools {
                                      schema: object(["id": str("The e-mail id")], required: ["id"])),
                         label: String(localized: "Reading e-mail")) { args in
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
+                guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if !m.hasBody || (m.hasAttachments && mail.attachments[m.uid] == nil) { await mail.loadBody(m) }
                 var out = AIService.describe(m)
                 let files = mail.attachments[m.uid] ?? []
@@ -142,6 +156,7 @@ enum LocalTools {
                                                     required: ["email_id", "filename"])),
                         label: String(localized: "Reading attachment")) { args in
                 guard let m = try message(args["email_id"] as? String ?? "") else { return "E-mail not found." }
+                guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if mail.attachments[m.uid] == nil { await mail.loadBody(m) }
                 let files = mail.attachments[m.uid] ?? []
                 let wanted = (args["filename"] as? String ?? "").lowercased()
@@ -178,6 +193,7 @@ enum LocalTools {
                                                      "reply_all": bool], required: ["id", "body"])),
                         label: String(localized: "Writing reply")) { args in
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
+                guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if !m.hasBody { await mail.loadBody(m) }
                 var c = ComposeContext.reply(to: m, all: args["reply_all"] as? Bool ?? false, account: mail.account(m.accountID))
                 c.body = (args["body"] as? String ?? "") + c.body

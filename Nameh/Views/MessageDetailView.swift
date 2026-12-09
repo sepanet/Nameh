@@ -24,6 +24,8 @@ struct MessageDetailView: View {
     @State private var appleRequest: AppleTranslationRequest?
     @State private var busy: LocalizedStringKey?
     @State private var errorText: String?
+    /// The AI may not read this account's e-mails: show a short note with a link to its settings.
+    @State private var aiBlocked = false
     @State private var toast: String?
     @State private var composing: ComposeContext?
     @State private var showComments = false
@@ -115,6 +117,7 @@ struct MessageDetailView: View {
                     Label(errorText, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.orange)
                 }
+                if aiBlocked { aiBlockedNote }
                 if let summary = message.aiSummary { summaryCard(summary) }
                 if !message.liveComments.isEmpty { commentsPreview }
                 sectionHeader("Message", icon: "envelope.open", color: theme.secondaryText)
@@ -738,8 +741,33 @@ struct MessageDetailView: View {
         withAnimation { showTranslation = true }
     }
 
+    /// False (and shows the no-access note) when the AI may not read this account's e-mails.
+    private func aiAccess() -> Bool {
+        let allowed = settings.aiAllowed(message.accountID)
+        withAnimation { aiBlocked = !allowed }
+        return allowed
+    }
+
+    private var aiBlockedNote: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill").foregroundStyle(.orange)
+            Text("AI has no access to this account's e-mails.")
+            Spacer(minLength: 4)
+            Button("Settings") { NotificationRouter.shared.accountSettingsID = message.accountID }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.accent)
+            Button { withAnimation { aiBlocked = false } } label: { Image(systemName: "xmark") }
+                .foregroundStyle(theme.secondaryText)
+        }
+        .font(.footnote)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
+        .buttonStyle(.plain)
+    }
+
     private func summarize() {
         errorText = nil
+        guard aiAccess() else { return }
         busy = "Summarizing…"
         Task {
             do { message.aiSummary = try await AIService.shared.summarize(message, language: settings.uiLanguageCode) }
@@ -750,6 +778,7 @@ struct MessageDetailView: View {
 
     private func draftReply() {
         errorText = nil
+        guard aiAccess() else { return }
         busy = "Writing reply…"
         let instruction = replyInstruction
         Task {
@@ -766,6 +795,7 @@ struct MessageDetailView: View {
 
     private func extractTasks() {
         errorText = nil
+        guard aiAccess() else { return }
         busy = "Looking for tasks…"
         Task {
             do {

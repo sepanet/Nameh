@@ -32,6 +32,8 @@ enum Prompts {
         if parts.contains(.writing), !d.profileWriting.trimmed.isEmpty {
             out.append("How the user writes e-mails (imitate this voice):\n\(d.profileWriting.trimmed)")
         }
+        let memory = MemoryService.shared.promptText
+        if !memory.isEmpty { out.append("What you remember about the user (from earlier reviews):\n\(memory)") }
         return out.isEmpty ? "" : "\n\n" + out.joined(separator: "\n\n")
     }
 

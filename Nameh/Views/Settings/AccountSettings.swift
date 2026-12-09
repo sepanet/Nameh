@@ -386,6 +386,7 @@ struct AccountFormView: View {
 struct AccountEditView: View {
     @Bindable var account: MailAccount
     @Environment(MailStore.self) private var mail
+    @Environment(SettingsStore.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @State private var newPassword = ""
@@ -397,6 +398,19 @@ struct AccountEditView: View {
                 TextField("Your name", text: $account.displayName)
                 LabeledContent("E-mail address", value: account.email)
                 LabeledContent("Protocol", value: account.kind.title)
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Toggle(isOn: Binding(get: { settings.aiAllowed(account.id) },
+                                     set: { allowed in
+                                         settings.data.aiBlockedAccounts.removeAll { $0 == account.id }
+                                         if !allowed { settings.data.aiBlockedAccounts.append(account.id) }
+                                     })) {
+                    Label("AI may read these e-mails", systemImage: "sparkles")
+                }
+            } footer: {
+                Text("When off, the assistant, summaries, reply drafts, task suggestions and the AI memory leave this account's e-mails alone.")
             }
             .listRowBackground(theme.surface)
 
