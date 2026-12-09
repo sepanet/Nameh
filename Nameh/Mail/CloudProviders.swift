@@ -67,6 +67,15 @@ actor GmailProvider: MailProvider {
         try await list([.init(name: "q", value: "from:\(address)"), .init(name: "maxResults", value: String(limit))], mailbox: nil)
     }
 
+    func search(_ q: RemoteSearch, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        var parts: [String] = []
+        if let after = q.after { parts.append("after:\(Int(after.timeIntervalSince1970))") }
+        if let before = q.before { parts.append("before:\(Int(before.timeIntervalSince1970))") }
+        if let from = q.from, !from.isEmpty { parts.append("from:(\(from))") }
+        if let text = q.text, !text.isEmpty { parts.append(text) }
+        return try await list([.init(name: "q", value: parts.joined(separator: " ")), .init(name: "maxResults", value: String(limit))], mailbox: nil)
+    }
+
     private func list(_ query: [URLQueryItem], mailbox: String?) async throws -> [RemoteMessage] {
         let list = try await call("messages", query: query)
         try? await loadLabels()
@@ -214,6 +223,33 @@ actor GraphProvider: MailProvider {
             .init(name: "$select", value: Self.listFields),
         ])
         return Self.parse(json, mailbox: nil).sorted { $0.date > $1.date }
+    }
+
+    func search(_ q: RemoteSearch, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        let iso = ISO8601DateFormatter()
+        var query: [URLQueryItem] = [.init(name: "$top", value: String(limit)), .init(name: "$select", value: Self.listFields)]
+        let text = (q.text ?? "").replacingOccurrences(of: "\"", with: "")
+        let from = (q.from ?? "").replacingOccurrences(of: "\"", with: "")
+        if text.isEmpty && from.isEmpty {
+            // Only dates: a filter, newest first.
+            var filter: [String] = []
+            if let after = q.after { filter.append("receivedDateTime ge \(iso.string(from: after))") }
+            if let before = q.before { filter.append("receivedDateTime lt \(iso.string(from: before))") }
+            if !filter.isEmpty { query.append(.init(name: "$filter", value: filter.joined(separator: " and "))) }
+            query.append(.init(name: "$orderby", value: "receivedDateTime desc"))
+        } else {
+            // $search cannot be combined with $filter; the dates go into the search words (KQL).
+            let day = DateFormatter()
+            day.locale = Locale(identifier: "en_US_POSIX")
+            day.dateFormat = "yyyy-MM-dd"
+            var kql: [String] = []
+            if !from.isEmpty { kql.append("from:\(from)") }
+            if !text.isEmpty { kql.append(text) }
+            if let after = q.after { kql.append("received>=\(day.string(from: after))") }
+            if let before = q.before { kql.append("received<=\(day.string(from: before))") }
+            query.append(.init(name: "$search", value: "\"\(kql.joined(separator: " AND "))\""))
+        }
+        return Self.parse(try await call("messages", query: query), mailbox: nil).sorted { $0.date > $1.date }
     }
 
     private static func parse(_ json: [String: Any], mailbox: String?) -> [RemoteMessage] {

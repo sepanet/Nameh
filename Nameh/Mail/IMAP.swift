@@ -158,14 +158,20 @@ actor IMAPClient {
 
     /// UIDs of messages from `address` in `mailbox` (newest last).
     func searchFrom(_ address: String, mailbox: String, limit: Int) async throws -> [RemoteMessage] {
+        try await search(criteria: "FROM \(Self.quote(address))", mailbox: mailbox, limit: limit)
+    }
+
+    /// The newest `limit` messages matching an IMAP SEARCH criteria string.
+    func search(criteria: String, mailbox: String, limit: Int) async throws -> [RemoteMessage] {
         _ = try await select(mailbox)
-        let responses = try await command("UID SEARCH FROM \(Self.quote(address))")
+        let charset = criteria.unicodeScalars.contains { !$0.isASCII } ? "CHARSET UTF-8 " : ""
+        let responses = try await command("UID SEARCH \(charset)\(criteria)")
         let uids = responses.flatMap { r -> [String] in
             guard let range = r.text.range(of: "* SEARCH") else { return [] }
             return r.text[range.upperBound...].split(separator: " ").map(String.init).filter { Int($0) != nil }
         }
         guard !uids.isEmpty else { return [] }
-        let set = uids.suffix(limit).joined(separator: ",")
+        let set = uids.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }.suffix(limit).joined(separator: ",")
         return parseFetch(try await command("UID FETCH \(set) \(Self.headerFetch)"), mailbox: mailbox)
     }
 
@@ -341,6 +347,34 @@ actor IMAPProvider: MailProvider {
             }
         }
         return out.sorted { $0.date > $1.date }
+    }
+
+    func search(_ query: RemoteSearch, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        var out: [RemoteMessage] = []
+        for box in mailboxes {
+            if let found = try? await withSession({ try await $0.search(criteria: Self.criteria(query, text: true), mailbox: box.id, limit: limit) }) {
+                out += found
+            } else if !(query.text ?? "").isEmpty,
+                      // Some servers refuse non-English search words: then only the dates and sender are asked.
+                      let found = try? await withSession({ try await $0.search(criteria: Self.criteria(query, text: false), mailbox: box.id, limit: limit) }) {
+                out += found
+            }
+        }
+        return Array(out.sorted { $0.date > $1.date }.prefix(limit))
+    }
+
+    static func criteria(_ q: RemoteSearch, text: Bool) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "d-MMM-yyyy"
+        var parts: [String] = []
+        if let after = q.after { parts.append("SINCE \(f.string(from: after))") }
+        // BEFORE compares whole days; one day later keeps messages from the day itself.
+        if let before = q.before { parts.append("BEFORE \(f.string(from: before.addingTimeInterval(86_400)))") }
+        if let from = q.from, !from.isEmpty { parts.append("FROM \(IMAPClient.quote(from))") }
+        if text, let words = q.text, !words.isEmpty { parts.append("TEXT \(IMAPClient.quote(words))") }
+        return parts.isEmpty ? "ALL" : parts.joined(separator: " ")
     }
 
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {

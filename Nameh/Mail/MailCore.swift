@@ -337,6 +337,16 @@ struct OutgoingMessage: Sendable {
     var hasFiles: Bool { !inlineImages.isEmpty || !attachments.isEmpty }
 }
 
+/// What to look for on the server when the mail is not on the device (the assistant's search, e.g. "a year ago").
+struct RemoteSearch: Sendable {
+    var text: String?
+    var from: String?
+    var after: Date?
+    var before: Date?
+
+    var isEmpty: Bool { (text ?? "").isEmpty && (from ?? "").isEmpty && after == nil && before == nil }
+}
+
 protocol MailProvider: Sendable {
     func mailboxes() async throws -> [RemoteMailbox]
     /// Newest first. `offset` skips that many of the newest messages; `before` returns only older ones.
@@ -344,6 +354,8 @@ protocol MailProvider: Sendable {
     func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage]
     /// Messages from one sender across the given mailboxes (or the whole account where the server can).
     func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage]
+    /// Messages matching text, sender and date range, newest first (in the given mailboxes or the whole account).
+    func search(_ query: RemoteSearch, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage]
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws
     func move(_ remoteID: String, from: String, to: String) async throws
@@ -369,6 +381,10 @@ extension MailProvider {
     }
 
     func search(from address: String, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        throw MailError.unsupported("search")
+    }
+
+    func search(_ query: RemoteSearch, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
         throw MailError.unsupported("search")
     }
 

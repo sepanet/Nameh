@@ -80,6 +80,16 @@ actor JMAPProvider: MailProvider {
         try await query(["from": address], limit: limit, position: 0, mailbox: nil)
     }
 
+    func search(_ q: RemoteSearch, in mailboxes: [RemoteMailbox], limit: Int) async throws -> [RemoteMessage] {
+        let iso = ISO8601DateFormatter()
+        var filter: [String: Any] = [:]
+        if let after = q.after { filter["after"] = iso.string(from: after) }
+        if let before = q.before { filter["before"] = iso.string(from: before) }
+        if let from = q.from, !from.isEmpty { filter["from"] = from }
+        if let text = q.text, !text.isEmpty { filter["text"] = text }
+        return try await query(filter, limit: limit, position: 0, mailbox: nil)
+    }
+
     private func query(_ filter: [String: Any], limit: Int, position: Int, mailbox: String?) async throws -> [RemoteMessage] {
         let (_, aid) = try await session()
         let r = try await call([

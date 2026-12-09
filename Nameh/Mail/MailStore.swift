@@ -286,6 +286,25 @@ final class MailStore {
         try? context.save()
     }
 
+    /// The assistant's search on the servers, for mail that is not on the device (older than what was synced).
+    /// Stores what is found and returns the ids of the found messages. POP3 cannot search; it is skipped.
+    func searchServers(_ query: RemoteSearch, roles: Set<MailboxRole>?, accountIDs: [UUID], limit: Int) async -> [String] {
+        guard !query.isEmpty else { return [] }
+        var uids: [String] = []
+        for account in accounts() where accountIDs.contains(account.id) {
+            guard let provider = provider(for: account.id) else { continue }
+            if mailboxes[account.id] == nil { await refresh(accountID: account.id) }
+            let all = mailboxes[account.id] ?? []
+            let boxes = roles.map { r in all.filter { r.contains($0.role) } }
+                ?? all.filter { [.inbox, .archive, .all, .sent].contains($0.role) }
+            guard let found = try? await provider.search(query, in: boxes, limit: limit) else { continue }
+            insert(found, accountID: account.id)
+            uids += found.map { "\(account.id.uuidString)|\($0.mailbox)|\($0.remoteID)" }
+        }
+        try? context?.save()
+        return uids
+    }
+
     /// Looks for every message from `address` on the servers and stores what is found.
     func searchSender(_ address: String) async {
         for account in accounts() {

@@ -114,6 +114,38 @@ enum LocalTools {
                 var note = ""
                 var hits = run(query: true, from: !fromIsOwn, folder: true)
                 if fromIsOwn { note = "(Ignored from=\(from): that is the user's own account.) " }
+
+                // Few results, or dates older than what is on the device: ask the mail servers too,
+                // so e.g. "e-mails from a year ago" also finds mail that was never synced.
+                let oldestLocal = all.last?.date
+                let wantsOlder = [after, before].compactMap { $0 }.contains { d in oldestLocal.map { d < $0 } ?? true }
+                if hits.count < 3 || wantsOlder {
+                    let rawQuery = (args["query"] as? String ?? "").trimmed
+                    let rawFrom = (args["from"] as? String ?? "").trimmed
+                    let remote = RemoteSearch(text: words.isEmpty ? nil : rawQuery,
+                                              from: fromIsOwn || rawFrom.isEmpty ? nil : rawFrom,
+                                              after: after, before: before)
+                    let roles: Set<MailboxRole>? = ["any", "all", ""].contains(folder) ? nil : MailboxRole(rawValue: folder).map { Set([$0]) }
+                    let allowed = mail.accounts().filter { settings.aiAllowed($0.id) }.map(\.id)
+                    let ids = await mail.searchServers(remote, roles: roles, accountIDs: allowed, limit: 40)
+                    if !ids.isEmpty {
+                        let found = try context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { ids.contains($0.uid) }))
+                        var seen = Set(hits.map { $0.messageIDHeader ?? $0.uid })
+                        // The server already matched the words and the sender; the other filters still apply.
+                        let extra = found.filter { m in
+                            if settings.isHidden(m) { return false }
+                            if let after, m.date < after { return false }
+                            if let before, m.date >= before { return false }
+                            if unread, m.isRead { return false }
+                            if flagged, !m.isFlagged { return false }
+                            return seen.insert(m.messageIDHeader ?? m.uid).inserted
+                        }
+                        if !extra.isEmpty {
+                            hits = Array((hits + extra).sorted { $0.date > $1.date }.prefix(limit))
+                            note += "(Also searched the mail server: \(extra.count) e-mail(s) found that were not on the device yet.) "
+                        }
+                    }
+                }
                 if hits.isEmpty, !words.isEmpty { hits = run(query: false, from: !fromIsOwn, folder: true); if !hits.isEmpty { note += "(No e-mail contains “\(query)”; showing all e-mails matching the other filters.) " } }
                 if hits.isEmpty, !from.isEmpty, !fromIsOwn { hits = run(query: false, from: false, folder: true); if !hits.isEmpty { note += "(Nothing from “\(from)”; showing all e-mails in the range.) " } }
                 if hits.isEmpty { hits = run(query: false, from: false, folder: false); if !hits.isEmpty { note += "(Found in other folders.) " } }
