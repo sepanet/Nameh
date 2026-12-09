@@ -680,11 +680,16 @@ struct TasksScreen: View {
 
     /// Hottest flame first; within the same level the earliest due date.
     private var open: [TaskItem] {
-        live.filter { !$0.isDone && matches($0) }.sorted {
-            (-$0.priority, $0.dueDate ?? .distantFuture, -$0.heat) < (-$1.priority, $1.dueDate ?? .distantFuture, -$1.heat)
-        }
+        live.filter { !$0.isDone && matches($0) }.sorted(by: Self.hotterFirst)
     }
     private var done: [TaskItem] { live.filter { $0.isDone && matches($0) } }
+
+    private static func hotterFirst(_ a: TaskItem, _ b: TaskItem) -> Bool {
+        if a.priority != b.priority { return a.priority > b.priority }
+        let dueA = a.dueDate ?? .distantFuture, dueB = b.dueDate ?? .distantFuture
+        if dueA != dueB { return dueA < dueB }
+        return a.heat > b.heat
+    }
 
     var body: some View {
         NavigationStack {
