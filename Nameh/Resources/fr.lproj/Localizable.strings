@@ -853,10 +853,6 @@
 "What counts as my task" = "Ce qui compte comme ma tâche";
 "What summaries must keep" = "Ce que les résumés doivent garder";
 "How I write e-mails" = "Comment j’écris mes e-mails";
-"e.g. I work in the IT department of a library. I look after the ticket system and user permissions. My team is …" = "p. ex. Je travaille au service informatique d’une bibliothèque. Je gère le système de tickets et les droits des utilisateurs. Mon équipe…";
-"e.g. Only tickets assigned to me or my group, requests addressed to me by name, deadlines from my manager. Ignore newsletters, webinars, vendor marketing and automatic notifications." = "p. ex. Seulement les tickets qui me sont attribués ou à mon groupe, les demandes à mon nom, les échéances de mon responsable. Ignorer newsletters, webinaires, marketing et notifications automatiques.";
-"e.g. Always keep ticket numbers, names, deadlines, amounts and who is waiting for an answer. Short, in Persian." = "p. ex. Toujours garder numéros de ticket, noms, échéances, montants et qui attend une réponse. Court, en persan.";
-"e.g. German e-mails: friendly but formal, “Hallo …” to colleagues, “Viele Grüße”. Short paragraphs, no exaggerated politeness." = "p. ex. E-mails en allemand : aimables mais formels, « Hallo … » aux collègues, « Viele Grüße ». Paragraphes courts, sans politesse excessive.";
 "Recently deleted" = "Supprimées récemment";
 "It goes to Recently deleted and can be restored there." = "Elle va dans « Supprimées récemment » et peut y être restaurée.";
 "Delete for good after" = "Supprimer définitivement après";
@@ -953,3 +949,33 @@
 "Dismiss" = "Ignorer";
 "Task suggestions" = "Suggestions de tâches";
 "The AI answer could not be read." = "La réponse de l’IA est illisible.";
+
+/* 5.1 */
+"Username (if not the e-mail address)" = "Nom d’utilisateur (s’il diffère de l’adresse)";
+"“E-mail address” should be the address people write to (name@example.com). Put a login name that differs from it under Username." = "« Adresse e-mail » est l’adresse à laquelle on vous écrit (name@example.com). Un identifiant différent va dans Nom d’utilisateur.";
+"This is not an e-mail address. Enter the address people write to; the login name belongs under Server › Username." = "Ce n’est pas une adresse e-mail. Saisissez l’adresse à laquelle on vous écrit ; l’identifiant va dans Serveur › Nom d’utilisateur.";
+"Show tags on each e-mail" = "Afficher les étiquettes sur chaque e-mail";
+"Show tags in the folder list" = "Afficher les étiquettes dans la liste des dossiers";
+"Cancelled" = "Annulée";
+"Cancel task" = "Annuler la tâche";
+"AI settings" = "Réglages IA";
+"Select tasks" = "Sélectionner des tâches";
+"Suggest tasks" = "Suggérer des tâches";
+"No new task suggestions." = "Aucune nouvelle suggestion.";
+"Done." = "Terminé.";
+"New folder" = "Nouveau dossier";
+"Rename folder" = "Renommer le dossier";
+"Rename" = "Renommer";
+"Delete folder" = "Supprimer le dossier";
+"Move to folder" = "Déplacer vers un dossier";
+"No folder" = "Aucun dossier";
+"Properties" = "Propriétés";
+"Folder" = "Dossier";
+"Pinned" = "Épinglée";
+"Last edited" = "Dernière modification";
+"Words" = "Mots";
+"Characters" = "Caractères";
+"e.g. My job, what I am responsible for, the people I work with most …" = "p. ex. Mon métier, ce dont je suis responsable, les personnes avec qui je travaille le plus…";
+"e.g. Only requests addressed to me and deadlines that concern me. Ignore newsletters, ads and automatic notifications." = "p. ex. Seulement les demandes qui me sont adressées et les échéances qui me concernent. Ignorer newsletters, publicités et notifications automatiques.";
+"e.g. Always keep names, dates, amounts and reference numbers. Short, in my language." = "p. ex. Toujours garder noms, dates, montants et numéros de référence. Court, dans ma langue.";
+"e.g. Friendly but formal, short paragraphs, my usual greeting and sign-off …" = "p. ex. Aimable mais formel, paragraphes courts, mes formules habituelles…";

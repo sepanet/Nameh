@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.1
+- Tasks, Notes and Reports: the switch between them moved to the bottom (floating above the tab bar). The top bar is the same everywhere: + and ••• on one side, the section's own button (Recently deleted, Describe my day) on the other. ••• has AI settings; in Tasks also "Suggest tasks", "Select tasks" (replaces the Select button) and Categories.
+- Tasks: tap the circle once for done, twice for cancelled.
+- Notes: folders (chips above the list; rename or delete by long-press; move a note from its menu). The last edit date is shown small next to the title; created/edited dates, words and size under Properties.
+- Links from tasks and suggestions to their e-mail open it reliably, also when the e-mail was moved to another folder.
+- Restoring a backup no longer duplicates an account that was added again; existing duplicates are cleaned up. Backups now include reports, note folders and cancelled tasks.
+- Account setup: separate Username field; the e-mail address can be corrected in the account settings (it is the name shown for the account).
+- Mail settings: "Show tags on each e-mail" and a new "Show tags in the folder list".
+- The examples in About me (for the AI) are general.
+
 ## 5.0
 - Calendar: new views besides the day view – 3 days and week on an hour grid, month grid with everything in that month listed below it, Schedule (the next 60 days as a list) and a Year overview where busier days are darker. Swipe or use the arrows to page; tasks with a due date appear in every view.
 - Reports (Tasks & notes › Reports): log what you did in a few words; categories Default, Personal and Work (editable, with colour and kind). Shows each day as a 24-hour strip, time per category, hours of the day, work vs. life balance, your peak work and fun hours, longest focused stretch and scattered periods. Optional AI analysis and "Describe my day" (turn a description into entries), each with its own switch.

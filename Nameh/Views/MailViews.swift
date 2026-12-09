@@ -94,14 +94,32 @@ struct MailRootView: View {
         return try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
     }
 
-    /// Opens the e-mail a notification or an assistant link points to.
+    /// Opens the e-mail a notification, task or assistant link points to.
     private func openRoutedMessage() {
-        guard let uid = NotificationRouter.shared.messageUID else { return }
-        NotificationRouter.shared.messageUID = nil
-        let found = try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
+        let router = NotificationRouter.shared
+        guard let uid = router.messageUID else { return }
+        router.messageUID = nil
+        let subject = router.messageSubject
+        router.messageSubject = nil
+        var found = try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
+        // A moved e-mail gets a new id on the server: look for it by subject instead.
+        if found == nil, let subject, !subject.isEmpty {
+            var d = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.subject == subject }, sortBy: [SortDescriptor(\.date, order: .reverse)])
+            d.fetchLimit = 1
+            found = try? modelContext.fetch(d).first
+        }
         guard let found else { return }
-        selectedMessage = found
-        compactColumn = .detail
+        // Show the folder that holds the e-mail, so the list and the open e-mail match.
+        if found.mailboxRole != MailboxRole.inbox.rawValue {
+            mail.selection = .mailbox(account: found.accountID, id: found.mailbox,
+                                      role: MailboxRole(rawValue: found.mailboxRole) ?? .other)
+        }
+        // Wait for the tab switch and the list to settle, then open it.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            selectedMessage = found
+            compactColumn = .detail
+        }
     }
 }
 
@@ -124,7 +142,7 @@ struct MailboxSidebar: View {
             }
             .listRowBackground(theme.surface)
 
-            if !settings.data.mailTags.isEmpty {
+            if !settings.data.mailTags.isEmpty && settings.data.showTagsInSidebar {
                 Section(isExpanded: expansion("tags", Self.tagsSectionID, default: true)) {
                     ForEach(settings.data.mailTags) { tag in
                         Label { Text(verbatim: tag.name) } icon: { Image(systemName: "tag.fill").foregroundStyle(tag.color) }

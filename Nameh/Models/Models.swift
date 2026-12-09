@@ -215,6 +215,8 @@ final class TaskItem {
     var category: String = ""
     /// Set when moved to Recently deleted.
     var deletedAt: Date? = nil
+    /// Cancelled instead of done (double-tap on the circle). A cancelled task also has `isDone`.
+    var isCancelled: Bool = false
 
     init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
          sourceMessageUID: String? = nil, sourceSubject: String? = nil) {
@@ -244,6 +246,8 @@ final class Note {
     var pinned: Bool = false
     /// Set when the note is moved to Recently deleted; it is removed for good after a few days.
     var deletedAt: Date? = nil
+    /// Folder name; empty means no folder.
+    var folder: String = ""
 
     init(title: String = "", plainText: String = "", content: Data? = nil) {
         id = UUID()

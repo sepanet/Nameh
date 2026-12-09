@@ -853,10 +853,6 @@
 "What counts as my task" = "چه چیزی کارِ من حساب می‌شود";
 "What summaries must keep" = "خلاصه‌ها چه چیزی را نباید جا بیندازند";
 "How I write e-mails" = "چطور ایمیل می‌نویسم";
-"e.g. I work in the IT department of a library. I look after the ticket system and user permissions. My team is …" = "مثلاً: در بخش IT یک کتابخانه کار می‌کنم و مسئول سیستم تیکت و دسترسی کاربران هستم. همکارانم …";
-"e.g. Only tickets assigned to me or my group, requests addressed to me by name, deadlines from my manager. Ignore newsletters, webinars, vendor marketing and automatic notifications." = "مثلاً: فقط تیکت‌هایی که به من یا گروهم داده شده، درخواست‌هایی که با نام من است و مهلت‌هایی که مدیرم تعیین کرده. خبرنامه، وبینار، تبلیغات فروشنده‌ها و اعلان‌های خودکار را نادیده بگیر.";
-"e.g. Always keep ticket numbers, names, deadlines, amounts and who is waiting for an answer. Short, in Persian." = "مثلاً: شمارهٔ تیکت، نام‌ها، مهلت‌ها، مبلغ‌ها و اینکه چه کسی منتظر جواب است را همیشه نگه دار. کوتاه و به فارسی.";
-"e.g. German e-mails: friendly but formal, “Hallo …” to colleagues, “Viele Grüße”. Short paragraphs, no exaggerated politeness." = "مثلاً: ایمیل‌های آلمانی دوستانه ولی رسمی؛ به همکاران «Hallo …» و در آخر «Viele Grüße». پاراگراف‌های کوتاه، بدون تعارف زیاد.";
 "Recently deleted" = "حذف‌شده‌های اخیر";
 "It goes to Recently deleted and can be restored there." = "به «حذف‌شده‌های اخیر» می‌رود و از آنجا قابل بازگرداندن است.";
 "Delete for good after" = "حذف همیشگی پس از";
@@ -953,3 +949,33 @@
 "Dismiss" = "رد کردن";
 "Task suggestions" = "پیشنهاد کارها";
 "The AI answer could not be read." = "پاسخ هوش مصنوعی خوانده نشد.";
+
+/* 5.1 */
+"Username (if not the e-mail address)" = "نام کاربری (اگر با ایمیل فرق دارد)";
+"“E-mail address” should be the address people write to (name@example.com). Put a login name that differs from it under Username." = "«آدرس ایمیل» باید همان آدرسی باشد که دیگران به آن ایمیل می‌زنند (name@example.com). اگر نام ورود فرق دارد، آن را در «نام کاربری» بنویسید.";
+"This is not an e-mail address. Enter the address people write to; the login name belongs under Server › Username." = "این آدرس ایمیل نیست. آدرسی را بنویسید که دیگران به آن ایمیل می‌زنند؛ نام ورود در «سرور › نام کاربری» قرار می‌گیرد.";
+"Show tags on each e-mail" = "نمایش برچسب‌ها روی هر ایمیل";
+"Show tags in the folder list" = "نمایش برچسب‌ها در فهرست پوشه‌ها";
+"Cancelled" = "لغوشده";
+"Cancel task" = "لغو کار";
+"AI settings" = "تنظیمات هوش مصنوعی";
+"Select tasks" = "انتخاب کارها";
+"Suggest tasks" = "پیشنهاد کار";
+"No new task suggestions." = "پیشنهاد تازه‌ای نیست.";
+"Done." = "انجام شد.";
+"New folder" = "پوشهٔ جدید";
+"Rename folder" = "تغییر نام پوشه";
+"Rename" = "تغییر نام";
+"Delete folder" = "حذف پوشه";
+"Move to folder" = "انتقال به پوشه";
+"No folder" = "بدون پوشه";
+"Properties" = "ویژگی‌ها";
+"Folder" = "پوشه";
+"Pinned" = "سنجاق‌شده";
+"Last edited" = "آخرین ویرایش";
+"Words" = "کلمه‌ها";
+"Characters" = "نویسه‌ها";
+"e.g. My job, what I am responsible for, the people I work with most …" = "مثلاً: شغلم، کارهایی که مسئولشان هستم، کسانی که بیشتر با آن‌ها کار می‌کنم…";
+"e.g. Only requests addressed to me and deadlines that concern me. Ignore newsletters, ads and automatic notifications." = "مثلاً: فقط درخواست‌هایی که خطاب به من است و مهلت‌هایی که به من مربوط است. خبرنامه، تبلیغات و اعلان‌های خودکار را نادیده بگیر.";
+"e.g. Always keep names, dates, amounts and reference numbers. Short, in my language." = "مثلاً: نام‌ها، تاریخ‌ها، مبلغ‌ها و شماره‌های پیگیری را همیشه نگه دار. کوتاه و به زبان خودم.";
+"e.g. Friendly but formal, short paragraphs, my usual greeting and sign-off …" = "مثلاً: دوستانه ولی رسمی، پاراگراف‌های کوتاه، سلام و خداحافظی همیشگی من…";

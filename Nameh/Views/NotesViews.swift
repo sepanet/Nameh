@@ -27,7 +27,7 @@ struct TasksAndNotesScreen: View {
     }
 }
 
-/// The "Tasks | Notes" switch at the top of the tab.
+/// The "Tasks | Notes | Reports" switch.
 struct TasksNotesPicker: View {
     @Binding var section: String
 
@@ -38,7 +38,54 @@ struct TasksNotesPicker: View {
             Text("Reports").tag("reports")
         }
         .pickerStyle(.segmented)
-        .frame(width: 270)
+        .frame(maxWidth: 320)
+    }
+}
+
+/// The section switch floating at the bottom, above the tab bar (like the e-mail button bar).
+struct SectionSwitcherBar: View {
+    @Binding var section: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        TasksNotesPicker(section: $section)
+            .padding(5)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().stroke(theme.separator.opacity(0.5), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 6)
+    }
+}
+
+extension View {
+    /// Adds the floating Tasks | Notes | Reports switch at the bottom when the screen is part of that tab.
+    func sectionSwitcher(_ section: Binding<String>?, hidden: Bool = false) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            if let section, !hidden { SectionSwitcherBar(section: section) }
+        }
+    }
+}
+
+/// AI settings in one sheet, opened from the ••• menus of Tasks, Notes and Reports.
+struct AISettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        NavigationStack {
+            List {
+                NavigationLink { AIProvidersView() } label: { Label("AI providers", systemImage: "sparkles") }
+                NavigationLink { AIProfileView() } label: { Label("About me (for the AI)", systemImage: "person.text.rectangle") }
+                NavigationLink { AIMemoryView() } label: { Label("AI memory & suggestions", systemImage: "brain") }
+                NavigationLink { ReportSettingsView() } label: { Label("Reports", systemImage: "chart.bar.xaxis") }
+            }
+            .listRowBackground(theme.surface)
+            .themedList(theme)
+            .navigationTitle("AI settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }
 
@@ -53,13 +100,20 @@ struct NotesScreen: View {
     @State private var search = ""
     @State private var opened: Note?
     @State private var showTrash = false
+    @State private var showAI = false
+    @State private var folder = ""
+    @State private var newFolderName = ""
+    @State private var addingFolder = false
+    @State private var renaming: String?
+    @State private var properties: Note?
 
     private var active: [Note] { notes.filter { $0.deletedAt == nil } }
     private var trashed: [Note] { notes.filter { $0.deletedAt != nil } }
 
     private var shown: [Note] {
         let q = search.trimmed.persianNormalized
-        let list = q.isEmpty ? active : active.filter {
+        let inFolder = folder.isEmpty ? active : active.filter { $0.folder == folder }
+        let list = q.isEmpty ? inFolder : inFolder.filter {
             $0.displayTitle.persianNormalized.localizedCaseInsensitiveContains(q) || $0.plainText.persianNormalized.localizedCaseInsensitiveContains(q)
         }
         return list.filter(\.pinned) + list.filter { !$0.pinned }
@@ -68,9 +122,24 @@ struct NotesScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                if !settings.data.noteFolders.isEmpty || !active.isEmpty {
+                    folderChips
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
                 ForEach(shown) { note in
                     Button { opened = note } label: { row(note) }
                         .listRowBackground(theme.surface)
+                        .contextMenu {
+                            Button { note.pinned.toggle(); try? context.save() } label: {
+                                Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
+                            }
+                            folderMenu(note)
+                            Button { properties = note } label: { Label("Properties", systemImage: "info.circle") }
+                            Button(role: .destructive) { withAnimation { note.deletedAt = .now }; try? context.save() } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) { withAnimation { note.deletedAt = .now }; try? context.save() } label: {
                                 Label("Delete", systemImage: "trash")
@@ -99,19 +168,43 @@ struct NotesScreen: View {
                 }
             }
             .searchable(text: $search, prompt: Text("Search notes"))
+            .navigationTitle(folder.isEmpty ? String(localized: "Notes") : folder)
             .navigationBarTitleDisplayMode(.inline)
+            .sectionSwitcher($section)
             .toolbar {
-                ToolbarItem(placement: .principal) { TasksNotesPicker(section: $section) }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { newNote() } label: { Image(systemName: "square.and.pencil") }
-                        .accessibilityLabel(Text("New note"))
-                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showTrash = true } label: {
                         Image(systemName: trashed.isEmpty ? "trash" : "trash.fill")
                     }
                     .accessibilityLabel(Text("Recently deleted"))
                 }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { newNote() } label: { Image(systemName: "plus") }
+                        .accessibilityLabel(Text("New note"))
+                    Menu {
+                        Button { addingFolder = true } label: { Label("New folder", systemImage: "folder.badge.plus") }
+                        Button { showTrash = true } label: {
+                            Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
+                        }
+                        Divider()
+                        Button { showAI = true } label: { Label("AI settings", systemImage: "sparkles") }
+                    } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel(Text("More"))
+                }
+            }
+            .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(item: $properties) { note in
+                NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
+            }
+            .alert("New folder", isPresented: $addingFolder) {
+                TextField("Name", text: $newFolderName)
+                Button("Add") { addFolder() }
+                Button("Cancel", role: .cancel) { newFolderName = "" }
+            }
+            .alert("Rename folder", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Name", text: $newFolderName)
+                Button("Save") { renameFolder() }
+                Button("Cancel", role: .cancel) { renaming = nil; newFolderName = "" }
             }
             .sheet(isPresented: $showTrash) {
                 NotesTrashView(notes: trashed)
@@ -142,9 +235,12 @@ struct NotesScreen: View {
                 BidiText(note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
                     .appFont(.headline)
                     .lineLimit(1)
-                Spacer()
                 Text(note.updatedAt.mailListLabel(locale: settings.locale, calendar: settings.calendar))
-                    .font(.caption).foregroundStyle(theme.secondaryText)
+                    .font(.system(size: 10)).foregroundStyle(theme.secondaryText.opacity(0.8))
+                Spacer(minLength: 0)
+                if folder.isEmpty && !note.folder.isEmpty {
+                    Label(note.folder, systemImage: "folder").font(.caption2).foregroundStyle(theme.accent).lineLimit(1)
+                }
             }
             let body = note.plainText.trimmed.components(separatedBy: "\n").dropFirst(note.title.trimmed.isEmpty ? 1 : 0)
                 .joined(separator: " ").trimmed
@@ -156,8 +252,84 @@ struct NotesScreen: View {
         .padding(.vertical, 4)
     }
 
+    private var folderChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                folderChip(String(localized: "All"), icon: "tray", value: "", count: active.count)
+                ForEach(settings.data.noteFolders, id: \.self) { f in
+                    folderChip(f, icon: "folder", value: f, count: active.filter { $0.folder == f }.count)
+                        .contextMenu {
+                            Button { newFolderName = f; renaming = f } label: { Label("Rename", systemImage: "pencil") }
+                            Button(role: .destructive) { deleteFolder(f) } label: { Label("Delete folder", systemImage: "trash") }
+                        }
+                }
+                Button { addingFolder = true } label: { Image(systemName: "folder.badge.plus").padding(8) }
+                    .accessibilityLabel(Text("New folder"))
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func folderChip(_ title: String, icon: String, value: String, count: Int) -> some View {
+        let selected = folder == value
+        return Button { withAnimation { folder = value } } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                Text(verbatim: title)
+                if count > 0 { Text(count, format: .number).foregroundStyle(selected ? .white.opacity(0.8) : theme.secondaryText) }
+            }
+            .font(.subheadline.weight(selected ? .semibold : .regular))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .foregroundStyle(selected ? .white : theme.text)
+            .background(selected ? theme.accent : theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private func folderMenu(_ note: Note) -> some View {
+        if !settings.data.noteFolders.isEmpty {
+            Menu {
+                ForEach(settings.data.noteFolders, id: \.self) { f in
+                    Button { note.folder = f; try? context.save() } label: {
+                        if note.folder == f { Label(f, systemImage: "checkmark") } else { Text(verbatim: f) }
+                    }
+                }
+                Button("No folder") { note.folder = ""; try? context.save() }
+            } label: { Label("Move to folder", systemImage: "folder") }
+        }
+    }
+
+    private func addFolder() {
+        let name = newFolderName.trimmed
+        newFolderName = ""
+        guard !name.isEmpty else { return }
+        if !settings.data.noteFolders.contains(name) { settings.data.noteFolders.append(name) }
+        folder = name
+    }
+
+    private func renameFolder() {
+        guard let old = renaming else { return }
+        let name = newFolderName.trimmed
+        renaming = nil
+        newFolderName = ""
+        guard !name.isEmpty, name != old else { return }
+        if let i = settings.data.noteFolders.firstIndex(of: old) { settings.data.noteFolders[i] = name }
+        for n in notes where n.folder == old { n.folder = name }
+        try? context.save()
+        if folder == old { folder = name }
+    }
+
+    /// Deleting a folder keeps its notes; they just have no folder any more.
+    private func deleteFolder(_ name: String) {
+        settings.data.noteFolders.removeAll { $0 == name }
+        for n in notes where n.folder == name { n.folder = "" }
+        try? context.save()
+        if folder == name { folder = "" }
+    }
+
     private func newNote() {
         let note = Note()
+        note.folder = folder
         context.insert(note)
         try? context.save()
         opened = note
@@ -205,6 +377,7 @@ struct NoteEditorView: View {
     @State private var translating = false
     @State private var appleRequest: AppleTranslationRequest?
     @State private var confirmDelete = false
+    @State private var showProperties = false
     @State private var showPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
 
@@ -218,8 +391,8 @@ struct NoteEditorView: View {
                     .padding(.top, 8)
                     .environment(\.layoutDirection, note.title.isEmpty ? layoutDirection : (note.title.isRTL ? .rightToLeft : .leftToRight))
                     .onChange(of: note.title) { scheduleSave() }
-                Text(note.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(theme.secondaryText)
+                Text(settings.format(note.updatedAt))
+                    .font(.caption2).foregroundStyle(theme.secondaryText)
                     .padding(.horizontal, 16).padding(.top, 2)
                 if aiBusy || translating {
                     HStack(spacing: 8) { ProgressView(); Text(aiBusy ? "Writing…" : "Translating…").foregroundStyle(theme.secondaryText) }
@@ -279,9 +452,23 @@ struct NoteEditorView: View {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
                     Button { UIPasteboard.general.string = editor.plainText } label: { Label("Copy text", systemImage: "doc.on.doc") }
+                    if !settings.data.noteFolders.isEmpty {
+                        Menu {
+                            ForEach(settings.data.noteFolders, id: \.self) { f in
+                                Button { note.folder = f; save() } label: {
+                                    if note.folder == f { Label(f, systemImage: "checkmark") } else { Text(verbatim: f) }
+                                }
+                            }
+                            Button("No folder") { note.folder = ""; save() }
+                        } label: { Label("Move to folder", systemImage: "folder") }
+                    }
+                    Button { showProperties = true } label: { Label("Properties", systemImage: "info.circle") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete note", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
+        }
+        .sheet(isPresented: $showProperties) {
+            NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
         }
         .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -574,5 +761,47 @@ struct NotesTrashView: View {
         let end = Calendar.current.date(byAdding: .day, value: settings.data.noteTrashDays, to: note.deletedAt ?? .now) ?? .now
         let days = max(0, Calendar.current.dateComponents([.day], from: .now, to: end).day ?? 0)
         return String(localized: "Deleted for good in \(days) days")
+    }
+}
+
+/// Details of a note: folder, when it was created and last edited, size.
+struct NotePropertiesView: View {
+    @Bindable var note: Note
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Title", value: note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
+                    Picker("Folder", selection: $note.folder) {
+                        Text("No folder").tag("")
+                        ForEach(settings.data.noteFolders, id: \.self) { Text(verbatim: $0).tag($0) }
+                    }
+                    Toggle("Pinned", isOn: $note.pinned)
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    LabeledContent("Created", value: settings.format(note.createdAt, date: .complete, time: .shortened))
+                    LabeledContent("Last edited", value: settings.format(note.updatedAt, date: .complete, time: .shortened))
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    let words = note.plainText.split { $0.isWhitespace || $0.isNewline }.count
+                    LabeledContent("Words", value: words.formatted(.number.locale(settings.locale)))
+                    LabeledContent("Characters", value: note.plainText.count.formatted(.number.locale(settings.locale)))
+                    if let size = note.content?.count {
+                        LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                    }
+                }
+                .listRowBackground(theme.surface)
+            }
+            .themedList(theme)
+            .navigationTitle("Properties")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }

@@ -162,6 +162,7 @@ struct ReportsScreen: View {
     @State private var quickMinutes = 0
     @State private var describing = false
     @State private var showSettings = false
+    @State private var showAI = false
     @State private var aiText: String?
     @State private var aiBusy = false
     @State private var aiError: String?
@@ -215,21 +216,31 @@ struct ReportsScreen: View {
             }
             .themedList(theme)
             .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Reports")
+            .navigationBarTitleDisplayMode(.inline)
+            .sectionSwitcher($section, hidden: quickFocused)
             .toolbar {
-                ToolbarItem(placement: .principal) { TasksNotesPicker(section: $section) }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { creating = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel(Text("New entry"))
-                }
-                ToolbarItem(placement: .secondaryAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     if settings.data.journalAIParse {
-                        Button { describing = true } label: { Label("Describe my day", systemImage: "text.bubble") }
+                        Button { describing = true } label: { Image(systemName: "text.bubble") }
+                            .accessibilityLabel(Text("Describe my day"))
                     }
                 }
-                ToolbarItem(placement: .secondaryAction) {
-                    Button { showSettings = true } label: { Label("Categories & settings", systemImage: "slider.horizontal.3") }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { creating = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel(Text("New entry"))
+                    Menu {
+                        if settings.data.journalAIParse {
+                            Button { describing = true } label: { Label("Describe my day", systemImage: "text.bubble") }
+                        }
+                        Button { showSettings = true } label: { Label("Categories & settings", systemImage: "slider.horizontal.3") }
+                        Divider()
+                        Button { showAI = true } label: { Label("AI settings", systemImage: "gearshape") }
+                    } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel(Text("More"))
                 }
             }
+            .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
             .sheet(item: $editing) { entry in
                 JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings)
             }

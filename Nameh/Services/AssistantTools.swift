@@ -25,7 +25,7 @@ enum LocalTools {
             if m.hasAttachments { s += "\nattachments: yes" }
             let preview = m.preview.isEmpty ? String(m.bodyText.collapsedWhitespace.prefix(200)) : String(m.preview.prefix(200))
             if !preview.isEmpty { s += "\npreview: \(preview)" }
-            s += "\nlink: \(DeepLink.mail(m.uid))"
+            s += "\nlink: \(DeepLink.mail(m.uid, subject: m.subject))"
             return s
         }
         func addresses(_ any: Any?) -> String {

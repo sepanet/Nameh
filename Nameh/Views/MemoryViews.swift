@@ -143,6 +143,29 @@ struct TaskSuggestionsSection: View {
     private var memory: MemoryService { .shared }
 
     var body: some View {
+        if memory.running {
+            Section {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Looking for tasks…").foregroundStyle(theme.secondaryText)
+                }
+            }
+            .listRowBackground(theme.surface)
+        } else if memory.suggestions.isEmpty, let found = memory.lastFound {
+            Section {
+                HStack {
+                    Label(found == 0 ? "No new task suggestions." : "Done.", systemImage: "sparkles")
+                        .foregroundStyle(theme.secondaryText)
+                    Spacer()
+                    Button { memory.lastFound = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).foregroundStyle(theme.secondaryText)
+                }
+                if let error = memory.state.lastError {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                }
+            }
+            .listRowBackground(theme.surface)
+        }
         if !memory.suggestions.isEmpty {
             Section {
                 ForEach(memory.suggestions) { s in
@@ -157,7 +180,7 @@ struct TaskSuggestionsSection: View {
                             }
                             if let uid = s.emailUID {
                                 Button {
-                                    if let url = URL(string: DeepLink.mail(uid)) { NotificationRouter.shared.open(url) }
+                                    if let url = URL(string: DeepLink.mail(uid, subject: s.emailSubject)) { NotificationRouter.shared.open(url) }
                                 } label: {
                                     Label(s.emailSubject ?? String(localized: "E-mail"), systemImage: "envelope").font(.caption).lineLimit(1)
                                 }

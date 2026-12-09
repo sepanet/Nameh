@@ -343,16 +343,16 @@ struct AIProfileView: View {
             }
             .listRowBackground(Color.clear)
             field("Who I am", "person",
-                  "e.g. I work in the IT department of a library. I look after the ticket system and user permissions. My team is …",
+                  "e.g. My job, what I am responsible for, the people I work with most …",
                   $s.data.profileAboutMe)
             field("What counts as my task", "checklist",
-                  "e.g. Only tickets assigned to me or my group, requests addressed to me by name, deadlines from my manager. Ignore newsletters, webinars, vendor marketing and automatic notifications.",
+                  "e.g. Only requests addressed to me and deadlines that concern me. Ignore newsletters, ads and automatic notifications.",
                   $s.data.profileTasks)
             field("What summaries must keep", "text.badge.star",
-                  "e.g. Always keep ticket numbers, names, deadlines, amounts and who is waiting for an answer. Short, in Persian.",
+                  "e.g. Always keep names, dates, amounts and reference numbers. Short, in my language.",
                   $s.data.profileSummaries)
             field("How I write e-mails", "pencil.line",
-                  "e.g. German e-mails: friendly but formal, “Hallo …” to colleagues, “Viele Grüße”. Short paragraphs, no exaggerated politeness.",
+                  "e.g. Friendly but formal, short paragraphs, my usual greeting and sign-off …",
                   $s.data.profileWriting)
         }
         .scrollContentBackground(.hidden)

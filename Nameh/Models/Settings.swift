@@ -317,6 +317,10 @@ struct SettingsData: Codable, Equatable {
     var profileWriting = ""
     /// Days a deleted note stays in Recently deleted.
     var noteTrashDays = 30
+    /// Folders for notes, in the user's order.
+    var noteFolders: [String] = []
+    /// Mail sidebar: show the Tags section.
+    var showTagsInSidebar = true
     /// Mail accounts whose e-mails the AI may not read.
     var aiBlockedAccounts: [UUID] = []
 
@@ -406,6 +410,8 @@ extension SettingsData {
         d.profileWriting = c.value(.profileWriting) ?? d.profileWriting
         d.noteTrashDays = c.value(.noteTrashDays) ?? d.noteTrashDays
         d.aiBlockedAccounts = c.value(.aiBlockedAccounts) ?? d.aiBlockedAccounts
+        d.noteFolders = c.value(.noteFolders) ?? d.noteFolders
+        d.showTagsInSidebar = c.value(.showTagsInSidebar) ?? d.showTagsInSidebar
         d.journalCategories = c.value(.journalCategories) ?? d.journalCategories
         d.journalAIInsights = c.value(.journalAIInsights) ?? d.journalAIInsights
         d.journalAIParse = c.value(.journalAIParse) ?? d.journalAIParse

@@ -327,7 +327,8 @@ struct MailListSettingsView: View {
                 Picker("Unread mark", selection: $s.data.unreadMark) {
                     ForEach(UnreadMark.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Show tags in the list", isOn: $s.data.showTagsInList)
+                Toggle("Show tags on each e-mail", isOn: $s.data.showTagsInList)
+                Toggle("Show tags in the folder list", isOn: $s.data.showTagsInSidebar)
                 Picker("Preview", selection: $s.data.listPreviewLines) {
                     Text("None").tag(0)
                     Text("1 line").tag(1)

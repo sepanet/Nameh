@@ -166,11 +166,13 @@ struct RootView: View {
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
             tab = new
-            if new == .mail { mail.selection = .allInboxes }
+            if new == .mail && !router.keepMailbox { mail.selection = .allInboxes }
+            router.keepMailbox = false
             router.tab = nil
         }
         .task {
             mail.attach(context); AIService.shared.mail = mail
+            BackupService.shared.removeDuplicateAccounts(context: context, mail: mail)
             await mail.refreshAll()
             NotificationService.shared.updateBadge(context: context)
             if settings.data.davAccounts.contains(where: { $0.service == .contacts }) {

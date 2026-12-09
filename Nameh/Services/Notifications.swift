@@ -49,6 +49,10 @@ final class NotificationRouter {
     static let shared = NotificationRouter()
     var tab: AppTab?
     var messageUID: String?
+    /// Subject of the linked e-mail, to find it again when its id changed (moved to another folder).
+    var messageSubject: String?
+    /// Set while a mail link opens, so switching tabs does not reset the mailbox.
+    var keepMailbox = false
     var taskID: UUID?
     var eventDate: Date?
     /// Account whose settings should open (e.g. to allow the AI to read its e-mails).
@@ -63,7 +67,11 @@ final class NotificationRouter {
         guard url.scheme == DeepLink.scheme, let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
         let value = comps.queryItems?.first { $0.name == "id" || $0.name == "date" }?.value ?? ""
         switch url.host {
-        case "mail": messageUID = value; tab = .mail
+        case "mail":
+            keepMailbox = true
+            messageSubject = comps.queryItems?.first { $0.name == "s" }?.value
+            messageUID = value
+            tab = .mail
         case "task": taskID = UUID(uuidString: value); tab = .tasks
         case "calendar": eventDate = FlexibleDate.parse(value) ?? .now; tab = .calendar
         case "account": accountSettingsID = UUID(uuidString: value)
@@ -79,7 +87,11 @@ enum DeepLink {
     private static func encode(_ s: String) -> String {
         s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
     }
-    static func mail(_ uid: String) -> String { "\(scheme)://mail?id=\(encode(uid))" }
+    static func mail(_ uid: String, subject: String? = nil) -> String {
+        var link = "\(scheme)://mail?id=\(encode(uid))"
+        if let subject, !subject.isEmpty { link += "&s=\(encode(String(subject.prefix(120))))" }
+        return link
+    }
     static func task(_ id: UUID) -> String { "\(scheme)://task?id=\(id.uuidString)" }
     static func account(_ id: UUID) -> String { "\(scheme)://account?id=\(id.uuidString)" }
     static func calendar(_ date: Date) -> String { "\(scheme)://calendar?date=\(encode(FlexibleDate.string(date)))" }
@@ -286,7 +298,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             case "task": router.tab = .tasks
             case "suggestion": router.tab = .tasks; router.openSuggestions = true
             case "event": router.tab = .calendar
-            default: router.tab = .mail; router.messageUID = uid
+            default: router.keepMailbox = uid != nil; router.tab = .mail; router.messageUID = uid
             }
         }
     }

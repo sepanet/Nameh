@@ -496,6 +496,7 @@ struct TasksScreen: View {
     @State private var editMode: EditMode = .inactive
     @State private var managingCategories = false
     @State private var showTrash = false
+    @State private var showAI = false
 
     private func matches(_ t: TaskItem) -> Bool {
         let cal = Calendar.current
@@ -567,24 +568,36 @@ struct TasksScreen: View {
             .environment(\.editMode, $editMode)
             .navigationTitle("Tasks")
             .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
+            .sectionSwitcher(section, hidden: editMode.isEditing)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(editMode.isEditing ? LocalizedStringKey("Done") : LocalizedStringKey("Select")) {
-                        withAnimation { editMode = editMode.isEditing ? .inactive : .active; selection = [] }
+                    if editMode.isEditing {
+                        Button("Done") { withAnimation { editMode = .inactive; selection = [] } }
+                    } else {
+                        Button { showTrash = true } label: { Image(systemName: trashed.isEmpty ? "trash" : "trash.fill") }
+                            .accessibilityLabel(Text("Recently deleted"))
                     }
                 }
-                if let section {
-                    ToolbarItem(placement: .principal) { TasksNotesPicker(section: section) }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { editing = TaskDraft(category: currentCategory) } label: { Image(systemName: "plus") }
-                        .accessibilityLabel(Text("New task"))
-                }
                 if !editMode.isEditing {
-                    ToolbarItem(placement: .secondaryAction) {
-                        Button { showTrash = true } label: {
-                            Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
-                        }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button { editing = TaskDraft(category: currentCategory) } label: { Image(systemName: "plus") }
+                            .accessibilityLabel(Text("New task"))
+                        Menu {
+                            Button {
+                                Task { await MemoryService.shared.run(context: context, calendar: calendar, force: true) }
+                            } label: { Label("Suggest tasks", systemImage: "sparkles") }
+                            .disabled(MemoryService.shared.running)
+                            Button { withAnimation { editMode = .active; selection = [] } } label: {
+                                Label("Select tasks", systemImage: "checkmark.circle")
+                            }
+                            Button { managingCategories = true } label: { Label("Categories", systemImage: "folder") }
+                            Button { showTrash = true } label: {
+                                Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
+                            }
+                            Divider()
+                            Button { showAI = true } label: { Label("AI settings", systemImage: "gearshape") }
+                        } label: { Image(systemName: "ellipsis") }
+                        .accessibilityLabel(Text("More"))
                     }
                 }
                 if editMode.isEditing {
@@ -617,6 +630,7 @@ struct TasksScreen: View {
                 }
             }
             .sheet(isPresented: $managingCategories) { NavigationStack { TaskCategoriesView() } }
+            .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
             .sheet(isPresented: $showTrash) {
                 TrashListView(items: trashed.map { TrashItem(id: $0.id, title: $0.title, deletedAt: $0.deletedAt ?? .now) },
                               restore: { id in tasks.first { $0.id == id }?.deletedAt = nil; try? context.save() },
@@ -670,19 +684,28 @@ struct TasksScreen: View {
 
     private func row(_ task: TaskItem) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Button { toggle(task) } label: {
-                Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(task.isDone ? theme.accent : priorityColor(task.priority))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(task.isDone ? Text("Mark as not done") : Text("Mark as done"))
+            // One tap: done. Two taps: cancelled. Tapping a finished task opens it again.
+            Image(systemName: task.isCancelled ? "xmark.circle.fill" : (task.isDone ? "checkmark.circle.fill" : "circle"))
+                .font(.title3)
+                .foregroundStyle(task.isCancelled ? theme.secondaryText : (task.isDone ? theme.accent : priorityColor(task.priority)))
+                .frame(width: 30, height: 30)
+                .contentShape(Rectangle())
+                .gesture(TapGesture(count: 2).onEnded { cancel(task) }.exclusively(before: TapGesture().onEnded { toggle(task) }))
+                .accessibilityElement()
+                .accessibilityLabel(task.isDone ? Text("Mark as not done") : Text("Mark as done"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { toggle(task) }
+                .accessibilityAction(named: Text("Cancel task")) { cancel(task) }
 
             VStack(alignment: .leading, spacing: 3) {
                 BidiText(task.title)
                     .strikethrough(task.isDone)
+                    .italic(task.isCancelled)
                     .foregroundStyle(task.isDone ? theme.secondaryText : theme.text)
                 HStack(spacing: 10) {
+                    if task.isCancelled {
+                        Label("Cancelled", systemImage: "xmark").foregroundStyle(theme.secondaryText)
+                    }
                     if let due = task.dueDate {
                         Label(settings.format(due), systemImage: "calendar")
                             .foregroundStyle(due < .now && !task.isDone ? .red : theme.secondaryText)
@@ -693,7 +716,7 @@ struct TasksScreen: View {
                 }
                 .font(.caption)
                 if let subject = task.sourceSubject {
-                    if let uid = task.sourceMessageUID, let url = URL(string: DeepLink.mail(uid)) {
+                    if let uid = task.sourceMessageUID, let url = URL(string: DeepLink.mail(uid, subject: task.sourceSubject)) {
                         // Tapping the e-mail line opens the e-mail; the rest of the row opens the task.
                         Button { _ = NotificationRouter.shared.open(url) } label: {
                             Label(subject, systemImage: "envelope")
@@ -739,9 +762,27 @@ struct TasksScreen: View {
     }
 
     private func toggle(_ task: TaskItem) {
-        withAnimation { task.isDone.toggle() }
+        withAnimation {
+            if task.isDone || task.isCancelled {
+                task.isDone = false
+                task.isCancelled = false
+            } else {
+                task.isDone = true
+            }
+        }
         if let id = task.reminderID { calendar.setReminder(id: id, completed: task.isDone) }
         try? context.save()
+    }
+
+    /// Double-tap: the task will not be done, but stays in the list of finished tasks.
+    private func cancel(_ task: TaskItem) {
+        withAnimation {
+            task.isCancelled = true
+            task.isDone = true
+        }
+        if let id = task.reminderID { calendar.setReminder(id: id, completed: true) }
+        try? context.save()
+        Task { await NotificationService.shared.rescheduleTasks(context: context) }
     }
 
     private func delete(_ list: [TaskItem], at offsets: IndexSet) {
@@ -867,7 +908,7 @@ struct TaskEditorSheet: View {
                 }
                 if let subject = draft.sourceSubject {
                     Section("From e-mail") {
-                        if let uid = draft.sourceUID, let url = URL(string: DeepLink.mail(uid)) {
+                        if let uid = draft.sourceUID, let url = URL(string: DeepLink.mail(uid, subject: draft.sourceSubject)) {
                             Button {
                                 dismiss()
                                 // Open after the sheet has gone, so the mail tab can show it.

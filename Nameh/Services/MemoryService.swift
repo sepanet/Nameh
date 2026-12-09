@@ -50,6 +50,8 @@ final class MemoryService {
 
     private(set) var state = MemoryState()
     private(set) var running = false
+    /// New suggestions found by the last review (nil while none ran or after the note was closed).
+    var lastFound: Int?
     private var settings: SettingsStore { .shared }
 
     private var fileURL: URL {
@@ -147,13 +149,16 @@ final class MemoryService {
     }
 
     /// One review: collects what is new, asks the AI, merges the answer.
-    func run(context: ModelContext, calendar: CalendarService) async {
+    /// `force` (the "Suggest tasks" button) looks at the last three days even when nothing changed since the last review.
+    func run(context: ModelContext, calendar: CalendarService, force: Bool = false) async {
         guard !running else { return }
         running = true
+        lastFound = nil
         defer { running = false }
         let started = Date.now
-        let since = state.lastScan ?? Calendar.current.date(byAdding: .day, value: -14, to: .now) ?? .now
-        let first = state.lastScan == nil
+        var since = state.lastScan ?? Calendar.current.date(byAdding: .day, value: -14, to: .now) ?? .now
+        if force { since = min(since, Calendar.current.date(byAdding: .day, value: -3, to: .now) ?? since) }
+        let first = state.lastScan == nil || force
         let d = settings.data
         var sections: [String] = []
 
@@ -244,6 +249,7 @@ final class MemoryService {
             guard let a = reply.firstIndex(of: "{"), let b = reply.lastIndex(of: "}"),
                   let json = try? JSONSerialization.jsonObject(with: Data(reply[a...b].utf8)) as? [String: Any] else {
                 state.lastError = String(localized: "The AI answer could not be read.")
+                lastFound = 0
                 save()
                 return
             }
@@ -253,6 +259,7 @@ final class MemoryService {
             save()
         } catch {
             state.lastError = error.localizedDescription
+            lastFound = 0
             save()
         }
     }
@@ -292,6 +299,7 @@ final class MemoryService {
             known.insert(title.lowercased())
         }
         state.suggestions = Array((fresh + state.suggestions).prefix(15))
+        lastFound = fresh.count
         if !fresh.isEmpty, settings.data.memoryNotify {
             NotificationService.shared.postSuggestions(fresh.map(\.title))
         }

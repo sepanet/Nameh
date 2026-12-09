@@ -32,6 +32,7 @@ struct BackupFile: Codable {
     var messages: [MessageRecord]
     var chats: [SavedChat]
     var notes: [NoteRecord]? = nil
+    var journal: [JournalRecord]? = nil
     /// Passwords and API keys; only written into password-protected backups.
     var secrets: [String: String]?
 
@@ -41,6 +42,14 @@ struct BackupFile: Codable {
         var content: Data?
         var createdAt, updatedAt: Date
         var pinned: Bool
+        var folder: String? = nil
+    }
+
+    struct JournalRecord: Codable {
+        var id: UUID
+        var start, end: Date
+        var title, note: String
+        var categoryID: UUID?
     }
 
     struct AccountRecord: Codable {
@@ -61,6 +70,7 @@ struct BackupFile: Codable {
         var createdAt: Date
         var sourceMessageUID, sourceSubject: String?
         var category: String
+        var isCancelled: Bool? = nil
     }
 
     struct CommentRecord: Codable {
@@ -165,7 +175,8 @@ final class BackupService {
             },
             tasks: tasks.map {
                 .init(id: $0.id, title: $0.title, notes: $0.notes, dueDate: $0.dueDate, isDone: $0.isDone, priority: $0.priority,
-                      createdAt: $0.createdAt, sourceMessageUID: $0.sourceMessageUID, sourceSubject: $0.sourceSubject, category: $0.category)
+                      createdAt: $0.createdAt, sourceMessageUID: $0.sourceMessageUID, sourceSubject: $0.sourceSubject, category: $0.category,
+                      isCancelled: $0.isCancelled ? true : nil)
             },
             messages: messages.map { m in
                 let full = pop3.contains(m.accountID)
@@ -183,7 +194,10 @@ final class BackupService {
         file.device = UIDevice.current.name
         file.notes = ((try? context.fetch(FetchDescriptor<Note>())) ?? []).map {
             .init(id: $0.id, title: $0.title, plainText: $0.plainText, content: $0.content,
-                  createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned)
+                  createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned, folder: $0.folder.isEmpty ? nil : $0.folder)
+        }
+        file.journal = ((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map {
+            .init(id: $0.id, start: $0.start, end: $0.end, title: $0.title, note: $0.note, categoryID: $0.categoryID)
         }
         return file
     }
@@ -245,6 +259,20 @@ final class BackupService {
     }
 
     /// Adds what is missing and updates what exists; nothing on the device is deleted.
+    /// Keeps one account per login (same protocol, address and username); the copy with the most downloaded mail stays.
+    func removeDuplicateAccounts(context: ModelContext, mail: MailStore) {
+        let accounts = (try? context.fetch(FetchDescriptor<MailAccount>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+        let groups = Dictionary(grouping: accounts) { "\($0.kindRaw)|\($0.email.lowercased())|\($0.username.lowercased())" }
+        for (_, list) in groups where list.count > 1 {
+            func count(_ a: MailAccount) -> Int {
+                let id = a.id
+                return (try? context.fetchCount(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.accountID == id }))) ?? 0
+            }
+            let keep = list.max { count($0) < count($1) } ?? list[0]
+            for extra in list where extra.id != keep.id { mail.removeAccount(extra) }
+        }
+    }
+
     func restore(_ file: BackupFile, options: RestoreOptions, context: ModelContext, mail: MailStore) {
         if options.settings {
             SettingsStore.shared.data = file.settings
@@ -255,8 +283,12 @@ final class BackupService {
 
         if options.accounts {
             let existing = (try? context.fetch(FetchDescriptor<MailAccount>())) ?? []
+            func same(_ a: MailAccount, _ r: BackupFile.AccountRecord) -> Bool {
+                a.kindRaw == r.kind && a.email.lowercased() == r.email.lowercased() && a.username.lowercased() == r.username.lowercased()
+            }
             for r in file.accounts {
-                let a = existing.first { $0.id == r.id } ?? { () -> MailAccount in
+                // The same account added again on this device has another id: update it instead of adding a copy.
+                let a = existing.first { $0.id == r.id } ?? existing.first { same($0, r) } ?? { () -> MailAccount in
                     let a = MailAccount(id: r.id, displayName: r.displayName, email: r.email, kind: .imap)
                     context.insert(a)
                     return a
@@ -265,8 +297,10 @@ final class BackupService {
                 a.incomingHost = r.incomingHost; a.incomingPort = r.incomingPort; a.incomingSecurityRaw = r.incomingSecurity
                 a.outgoingHost = r.outgoingHost; a.outgoingPort = r.outgoingPort; a.outgoingSecurityRaw = r.outgoingSecurity
                 a.jmapSessionURL = r.jmapSessionURL; a.signature = r.signature; a.colorHex = r.colorHex; a.sortOrder = r.sortOrder
-                mail.resetProvider(r.id)
+                mail.resetProvider(a.id)
             }
+            try? context.save()
+            removeDuplicateAccounts(context: context, mail: mail)
         }
 
         if options.tasks {
@@ -279,7 +313,7 @@ final class BackupService {
                     return t
                 }()
                 t.title = r.title; t.notes = r.notes; t.dueDate = r.dueDate; t.isDone = r.isDone; t.priority = r.priority
-                t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category
+                t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category; t.isCancelled = r.isCancelled ?? false
             }
             let notes = Dictionary(((try? context.fetch(FetchDescriptor<Note>())) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for r in file.notes ?? [] {
@@ -292,7 +326,13 @@ final class BackupService {
                 // Merge: the newer version wins.
                 guard notes[r.id] == nil || r.updatedAt > n.updatedAt else { continue }
                 n.title = r.title; n.plainText = r.plainText; n.content = r.content
-                n.createdAt = r.createdAt; n.updatedAt = r.updatedAt; n.pinned = r.pinned
+                n.createdAt = r.createdAt; n.updatedAt = r.updatedAt; n.pinned = r.pinned; n.folder = r.folder ?? ""
+            }
+            let entries = Set(((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map(\.id))
+            for r in file.journal ?? [] where !entries.contains(r.id) {
+                let e = JournalEntry(start: r.start, end: r.end, title: r.title, note: r.note, categoryID: r.categoryID)
+                e.id = r.id
+                context.insert(e)
             }
         }
 

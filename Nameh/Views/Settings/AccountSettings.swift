@@ -215,6 +215,12 @@ struct AccountFormView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .environment(\.layoutDirection, .leftToRight)
                         .onChange(of: email) { guessServers() }
+                    if kind != .jmap {
+                        TextField("Username", text: $username, prompt: Text("Username (if not the e-mail address)"))
+                            .textContentType(.username)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
                     SecureField(kind == .jmap ? LocalizedStringKey("API token") : LocalizedStringKey("Password or app password"), text: $password)
                         .environment(\.layoutDirection, .leftToRight)
                 }
@@ -226,8 +232,6 @@ struct AccountFormView: View {
                             TextField("Session URL", text: $jmapURL)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                         } else {
-                            TextField("Username", text: $username, prompt: Text(verbatim: email))
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
                             serverFields(kind == .pop3 ? LocalizedStringKey("Incoming (POP3)") : LocalizedStringKey("Incoming (IMAP)"), host: $inHost, port: $inPort, security: $inSecurity)
                             serverFields("Outgoing (SMTP)", host: $outHost, port: $outPort, security: $outSecurity)
                         }
@@ -240,6 +244,10 @@ struct AccountFormView: View {
                         HStack { Spacer(); if working { ProgressView() } else { Text("Connect") }; Spacer() }
                     }
                     .disabled(working || email.isEmpty || password.isEmpty)
+                } footer: {
+                    if !email.isEmpty && !email.contains("@") {
+                        Text("“E-mail address” should be the address people write to (name@example.com). Put a login name that differs from it under Username.")
+                    }
                 }
                 .listRowBackground(theme.surface)
             }
@@ -396,8 +404,23 @@ struct AccountEditView: View {
         Form {
             Section {
                 TextField("Your name", text: $account.displayName)
-                LabeledContent("E-mail address", value: account.email)
+                if account.kind.usesOAuth {
+                    LabeledContent("E-mail address", value: account.email)
+                } else {
+                    LabeledContent("E-mail address") {
+                        TextField("name@example.com", text: $account.email)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .environment(\.layoutDirection, .leftToRight)
+                }
                 LabeledContent("Protocol", value: account.kind.title)
+            } footer: {
+                if !account.email.contains("@") {
+                    Text("This is not an e-mail address. Enter the address people write to; the login name belongs under Server › Username.")
+                        .foregroundStyle(.orange)
+                }
             }
             .listRowBackground(theme.surface)
 
