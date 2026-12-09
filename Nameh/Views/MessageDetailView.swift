@@ -55,7 +55,8 @@ struct MessageDetailView: View {
 
     private var detectedLanguage: String? { message.bodyText.dominantLanguageCode }
 
-    private var showsFloatingBar: Bool { settings.data.showFloatingToolbar && !floatingActions.isEmpty }
+    /// On a Mac the bottom bar and the menu bar carry the actions; a floating bar would only cover the text.
+    private var showsFloatingBar: Bool { !Platform.isMac && settings.data.showFloatingToolbar && !floatingActions.isEmpty }
 
     /// Remote pictures are off and this e-mail has some.
     private var blocksImages: Bool {
@@ -145,7 +146,7 @@ struct MessageDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose) { onClose() }
+                PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }
                 header
                 if blocksImages { imagesBanner }
                 if let busy { busyRow(busy) }
@@ -167,10 +168,28 @@ struct MessageDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .coordinateSpace(name: "detailScroll")
-        .pageSwipe(enabled: settings.data.swipeBetweenMessages, reverse: settings.data.reverseSwipe,
+        .pageSwipe(enabled: settings.data.swipeBetweenMessages && !Platform.isMac, reverse: settings.data.reverseSwipe,
                    rtl: layoutDirection == .rightToLeft) { forward in perform(forward ? .next : .previous) }
         // A sideways swipe moves between e-mails only; at the first or last one it stays put.
-        .blocksSwipeBack(settings.data.swipeBetweenMessages)
+        .blocksSwipeBack(settings.data.swipeBetweenMessages && !Platform.isMac)
+        .countsAsOpenMessage()
+        .onAppCommand { command in
+            // Only when nothing is open on top of the e-mail.
+            guard CommandCenter.shared.openComposers == 0, composing == nil, settingsPage == nil else { return }
+            switch command {
+            case .reply: perform(.reply)
+            case .replyAll: perform(.replyAll)
+            case .forward: perform(.forward)
+            case .delete: perform(.delete)
+            case .archive: perform(.archive)
+            case .flag: perform(.flag)
+            case .markUnread: perform(.markUnread)
+            case .next: perform(.next)
+            case .previous: perform(.previous)
+            case .print: perform(.print)
+            default: break
+            }
+        }
         .overlay {
             if showsFloatingBar {
                 DraggableDock(storageKey: "messageDock") { floatingBar }

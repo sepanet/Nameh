@@ -36,6 +36,34 @@ jobs:
           name: build-log
           path: build.log
 
+  build-mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (Mac Catalyst, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Nameh.xcodeproj \
+            -scheme Nameh \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            > build.log 2>&1 || true
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)' build.log | sort -u | head -200
+          grep -q 'BUILD SUCCEEDED' build.log
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-mac
+          path: build.log
+
   push-server:
     runs-on: ubuntu-latest
     steps:

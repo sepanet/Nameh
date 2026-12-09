@@ -5,5 +5,7 @@
 // `update.sh --enable-push` writes NAMEH_ENTITLEMENTS = Config/Nameh-Push.entitlements into Local.xcconfig.
 NAMEH_ENTITLEMENTS =
 CODE_SIGN_ENTITLEMENTS = $(NAMEH_ENTITLEMENTS)
+// The Mac app runs in the App Sandbox (required for TestFlight and the Mac App Store).
+CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = Config/Nameh-Mac.entitlements
 
 #include? "Local.xcconfig"

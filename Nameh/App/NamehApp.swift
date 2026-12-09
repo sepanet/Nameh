@@ -48,6 +48,7 @@ struct NamehApp: App {
                 .preferredColorScheme(settings.data.appearance.colorScheme)
         }
         .modelContainer(container)
+        .commands { NamehCommands() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 mail.attach(container.mainContext)
@@ -136,7 +137,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             SpeechPlayerBar()
                 .environment(\.theme, theme)
-                .padding(.bottom, 84)
+                .padding(.bottom, Platform.isMac ? 16 : 84)
                 .animation(.spring(duration: 0.3), value: SpeechReader.shared.isActive)
         }
         .sheet(item: Bindable(lookup).request) { request in
@@ -151,7 +152,7 @@ struct RootView: View {
                 UndoBar(banner: banner) { mail.undoBanner = nil }
                     .environment(\.theme, theme)
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 64)
+                    .padding(.bottom, Platform.isMac ? 16 : 64)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .id(banner.id)
             }
@@ -161,6 +162,17 @@ struct RootView: View {
         .sheet(item: Binding(get: { router.accountSettingsID.map(AccountRef.init) },
                              set: { router.accountSettingsID = $0?.id })) { ref in
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
+        }
+        .onAppear { MacWindow.configure() }
+        .onAppCommand { command in
+            switch command {
+            case .goMail, .newMessage, .newMessageAI, .refresh: tab = .mail
+            case .goCalendar: tab = .calendar
+            case .goTasks: tab = .tasks
+            case .goAssistant: tab = .assistant
+            case .goSettings: tab = .settings
+            default: break
+            }
         }
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in

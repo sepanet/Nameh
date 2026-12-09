@@ -171,6 +171,10 @@ struct ComposeView: View {
     }
 
     var body: some View {
+        composer.countsAsComposer()
+    }
+
+    private var composer: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {

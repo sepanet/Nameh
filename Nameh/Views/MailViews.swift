@@ -84,6 +84,14 @@ struct MailRootView: View {
         }
         .sheet(item: $composing) { ComposeView(context: $0) }
         .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
+        .onAppCommand { command in
+            switch command {
+            case .newMessage: if CommandCenter.shared.openComposers == 0 { composing = ComposeContext() }
+            case .newMessageAI: if CommandCenter.shared.openComposers == 0 { composing = ComposeContext(startWithAI: true) }
+            case .refresh: Task { await mail.refreshAll() }
+            default: break
+            }
+        }
     }
 
     /// The message before (-1) or after (+1) this one in the list on screen.

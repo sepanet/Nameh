@@ -395,7 +395,7 @@ struct NoteEditorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                PullToCloseMarker(space: "noteScroll", enabled: settings.data.pullDownToClose) { save(); onClose() }
+                PullToCloseMarker(space: "noteScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { save(); onClose() }
                 TextField("Title", text: $note.title, axis: .vertical)
                     .appFont(.title2, weight: .bold)
                     .padding(.horizontal, 16)
@@ -430,7 +430,7 @@ struct NoteEditorView: View {
         }
         .coordinateSpace(name: "noteScroll")
         .scrollDismissesKeyboard(.interactively)
-        .pageSwipe(enabled: settings.data.swipeBetweenMessages && !editor.isFocused, reverse: settings.data.reverseSwipe,
+        .pageSwipe(enabled: settings.data.swipeBetweenMessages && !editor.isFocused && !Platform.isMac, reverse: settings.data.reverseSwipe,
                    rtl: layoutDirection == .rightToLeft) { forward in
             if let n = neighbor(forward ? 1 : -1) { save(); onNavigate(n) }
         }
