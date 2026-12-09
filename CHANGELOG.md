@@ -1,5 +1,8 @@
 # Changelog
 
+## 7.1
+- Faster everywhere, most of all with a lot of stored mail: switching tabs, opening and closing e-mails and scrolling the list no longer stall. The mail list works out its groups once per update instead of several times, dates are formatted without rebuilding the language settings for every e-mail, the list no longer loads every e-mail's full text, and an open e-mail's page and pictures are prepared once instead of on every redraw. Opening an e-mail no longer redraws the whole app.
+
 ## 7.0
 - Mac, rebuilt as a desktop app. The tab bar is gone: one module fills the window, and a row of icons at the bottom of every sidebar switches between Mail, Calendar, Tasks & notes, Assistant and Settings (like desktop mail programs).
 - Mac: a real Mac toolbar at the top of the window, one per module. Mail has New (with New with AI), Refresh, Reply, Reply all, Forward, Archive, Delete, Move, Flag, Translate, AI, Read aloud, Notes and Previous/Next, with icons and names. Right-click it › Customize Toolbar… to drag buttons in or out (more are available: Mark as unread, Tags, Summary, Reading mode, Reading style, Just the point, Conversation view, Task, Calendar, Print); the layout is remembered. Settings › Toolbar & shortcuts: icons, names or both, restore the defaults, and a list of all keyboard shortcuts.
