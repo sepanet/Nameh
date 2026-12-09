@@ -9,85 +9,73 @@ struct CalendarScreen: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @Environment(\.calendar) private var calendar
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Query(sort: \TaskItem.createdAt) private var allTasks: [TaskItem]
+    @AppStorage("calendar.mode") private var modeRaw = CalendarMode.day.rawValue
     @State private var date = Date()
     @State private var showEditor = false
     @State private var davTarget: DavTarget?
     @State private var davEvents: [DavEvent] = []
     @State private var loadingDav = false
+    @State private var rangeItems: [AgendaItem] = []
+    @State private var selectedDay: Date?
     private var dav: DavStore { .shared }
+    private var mode: CalendarMode { CalendarMode(rawValue: modeRaw) ?? .day }
+
+    /// Tasks with a due date in a span of time, shown next to events.
+    private func tasks(in range: DateInterval) -> [AgendaItem] {
+        allTasks.filter { task in
+            guard task.deletedAt == nil, let due = task.dueDate else { return false }
+            return due >= range.start && due < range.end
+        }
+        .map { AgendaItem(task: $0, calendar: calendar) }
+    }
 
     /// Events from iOS calendars and from calendars added in Nameh, in one list.
     private var items: [AgendaItem] {
         let ek = service.eventsAccess ? service.events.map(AgendaItem.init) : []
-        return (ek + davEvents.map(AgendaItem.init)).sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
+        let day = CalendarMode.day.interval(for: date, calendar: calendar)
+        return (ek + davEvents.map(AgendaItem.init) + tasks(in: day))
+            .sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
     }
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .labelsHidden()
-                }
-                .listRowBackground(theme.surface)
-
-                Section {
-                    if !service.eventsAccess {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Allow calendar access to see events from iCloud, Google, Exchange and CalDAV accounts.")
-                                .font(.callout)
-                            Button("Allow access") { Task { await service.requestAccess(); reload() } }
-                                .buttonStyle(.borderedProminent)
-                        }
+            Group {
+                if mode == .day {
+                    dayList
+                } else {
+                    VStack(spacing: 0) {
+                        CalendarPager(title: pageTitle,
+                                      back: { withAnimation { date = mode.step(date, by: -1, calendar: calendar) } },
+                                      forward: { withAnimation { date = mode.step(date, by: 1, calendar: calendar) } })
+                        rangeView
                     }
-                    if items.isEmpty {
-                        if loadingDav { ProgressView() } else if service.eventsAccess || dav.hasCalendars {
-                            Text("No events").foregroundStyle(theme.secondaryText)
-                        }
-                    } else {
-                        ForEach(items) { item in
-                            EventRow(item: item)
-                                .swipeActions {
-                                    if let event = item.dav {
-                                        Button(role: .destructive) {
-                                            Task { try? await dav.deleteEvent(event); reload() }
-                                        } label: { Label("Delete", systemImage: "trash") }
-                                    }
-                                }
-                        }
-                    }
-                } header: {
-                    Text(settings.format(date, date: .complete, time: .omitted))
+                    .background(theme.background)
+                    .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) * 2 else { return }
+                        let forward = (value.translation.width < 0) != (layoutDirection == .rightToLeft)
+                        withAnimation { date = mode.step(date, by: forward ? 1 : -1, calendar: calendar) }
+                    })
                 }
-                .listRowBackground(theme.surface)
             }
-            .themedList(theme)
-            .refreshable { dav.invalidate(); reload() }
             .navigationTitle("Calendar")
+            .navigationBarTitleDisplayMode(mode == .day ? .automatic : .inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Today") { date = .now }
+                    Button("Today") { date = .now; selectedDay = nil }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    if dav.writableCalendars.isEmpty {
-                        Button { showEditor = true } label: { Image(systemName: "plus") }
-                            .accessibilityLabel(Text("New event"))
-                            .disabled(!service.eventsAccess)
-                    } else {
-                        Menu {
-                            if service.eventsAccess {
-                                Button { showEditor = true } label: { Label("iOS calendars", systemImage: "calendar") }
+                    Menu {
+                        Picker("View", selection: $modeRaw) {
+                            ForEach(CalendarMode.allCases) { m in
+                                Label(m.title, systemImage: m.icon).tag(m.rawValue)
                             }
-                            ForEach(dav.writableCalendars, id: \.1.url) { account, collection in
-                                Button { davTarget = DavTarget(account: account, collection: collection, date: date) } label: {
-                                    Text(verbatim: collection.name)
-                                }
-                            }
-                        } label: { Image(systemName: "plus") }
-                        .accessibilityLabel(Text("New event"))
-                    }
+                        }
+                    } label: { Image(systemName: mode.icon) }
+                    .accessibilityLabel(Text("View"))
                 }
+                ToolbarItem(placement: .primaryAction) { addButton }
             }
             .sheet(isPresented: $showEditor) {
                 EventEditView(store: service.store, title: "") { showEditor = false; reload() }
@@ -100,24 +88,184 @@ struct CalendarScreen: View {
             }
             .task { service.refreshStatus(); reload() }
             .onChange(of: date) { reload() }
+            .onChange(of: modeRaw) { reload() }
             .onChange(of: NotificationRouter.shared.eventDate, initial: true) { _, new in
                 guard let new else { return }
                 NotificationRouter.shared.eventDate = nil
                 date = new
+                modeRaw = CalendarMode.day.rawValue
             }
         }
     }
 
+    @ViewBuilder private var addButton: some View {
+        if dav.writableCalendars.isEmpty {
+            Button { showEditor = true } label: { Image(systemName: "plus") }
+                .accessibilityLabel(Text("New event"))
+                .disabled(!service.eventsAccess)
+        } else {
+            Menu {
+                if service.eventsAccess {
+                    Button { showEditor = true } label: { Label("iOS calendars", systemImage: "calendar") }
+                }
+                ForEach(dav.writableCalendars, id: \.1.url) { account, collection in
+                    Button { davTarget = DavTarget(account: account, collection: collection, date: selectedDay ?? date) } label: {
+                        Text(verbatim: collection.name)
+                    }
+                }
+            } label: { Image(systemName: "plus") }
+            .accessibilityLabel(Text("New event"))
+        }
+    }
+
+    private var dayList: some View {
+        List {
+            Section {
+                DatePicker("Date", selection: $date, displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                accessPrompt
+                if items.isEmpty {
+                    if loadingDav { ProgressView() } else if service.eventsAccess || dav.hasCalendars {
+                        Text("No events").foregroundStyle(theme.secondaryText)
+                    }
+                } else {
+                    ForEach(items) { item in
+                        Button { open(item) } label: { EventRow(item: item) }
+                            .buttonStyle(.plain)
+                            .swipeActions {
+                                if let event = item.dav {
+                                    Button(role: .destructive) {
+                                        Task { try? await dav.deleteEvent(event); reload() }
+                                    } label: { Label("Delete", systemImage: "trash") }
+                                }
+                            }
+                    }
+                }
+            } header: {
+                Text(settings.format(date, date: .complete, time: .omitted))
+            }
+            .listRowBackground(theme.surface)
+        }
+        .themedList(theme)
+        .refreshable { dav.invalidate(); reload() }
+    }
+
+    @ViewBuilder private var accessPrompt: some View {
+        if !service.eventsAccess {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Allow calendar access to see events from iCloud, Google, Exchange and CalDAV accounts.")
+                    .font(.callout)
+                Button("Allow access") { Task { await service.requestAccess(); reload() } }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    @ViewBuilder private var rangeView: some View {
+        let range = mode.interval(for: date, calendar: calendar)
+        switch mode {
+        case .day:
+            EmptyView()
+        case .threeDay, .week:
+            TimeGridView(days: days(in: range), items: rangeItems, onOpenDay: openDay, onTap: open)
+        case .month:
+            ScrollViewReader { proxy in
+                List {
+                    Section {
+                        MonthGridView(month: date, items: rangeItems, selected: selectedDay) { day in
+                            selectedDay = day
+                            withAnimation { proxy.scrollTo(calendar.startOfDay(for: day), anchor: .top) }
+                        }
+                        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+                    }
+                    .listRowBackground(theme.surface)
+                    accessPrompt.listRowBackground(theme.surface)
+                    AgendaDaySections(range: calendar.dateInterval(of: .month, for: date) ?? range,
+                                      items: rangeItems, onOpenDay: openDay, onTap: open)
+                }
+                .themedList(theme)
+                .refreshable { dav.invalidate(); reload() }
+            }
+        case .schedule:
+            List {
+                accessPrompt.listRowBackground(theme.surface)
+                AgendaDaySections(range: range, items: rangeItems, onOpenDay: openDay, onTap: open)
+            }
+            .themedList(theme)
+            .refreshable { dav.invalidate(); reload() }
+        case .year:
+            YearHeatmapView(year: date, items: rangeItems) { month in
+                date = month
+                modeRaw = CalendarMode.month.rawValue
+            }
+        }
+    }
+
+    private var pageTitle: String {
+        let range = mode.interval(for: date, calendar: calendar)
+        let last = range.end.addingTimeInterval(-1)
+        switch mode {
+        case .month: return date.formatted(settings.dateStyle.month(.wide).year())
+        case .year: return date.formatted(settings.dateStyle.year())
+        case .schedule:
+            return String(localized: "From \(settings.format(range.start, date: .abbreviated, time: .omitted))")
+        default:
+            return "\(range.start.formatted(settings.dateStyle.day().month(.abbreviated))) – \(last.formatted(settings.dateStyle.day().month(.abbreviated).year()))"
+        }
+    }
+
+    private func days(in range: DateInterval) -> [Date] {
+        var list: [Date] = []
+        var d = range.start
+        while d < range.end, list.count < 7 {
+            list.append(d)
+            d = calendar.date(byAdding: .day, value: 1, to: d) ?? range.end
+        }
+        return list
+    }
+
+    private func openDay(_ day: Date) {
+        date = day
+        modeRaw = CalendarMode.day.rawValue
+    }
+
+    private func open(_ item: AgendaItem) {
+        if let id = item.taskID, let url = URL(string: DeepLink.task(id)) {
+            _ = NotificationRouter.shared.open(url)
+        } else if mode != .day {
+            openDay(item.start)
+        }
+    }
+
     private func reload() {
-        service.loadEvents(on: date, calendar: calendar)
-        guard dav.hasCalendars else { davEvents = []; return }
-        let start = calendar.startOfDay(for: date)
-        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
-        Task {
-            loadingDav = true
-            let list = await dav.events(from: start, to: end)
-            davEvents = list.filter { $0.end > start || ($0.allDay && $0.start == start) }
-            loadingDav = false
+        if mode == .day {
+            service.loadEvents(on: date, calendar: calendar)
+            guard dav.hasCalendars else { davEvents = []; return }
+            let start = calendar.startOfDay(for: date)
+            let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+            Task {
+                loadingDav = true
+                let list = await dav.events(from: start, to: end)
+                davEvents = list.filter { $0.end > start || ($0.allDay && $0.start == start) }
+                loadingDav = false
+            }
+        } else {
+            let range = mode.interval(for: date, calendar: calendar)
+            let ek = service.events(from: range.start, to: range.end).map(AgendaItem.init)
+            let local = ek + tasks(in: range)
+            rangeItems = local
+            guard dav.hasCalendars else { return }
+            let requested = (modeRaw, date)
+            Task {
+                let list = await dav.events(from: range.start, to: range.end)
+                guard requested == (modeRaw, date) else { return }
+                rangeItems = local + list.filter { $0.end > range.start }.map(AgendaItem.init)
+            }
         }
     }
 }
@@ -133,6 +281,9 @@ struct AgendaItem: Identifiable {
     var color: Color
     var calendarName: String
     var dav: DavEvent?
+    /// Set for a task shown at its due date.
+    var taskID: UUID?
+    var done = false
 
     init(_ e: EKEvent) {
         id = (e.eventIdentifier ?? UUID().uuidString) + "\(e.startDate.timeIntervalSince1970)"
@@ -156,9 +307,24 @@ struct AgendaItem: Identifiable {
         calendarName = e.calendarName
         dav = e
     }
+
+    init(task: TaskItem, calendar cal: Calendar) {
+        let due = task.dueDate ?? .now
+        id = "task-" + task.id.uuidString
+        title = task.title
+        let midnight = cal.startOfDay(for: due) == due
+        allDay = midnight
+        start = midnight ? due : due
+        end = midnight ? (cal.date(byAdding: .day, value: 1, to: due) ?? due) : due.addingTimeInterval(1800)
+        location = nil
+        color = .orange
+        calendarName = String(localized: "Task")
+        taskID = task.id
+        done = task.isDone
+    }
 }
 
-private struct EventRow: View {
+struct EventRow: View {
     let item: AgendaItem
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
@@ -168,8 +334,12 @@ private struct EventRow: View {
             RoundedRectangle(cornerRadius: 2)
                 .fill(item.color)
                 .frame(width: 4)
+            if item.taskID != nil {
+                Image(systemName: item.done ? "checkmark.circle.fill" : "circle").foregroundStyle(item.color)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 BidiText(item.title).appFont(.body, weight: .medium)
+                    .strikethrough(item.done)
                 if item.allDay {
                     Text("All day").font(.footnote).foregroundStyle(theme.secondaryText)
                 } else {
