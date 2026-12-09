@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.0
+- Calendar: new views besides the day view – 3 days and week on an hour grid, month grid with everything in that month listed below it, Schedule (the next 60 days as a list) and a Year overview where busier days are darker. Swipe or use the arrows to page; tasks with a due date appear in every view.
+- Reports (Tasks & notes › Reports): log what you did in a few words; categories Default, Personal and Work (editable, with colour and kind). Shows each day as a 24-hour strip, time per category, hours of the day, work vs. life balance, your peak work and fun hours, longest focused stretch and scattered periods. Optional AI analysis and "Describe my day" (turn a description into entries), each with its own switch.
+- AI memory (Settings › AI memory & suggestions, off by default): the AI reviews mail, calendar, notes, tasks and reports and keeps a memory you can read, edit, pin and delete. It suggests tasks at the top of the task list, with a notification. Reviews every 3, 4 or 5 hours or only when the app opens; the first review covers two weeks, later ones only what changed.
+- Per account: "AI may read these e-mails". When off, the assistant, summaries, replies, task finding and memory skip that account and show a short "no access" note with a link to the account settings.
+- Deleted tasks and e-mail notes go to Recently deleted as well (restore, delete for good, emptied automatically).
+
 ## 4.4
 - Settings › About me (for the AI): who you are, what counts as your task, what summaries must keep and how you write. Used by summaries, task finding, replies, compose and the assistant. Task finding is also stricter by default (no newsletters, webinars, notifications or work for others).
 - Tasks made from an e-mail link back to it: tap the e-mail line in the task list or in the task editor to open the e-mail.
