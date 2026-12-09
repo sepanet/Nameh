@@ -280,8 +280,11 @@ enum HTMLComposer {
                 .replacingOccurrences(of: "&gt;", with: ">")
                 .replacingOccurrences(of: "&lt;", with: "<")
                 .lowercased()
-            let recent = String(text.suffix(220))
-            guard !attributionWords.contains(where: { recent.contains($0) }) else { continue }
+            let recent = " " + String(text.suffix(220))
+            // "From:", "De:" … count only as whole words ("mode:" is not "de:").
+            guard !attributionWords.contains(where: { word in
+                word.hasSuffix(":") ? (recent.contains(" " + word) || recent.contains("\n" + word)) : recent.contains(word)
+            }) else { continue }
             let tag = ns.substring(with: match.range)
             let relabelled = typePattern.stringByReplacingMatches(in: tag, range: NSRange(location: 0, length: (tag as NSString).length),
                                                                  withTemplate: "data-cite=\"content\"")

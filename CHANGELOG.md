@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.0
+- Mac, rebuilt as a desktop app. The tab bar is gone: one module fills the window, and a row of icons at the bottom of every sidebar switches between Mail, Calendar, Tasks & notes, Assistant and Settings (like desktop mail programs).
+- Mac: a real Mac toolbar at the top of the window, one per module. Mail has New (with New with AI), Refresh, Reply, Reply all, Forward, Archive, Delete, Move, Flag, Translate, AI, Read aloud, Notes and Previous/Next, with icons and names. Right-click it › Customize Toolbar… to drag buttons in or out (more are available: Mark as unread, Tags, Summary, Reading mode, Reading style, Just the point, Conversation view, Task, Calendar, Print); the layout is remembered. Settings › Toolbar & shortcuts: icons, names or both, restore the defaults, and a list of all keyboard shortcuts.
+- Mac: every new message, reply and forward opens in its own window that can be resized, moved aside and kept open next to the mail; several can be open at once.
+- Mac: the calendar fills the window. Sidebar with a small month and the chosen day's events; the day, 3 days and week views are hour grids with larger text, the month view is a full-size grid with as many events per day as fit (click a day to see it in the sidebar, double-click to open it). Header with ‹ Today › and Day/3 days/Week/Month/Schedule/Year.
+- Mac: Tasks, Notes and Reports in a sidebar; the Assistant lists saved chats in a sidebar (New chat on top, right-click to delete).
+- Mac: Settings only show what works on a Mac (no floating bar, bottom bar or touch gestures); the iPhone and iPad keep theirs.
+- E-mails are easier to read: the reader's text size wins over the tiny size many mails set for the whole page, very small print is enlarged on the Mac, and ⌘+ / ⌘− / ⌘0 change the text size. Ticket systems and notifications that put the message in a quote after "Information:" (or similar) show it instead of hiding it as an earlier message.
+
 ## 6.1
 - Mac: an open e-mail has a ribbon under the title bar with every action and its name (reply, reply all, forward | archive, delete, move, flag, unread | translate, reading mode, read aloud, summary, AI, notes, task | previous, next, more). It replaces the floating bar and the bottom bar; when the window is narrow the names are hidden.
 - Mac: the e-mail grows with the window; the folder list and the mail list can be resized by dragging their edge.

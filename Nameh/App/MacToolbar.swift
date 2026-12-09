@@ -145,20 +145,20 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         scene.sizeRestrictions?.minimumSize = CGSize(width: 960, height: 620)
         titlebar.titleVisibility = .hidden
         titlebar.toolbarStyle = .unified
-        let toolbar = toolbar(for: module)
-        if titlebar.toolbar !== toolbar { titlebar.toolbar = toolbar }
+        let bar = toolbar(for: module)
+        if titlebar.toolbar !== bar { titlebar.toolbar = bar }
         refresh()
     }
 
     private func toolbar(for module: AppTab) -> NSToolbar {
         if let existing = toolbars[module] { return existing }
-        let toolbar = NSToolbar(identifier: NSToolbar.Identifier("nameh.toolbar." + name(of: module)))
-        toolbar.delegate = self
-        toolbar.displayMode = .iconAndLabel
-        toolbar.allowsUserCustomization = module != .settings
-        toolbar.autosavesConfiguration = true
-        toolbars[module] = toolbar
-        return toolbar
+        let bar = NSToolbar(identifier: NSToolbar.Identifier("nameh.toolbar." + name(of: module)))
+        bar.delegate = self
+        bar.displayMode = .iconAndLabel
+        bar.allowsUserCustomization = module != .settings
+        bar.autosavesConfiguration = true
+        toolbars[module] = bar
+        return bar
     }
 
     private func name(of module: AppTab) -> String {

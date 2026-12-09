@@ -1011,3 +1011,22 @@
 /* 6.0 */
 "General" = "عمومی";
 "The ribbon on the Mac shows the actions of an open e-mail with their names." = "نوار بالای ایمیل روی مک، کارهای ایمیل باز را با نامشان نشان می‌دهد.";
+
+/* 7.0 */
+"Bigger text" = "متن بزرگ‌تر";
+"Smaller text" = "متن کوچک‌تر";
+"Actual size" = "اندازهٔ اصلی";
+"Refresh" = "بروزرسانی";
+"Next" = "بعدی";
+"Original" = "متن اصلی";
+"This e-mail is in Junk." = "این ایمیل در پوشهٔ هرزنامه است.";
+"This e-mail is in the trash." = "این ایمیل در سطل زباله است.";
+"+%lld more" = "+%lld مورد دیگر";
+"Toolbar & shortcuts" = "نوار ابزار و میان‌برها";
+"Mail list" = "فهرست ایمیل‌ها";
+"Toolbar shows" = "نوار ابزار نشان دهد";
+"Restore default toolbars" = "بازگرداندن نوارهای ابزار پیش‌فرض";
+"Restore default toolbars?" = "نوارهای ابزار به حالت پیش‌فرض برگردند؟";
+"Keyboard shortcuts" = "میان‌برهای صفحه‌کلید";
+"After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "پس از حذف، بایگانی یا جابه‌جایی، به‌جای فهرست، ایمیل قبلی یا بعدی باز می‌شود.";
+"To add, remove or arrange buttons, right-click the toolbar at the top of the window and choose Customize Toolbar…, then drag buttons in or out. Mail, Calendar, Tasks & notes and the Assistant each have their own toolbar." = "برای افزودن، حذف یا جابه‌جا کردن دکمه‌ها، روی نوار ابزار بالای پنجره راست‌کلیک کنید و «Customize Toolbar…» را بزنید، سپس دکمه‌ها را بکشید و رها کنید. ایمیل، تقویم، کارها و یادداشت‌ها و دستیار هر کدام نوار ابزار خودشان را دارند.";

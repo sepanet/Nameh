@@ -1011,3 +1011,22 @@
 /* 6.0 */
 "General" = "Général";
 "The ribbon on the Mac shows the actions of an open e-mail with their names." = "Sur Mac, le ruban affiche les actions de l’e-mail ouvert avec leur nom.";
+
+/* 7.0 */
+"Bigger text" = "Texte plus grand";
+"Smaller text" = "Texte plus petit";
+"Actual size" = "Taille réelle";
+"Refresh" = "Actualiser";
+"Next" = "Suivant";
+"Original" = "Original";
+"This e-mail is in Junk." = "Cet e-mail est dans les indésirables.";
+"This e-mail is in the trash." = "Cet e-mail est dans la corbeille.";
+"+%lld more" = "+%lld de plus";
+"Toolbar & shortcuts" = "Barre d’outils et raccourcis";
+"Mail list" = "Liste des e-mails";
+"Toolbar shows" = "La barre d’outils affiche";
+"Restore default toolbars" = "Rétablir les barres d’outils par défaut";
+"Restore default toolbars?" = "Rétablir les barres d’outils par défaut ?";
+"Keyboard shortcuts" = "Raccourcis clavier";
+"After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "Après suppression, archivage ou déplacement, l’e-mail précédent ou suivant s’ouvre au lieu de la liste.";
+"To add, remove or arrange buttons, right-click the toolbar at the top of the window and choose Customize Toolbar…, then drag buttons in or out. Mail, Calendar, Tasks & notes and the Assistant each have their own toolbar." = "Pour ajouter, retirer ou réorganiser des boutons, faites un clic droit sur la barre d’outils en haut de la fenêtre, choisissez « Personnaliser la barre d’outils… » puis glissez les boutons. Mail, Calendrier, Tâches et notes et l’Assistant ont chacun leur barre.";

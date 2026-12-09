@@ -1011,3 +1011,22 @@
 /* 6.0 */
 "General" = "Allgemein";
 "The ribbon on the Mac shows the actions of an open e-mail with their names." = "Die Leiste am Mac zeigt die Aktionen einer geöffneten E-Mail mit Namen.";
+
+/* 7.0 */
+"Bigger text" = "Größerer Text";
+"Smaller text" = "Kleinerer Text";
+"Actual size" = "Originalgröße";
+"Refresh" = "Aktualisieren";
+"Next" = "Weiter";
+"Original" = "Original";
+"This e-mail is in Junk." = "Diese E-Mail ist im Spam-Ordner.";
+"This e-mail is in the trash." = "Diese E-Mail ist im Papierkorb.";
+"+%lld more" = "+%lld weitere";
+"Toolbar & shortcuts" = "Symbolleiste & Kurzbefehle";
+"Mail list" = "E-Mail-Liste";
+"Toolbar shows" = "Symbolleiste zeigt";
+"Restore default toolbars" = "Standard-Symbolleisten wiederherstellen";
+"Restore default toolbars?" = "Standard-Symbolleisten wiederherstellen?";
+"Keyboard shortcuts" = "Tastaturkurzbefehle";
+"After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "Nach dem Löschen, Archivieren oder Verschieben öffnet sich die vorherige oder nächste E-Mail statt der Liste.";
+"To add, remove or arrange buttons, right-click the toolbar at the top of the window and choose Customize Toolbar…, then drag buttons in or out. Mail, Calendar, Tasks & notes and the Assistant each have their own toolbar." = "Zum Hinzufügen, Entfernen oder Anordnen von Tasten klicke mit der rechten Maustaste auf die Symbolleiste oben im Fenster, wähle „Symbolleiste anpassen …“ und ziehe Tasten hinein oder heraus. Mail, Kalender, Aufgaben & Notizen und der Assistent haben jeweils eine eigene Symbolleiste.";
