@@ -99,7 +99,8 @@ struct FlameKnob: View {
                     .onChanged { g in
                         guard enabled else { return }
                         if start == nil { start = heat }
-                        live = min(max((start ?? heat) - g.translation.height / 110, 0), 1)
+                        let moved = Double(g.translation.height) / 110
+                        live = min(max((start ?? heat) - moved, 0), 1)
                     }
                     .onEnded { _ in
                         if let live { onChange((live * 20).rounded() / 20) }
@@ -157,7 +158,8 @@ struct FlameSlider: View {
                 .frame(width: w, height: geo.size.height, alignment: .bottomLeading)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                    heat = (min(max(g.location.x / w, 0), 1) * 20).rounded() / 20
+                    let x = Double(min(max(g.location.x / w, 0), 1))
+                    heat = (x * 20).rounded() / 20
                 })
             }
             .frame(height: 62)
