@@ -27,6 +27,8 @@ struct SavedChat: Identifiable, Codable {
     var title: String
     var updated: Date
     var entries: [ChatEntry]
+    /// The e-mail this chat is about (opened with the AI button of an e-mail).
+    var messageUID: String? = nil
 }
 
 /// Keeps past conversations in a JSON file in Application Support.
@@ -89,12 +91,42 @@ struct AssistantScreen: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotos = false
     @State private var showFiles = false
+    /// The e-mail this chat is about, if it was opened from one.
+    @State private var linkedUID: String?
 
     private var suggestions: [String] {
-        [String(localized: "Summarize my unread e-mails from today"),
-         String(localized: "Which e-mails need a reply from me?"),
-         String(localized: "What's on my calendar tomorrow?"),
-         String(localized: "Create tasks from the last e-mail from my manager")]
+        if linkedUID != nil {
+            return [String(localized: "Summarize this e-mail"),
+                    String(localized: "What does the sender want from me?"),
+                    String(localized: "Are there dates, deadlines or tasks in it?"),
+                    String(localized: "Write a reply that says yes")]
+        }
+        return [String(localized: "Summarize my unread e-mails from today"),
+                String(localized: "Which e-mails need a reply from me?"),
+                String(localized: "What's on my calendar tomorrow?"),
+                String(localized: "Create tasks from the last e-mail from my manager")]
+    }
+
+    /// The linked e-mail, looked up by its id.
+    private var linkedMessage: MailMessage? {
+        guard let uid = linkedUID else { return nil }
+        var d = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })
+        d.fetchLimit = 1
+        return try? context.fetch(d).first
+    }
+
+    /// Opens the chat about the e-mail the AI button was pressed on, or starts it.
+    private func openPendingEmailChat() {
+        let router = NotificationRouter.shared
+        guard let uid = router.assistantMessageUID else { return }
+        router.assistantMessageUID = nil
+        if let saved = ChatArchive.shared.chats.first(where: { $0.messageUID == uid }) {
+            open(saved)
+        } else {
+            newChat()
+            linkedUID = uid
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { inputFocused = true }
     }
 
     var body: some View {
@@ -119,6 +151,8 @@ struct AssistantScreen: View {
             default: break
             }
         }
+        .onAppear { openPendingEmailChat() }
+        .onChange(of: NotificationRouter.shared.assistantMessageUID) { openPendingEmailChat() }
     }
 
     private var macChatList: some View {
@@ -132,7 +166,10 @@ struct AssistantScreen: View {
             Section("Chat history") {
                 ForEach(archive.chats) { saved in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: saved.title).lineLimit(2)
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            if saved.messageUID != nil { Image(systemName: "envelope").font(.caption).foregroundStyle(theme.secondaryText) }
+                            Text(verbatim: saved.title).lineLimit(2)
+                        }
                         Text(saved.updated, format: .relative(presentation: .named))
                             .font(.caption).foregroundStyle(theme.secondaryText)
                     }
@@ -157,6 +194,7 @@ struct AssistantScreen: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 12) {
+                        if let m = linkedMessage { emailCard(m) }
                         if entries.isEmpty { emptyState }
                         ForEach(chatItems) { item in
                             switch item {
@@ -215,10 +253,34 @@ struct AssistantScreen: View {
         history = []
         entries = []
         chatID = UUID()
+        linkedUID = nil
+    }
+
+    /// The e-mail this chat is about; tap to open it.
+    private func emailCard(_ m: MailMessage) -> some View {
+        Button {
+            if let url = URL(string: DeepLink.mail(m.uid, subject: m.subject)) { NotificationRouter.shared.open(url) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "envelope.open").font(.title3).foregroundStyle(theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("About this e-mail").font(.caption.weight(.semibold)).foregroundStyle(theme.secondaryText)
+                    BidiText(m.subject.isEmpty ? String(localized: "(no subject)") : m.subject)
+                        .font(.callout.weight(.semibold)).foregroundStyle(theme.text).lineLimit(2)
+                    Text(verbatim: m.senderDisplay).font(.caption).foregroundStyle(theme.secondaryText).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(theme.secondaryText)
+            }
+            .padding(12)
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func open(_ chat: SavedChat) {
         chatID = chat.id
+        linkedUID = chat.messageUID
         entries = chat.entries
         history = chat.entries.compactMap { e in
             switch e.kind {
@@ -231,7 +293,26 @@ struct AssistantScreen: View {
 
     private func persist() {
         guard let first = entries.first(where: { $0.kind == .user }) else { return }
-        ChatArchive.shared.save(SavedChat(id: chatID, title: String(first.text.prefix(80)), updated: .now, entries: entries))
+        let title = linkedMessage.map { $0.subject.isEmpty ? String(localized: "(no subject)") : $0.subject } ?? first.text
+        ChatArchive.shared.save(SavedChat(id: chatID, title: String(title.prefix(80)), updated: .now, entries: entries,
+                                          messageUID: linkedUID))
+    }
+
+    /// The linked e-mail for the model: questions refer to it unless the user says otherwise.
+    private var emailContext: String {
+        guard let uid = linkedUID, let m = linkedMessage else { return "" }
+        guard settings.aiAllowed(m.accountID) else {
+            return "\nThis chat was opened from an e-mail of an account whose e-mails you may not read; say so briefly if asked about it."
+        }
+        return """
+
+        This chat is about one e-mail the user opened (id \(uid), link \(DeepLink.mail(uid, subject: m.subject))). \
+        Unless the user says otherwise, every question refers to it. Answer from its content; use read_email with its id \
+        for the text of its attachments, and the other tools for anything beyond it.
+        <email>
+        \(AIService.describe(m))
+        </email>
+        """
     }
 
     private var emptyState: some View {
@@ -486,7 +567,7 @@ struct AssistantScreen: View {
         • Tool results give each e-mail, task and event a `link` (nameh://…). Whenever your answer mentions one of them, make it a Markdown link with exactly that URL, e.g. [Invoice from Acme](nameh://mail?id=…), so the user can tap to open it. Never invent or alter links.
         • When asked to find the user's tasks in e-mails: only real action items for this user (not newsletters, ads, webinars, automatic notifications or work assigned to others). When you create a task from an e-mail, always pass its email_id so the task links back to it.
         Never invent e-mail content. After using tools, always finish with a short answer to the user.
-        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.\(Prompts.profile(.tasks, .summaries, .writing))
+        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.\(Prompts.profile(.tasks, .summaries, .writing))\(emailContext)
         """
     }
 

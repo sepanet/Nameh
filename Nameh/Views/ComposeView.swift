@@ -23,8 +23,14 @@ struct ComposeContext: Identifiable {
     /// A forward; with `aiForward` the AI writes the note once recipients are entered.
     var isForward = false
     var aiForward = false
+    /// What the AI should say in the forward note (asked before the recipients were entered).
+    var aiForwardInstruction = ""
+    /// The e-mail answered or forwarded, in its own layout below the user's text.
+    var quoted: QuotedOriginal?
 
-    @MainActor static func reply(to m: MailMessage, all: Bool, account: MailAccount?) -> ComposeContext {
+    /// `attachments`: the original's files (pictures inside it travel with the quote; a forward sends all of them).
+    @MainActor static func reply(to m: MailMessage, all: Bool, account: MailAccount?,
+                                 attachments: [MailAttachment] = []) -> ComposeContext {
         var c = ComposeContext()
         c.accountID = m.accountID
         c.to = m.fromAddress
@@ -36,16 +42,16 @@ struct ComposeContext: Identifiable {
         }
         c.subject = m.subject.lowercased().hasPrefix("re:") ? m.subject : "Re: \(m.subject)"
         c.inReplyTo = m.messageIDHeader
-        c.body = "\n\n" + quote(m)
+        c.quoted = QuotedOriginal(m, kind: .reply, attachments: attachments)
         c.originalText = AIService.describe(m)
         return c
     }
 
-    @MainActor static func forward(_ m: MailMessage, account: MailAccount?) -> ComposeContext {
+    @MainActor static func forward(_ m: MailMessage, account: MailAccount?, attachments: [MailAttachment] = []) -> ComposeContext {
         var c = ComposeContext()
         c.accountID = m.accountID
         c.subject = m.subject.lowercased().hasPrefix("fwd:") ? m.subject : "Fwd: \(m.subject)"
-        c.body = "\n\n" + QuoteHeader(for: m).forward(m) + "\n\n" + m.bodyText
+        c.quoted = QuotedOriginal(m, kind: .forward, attachments: attachments)
         c.originalText = AIService.describe(m)
         c.isForward = true
         return c
@@ -62,11 +68,6 @@ struct ComposeContext: Identifiable {
         return c
     }
 
-    private static func quote(_ m: MailMessage) -> String {
-        let header = QuoteHeader(for: m).reply(m)
-        let quoted = m.bodyText.components(separatedBy: "\n").prefix(200).map { "> " + $0 }.joined(separator: "\n")
-        return header + "\n" + quoted
-    }
 }
 
 /// "On … wrote:" and the forwarded-message header in the language of the e-mail itself
@@ -146,6 +147,10 @@ struct ComposeView: View {
     /// The signature block currently in the text ("-- \n…"), so another one can replace it.
     @State private var insertedSignature: String?
     @State private var managingSignatures = false
+    /// The quoted original: shown below the text, or folded away, or taken out of the message.
+    @State private var showQuote = true
+    @State private var quoteRemoved = false
+    @State private var quoteHeight: CGFloat = 160
     @Environment(\.modelContext) private var modelContext
     @FocusState private var focus: Field?
 
@@ -153,7 +158,9 @@ struct ComposeView: View {
 
     init(context: ComposeContext) {
         _draft = State(initialValue: context)
-        _attachments = State(initialValue: context.attachments)
+        // A forward carries the original's files; after Undo send they are already in the list.
+        _attachments = State(initialValue: context.restored ? context.attachments : context.attachments + (context.quoted?.files ?? []))
+        _showCc = State(initialValue: !context.cc.trimmed.isEmpty || !context.bcc.trimmed.isEmpty)
     }
 
     private var account: MailAccount? {
@@ -185,7 +192,7 @@ struct ComposeView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header
-                    if ownTextEmpty && !aiBusy { if draft.isForward { forwardAICard } else { startWithAICard } }
+                    if ownTextEmpty && !aiBusy { aiSuggestion }
                     if aiBusy {
                         HStack(spacing: 10) { ProgressView(); Text("Writing…").foregroundStyle(theme.secondaryText) }
                             .padding()
@@ -196,7 +203,8 @@ struct ComposeView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if !attachments.isEmpty { attachmentList }
-                    RichTextEditor(controller: editor, initialText: draft.body)
+                    RichTextEditor(controller: editor, initialText: draft.body, minHeight: draft.quoted == nil || quoteRemoved ? 320 : 140)
+                    if let quoted = draft.quoted, !quoteRemoved { quoteSection(quoted) }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -236,8 +244,12 @@ struct ComposeView: View {
                 Button("Keep editing", role: .cancel) {}
             }
             .sheet(isPresented: $showAISheet) {
-                AIWriteSheet(hasDraft: !ownTextEmpty, isReply: draft.originalText != nil) { description, tone, language in
-                    runCompose(description: description, tone: tone, language: language)
+                AIWriteSheet(hasDraft: !ownTextEmpty, kind: aiKind) { description, tone, language in
+                    if draft.isForward {
+                        startForwardNote(instruction: description)
+                    } else {
+                        runCompose(description: description, tone: tone, language: language)
+                    }
                 }
                 .presentationDetents([.medium, .large])
             }
@@ -273,7 +285,7 @@ struct ComposeView: View {
             .onAppear {
                 // New messages, replies and forwards get the signature; drafts being continued already have theirs.
                 if !draft.restored, let signature = automaticSignature,
-                   draft.body.isEmpty || (settings.data.signatureInReplies && draft.originalText != nil) {
+                   draft.quoted == nil ? draft.body.isEmpty : settings.data.signatureInReplies {
                     DispatchQueue.main.async { insertSignature(signature) }
                 }
                 if draft.aiForward {
@@ -290,7 +302,9 @@ struct ComposeView: View {
             .onChange(of: editor.revision) { draftSaved = false }
             // Forward with AI: write the note when the user leaves the To field with recipients in it.
             .onChange(of: focus) { old, new in
-                if draft.aiForward, old == .to, new != .to, draft.to.contains("@"), ownTextEmpty, !aiBusy { runForwardNote() }
+                if draft.aiForward, old == .to, new != .to, draft.to.contains("@"), ownTextEmpty, !aiBusy {
+                    runForwardNote(instruction: draft.aiForwardInstruction)
+                }
             }
         }
     }
@@ -300,7 +314,7 @@ struct ComposeView: View {
     private var header: some View {
         VStack(spacing: 0) {
             if accounts.count > 1 {
-                row("From") {
+                addressRow("From") {
                     Picker("From", selection: Binding(get: { account?.id }, set: { draft.accountID = $0 })) {
                         ForEach(accounts) { Text(verbatim: $0.email).tag(Optional($0.id)) }
                     }
@@ -308,19 +322,27 @@ struct ComposeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            row("To") {
+            addressRow("To") {
                 addressField($draft.to, .to)
                 contactButton(.to)
-                Button { withAnimation { showCc.toggle() } } label: {
-                    Image(systemName: showCc ? "chevron.up" : "chevron.down").font(.footnote)
+                if !showCc {
+                    // Cc and Bcc stay out of the way until they are needed.
+                    Button { withAnimation { showCc = true }; focus = .cc } label: {
+                        Text(verbatim: "Cc/Bcc")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(theme.surface, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.secondaryText)
+                    .accessibilityLabel(Text("Cc and Bcc"))
                 }
-                .accessibilityLabel(Text("Cc and Bcc"))
             }
             AddressField(text: $draft.to, focused: focus == .to)
             if showCc {
-                row("Cc") { addressField($draft.cc, .cc); contactButton(.cc) }
+                addressRow("Cc") { addressField($draft.cc, .cc); contactButton(.cc) }
                 AddressField(text: $draft.cc, focused: focus == .cc)
-                row("Bcc") { addressField($draft.bcc, .bcc); contactButton(.bcc) }
+                addressRow("Bcc") { addressField($draft.bcc, .bcc); contactButton(.bcc) }
                 AddressField(text: $draft.bcc, focused: focus == .bcc)
             }
             row("Subject") {
@@ -331,32 +353,68 @@ struct ComposeView: View {
         }
     }
 
-    /// Forward with AI: a note for the recipients, written from who they are and what is forwarded.
-    private var forwardAICard: some View {
-        Button {
-            if draft.to.trimmed.isEmpty {
-                draft.aiForward = true
-                focus = .to
-                errorText = String(localized: "Add the recipients first; the note is written as soon as you leave the To field.")
-            } else {
-                runForwardNote()
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles").font(.title2).foregroundStyle(theme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Forward with AI").font(.headline).foregroundStyle(theme.text)
-                    Text("Writes a short note for the recipients, based on who they are and what you forward.")
-                        .font(.caption).foregroundStyle(theme.secondaryText)
+    /// What the AI is asked to write here.
+    private var aiKind: AIWriteSheet.Kind {
+        draft.isForward ? .forward : (draft.originalText != nil ? .reply : .new)
+    }
+
+    /// One small line at the top: the AI writes the e-mail, the reply or the note for a forward.
+    private var aiSuggestion: some View {
+        Button { showAISheet = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                switch aiKind {
+                case .new: Text("Write with AI")
+                case .reply: Text("Write the reply with AI")
+                case .forward: Text("Write a note for the forward with AI")
                 }
-                Spacer()
+                Spacer(minLength: 4)
+                Image(systemName: "mic.fill").font(.caption2).foregroundStyle(theme.secondaryText)
             }
-            .padding(14)
-            .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .font(.footnote.weight(.medium))
+            .lineLimit(1)
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(theme.accent.opacity(0.08), in: Capsule())
+            .contentShape(Capsule())
             .padding(.horizontal, 16)
-            .padding(.top, 12)
+            .padding(.top, 10)
         }
         .buttonStyle(.plain)
+    }
+
+    /// The answered or forwarded e-mail, in its own layout. It is sent exactly like this, below the text.
+    private func quoteSection(_ quoted: QuotedOriginal) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button { withAnimation { showQuote.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: quoted.kind == .reply ? "arrowshape.turn.up.left" : "arrowshape.turn.up.right")
+                        Text(quoted.kind == .reply ? LocalizedStringKey("Original message") : LocalizedStringKey("Forwarded message"))
+                        Image(systemName: showQuote ? "chevron.up" : "chevron.down").font(.caption2)
+                    }
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Button { withAnimation { quoteRemoved = true } } label: { Image(systemName: "xmark.circle") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Remove the original message"))
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(theme.secondaryText)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            if showQuote {
+                HTMLMessageView(html: quoted.previewHTML, reading: settings.data.reading, theme: theme,
+                                dominantRTL: quoted.rtl, allowRemoteContent: settings.data.loadRemoteImages,
+                                height: $quoteHeight) { _, _ in }
+                    .frame(height: quoteHeight)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 16)
+            }
+        }
+        .overlay(alignment: .top) { Divider().overlay(theme.separator).padding(.horizontal, 16) }
     }
 
     /// What is known about each recipient: name, organisation (domain) and the language of earlier e-mails.
@@ -388,12 +446,25 @@ struct ComposeView: View {
         }.joined(separator: "\n")
     }
 
+    /// Forward: the note needs the recipients, so it waits for them when there are none yet.
+    private func startForwardNote(instruction: String) {
+        if draft.to.trimmed.isEmpty {
+            draft.aiForward = true
+            draft.aiForwardInstruction = instruction
+            focus = .to
+            errorText = String(localized: "Add the recipients first; the note is written as soon as you leave the To field.")
+        } else {
+            runForwardNote(instruction: instruction)
+        }
+    }
+
     private func runForwardNote(instruction: String = "") {
         guard let original = draft.originalText else { return }
         let (_, tail) = splitBody()
         let recipients = recipientInfo()
         let subject = draft.subject
         draft.aiForward = false
+        draft.aiForwardInstruction = ""
         aiBusy = true
         errorText = nil
         Task {
@@ -406,28 +477,6 @@ struct ComposeView: View {
             }
             aiBusy = false
         }
-    }
-
-    private var startWithAICard: some View {
-        Button { showAISheet = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.title2)
-                    .foregroundStyle(theme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(draft.originalText == nil ? "Start with AI" : "Reply with AI").font(.headline).foregroundStyle(theme.text)
-                    Text("Say or type what you want; the AI writes the e-mail.")
-                        .font(.caption).foregroundStyle(theme.secondaryText)
-                }
-                Spacer()
-                Image(systemName: "mic.fill").foregroundStyle(theme.secondaryText)
-            }
-            .padding(14)
-            .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-        }
-        .buttonStyle(.plain)
     }
 
     private var attachmentList: some View {
@@ -634,6 +683,20 @@ struct ComposeView: View {
         }
     }
 
+    /// Addresses are written in Latin letters: their rows run left to right with English labels in every language.
+    private func addressRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(verbatim: label).foregroundStyle(theme.secondaryText).frame(minWidth: 44, alignment: .leading)
+                content()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider().overlay(theme.separator)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
     private func contactButton(_ field: Field) -> some View {
         Button { pickContactsFor = field } label: { Image(systemName: "person.crop.circle.badge.plus") }
             .accessibilityLabel(Text("Choose from contacts"))
@@ -733,10 +796,17 @@ struct ComposeView: View {
         func list(_ s: String) -> [String] {
             s.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " }).map { String($0).trimmed }.filter { $0.contains("@") }
         }
-        let (html, images) = editor.export()
+        var (html, images) = editor.export()
+        var text = editor.plainText
+        // The original goes below the text in its own HTML, so its layout reaches the recipients unchanged.
+        if let quoted = draft.quoted, !quoteRemoved {
+            text += "\n\n" + quoted.outgoingPlain
+            html = (html.isEmpty ? "<div><br></div>" : html) + quoted.outgoingHTML
+            images += quoted.inlineParts
+        }
         var message = OutgoingMessage(from: account.email, fromName: account.displayName,
                                       to: list(draft.to), cc: list(draft.cc), bcc: list(draft.bcc),
-                                      subject: draft.subject, body: editor.plainText,
+                                      subject: draft.subject, body: text,
                                       inReplyTo: draft.inReplyTo, references: draft.inReplyTo)
         message.htmlBody = html.isEmpty ? nil : html
         message.inlineImages = images
@@ -770,6 +840,7 @@ struct ComposeView: View {
             again.attachments = attachments
             again.startWithAI = false
             again.restored = true
+            if quoteRemoved { again.quoted = nil }
             again.accountID = account.id
             mail.scheduleSend(buildMessage(account), accountID: account.id, delay: delay, reopen: again)
             close()
@@ -790,8 +861,9 @@ struct ComposeView: View {
 // MARK: - "Write with AI" sheet
 
 struct AIWriteSheet: View {
+    enum Kind { case new, reply, forward }
     var hasDraft: Bool
-    var isReply: Bool
+    var kind: Kind
     var onWrite: (_ description: String, _ tone: String, _ language: String?) -> Void
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
@@ -814,7 +886,11 @@ struct AIWriteSheet: View {
                 Section {
                     ZStack(alignment: .topLeading) {
                         if text.isEmpty {
-                            Text(isReply ? "e.g. Thank them and say I can come on Tuesday" : "e.g. Ask Sara for the March invoice, politely")
+                            switch kind {
+                            case .new: Text("e.g. Ask Sara for the March invoice, politely")
+                            case .reply: Text("e.g. Thank them and say I can come on Tuesday")
+                            case .forward: Text("e.g. Ask them to check the dates")
+                            }
                                 .foregroundStyle(theme.secondaryText)
                                 .padding(.top, 8).padding(.horizontal, 5)
                         }
@@ -830,11 +906,19 @@ struct AIWriteSheet: View {
                         Text("Tap the microphone and speak").font(.caption).foregroundStyle(theme.secondaryText)
                     }
                 } header: {
-                    Text(isReply ? "What should the reply say?" : "What should the e-mail say?")
+                    switch kind {
+                    case .new: Text("What should the e-mail say?")
+                    case .reply: Text("What should the reply say?")
+                    case .forward: Text("What should the note to the recipients say?")
+                    }
                 } footer: {
-                    if hasDraft { Text("The AI also uses what you have already written.") }
+                    if kind != .new {
+                        Text("The AI reads the original e-mail. Leave this empty and it suggests the text itself.")
+                    } else if hasDraft {
+                        Text("The AI also uses what you have already written.")
+                    }
                 }
-                Section {
+                if kind != .forward { Section {
                     Picker("Tone", selection: $tone) {
                         ForEach(Self.tones, id: \.id) { Text($0.title).tag($0.id) }
                     }
@@ -842,7 +926,7 @@ struct AIWriteSheet: View {
                         Text("Same as my description").tag("")
                         ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
                     }
-                }
+                } }
             }
             .navigationTitle("Write with AI")
             .navigationBarTitleDisplayMode(.inline)
@@ -852,10 +936,14 @@ struct AIWriteSheet: View {
                     Button("Write") {
                         Dictation.shared.stop()
                         let t = Self.tones.first { $0.id == tone }?.prompt ?? "clear and natural"
-                        onWrite(text.trimmed, t, language.isEmpty ? nil : language)
+                        var description = text.trimmed
+                        if description.isEmpty && kind == .reply {
+                            description = "Suggest a fitting reply to the original e-mail."
+                        }
+                        onWrite(description, t, language.isEmpty ? nil : language)
                         dismiss()
                     }
-                    .disabled(text.trimmed.isEmpty)
+                    .disabled(text.trimmed.isEmpty && kind == .new)
                 }
             }
             .onAppear { focused = true }

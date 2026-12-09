@@ -46,14 +46,11 @@ struct OpenMessageState: Equatable {
 /// An order for the open e-mail from the Mac toolbar.
 enum MessageCommand: Equatable {
     case action(MessageAction)
-    case replyAI, replyAllAI, forwardAI, findTasks
+    case findTasks
 
     var raw: String {
         switch self {
         case .action(let a): "action." + a.rawValue
-        case .replyAI: "replyAI"
-        case .replyAllAI: "replyAllAI"
-        case .forwardAI: "forwardAI"
         case .findTasks: "findTasks"
         }
     }
@@ -65,9 +62,6 @@ enum MessageCommand: Equatable {
             return
         }
         switch raw {
-        case "replyAI": self = .replyAI
-        case "replyAllAI": self = .replyAllAI
-        case "forwardAI": self = .forwardAI
         case "findTasks": self = .findTasks
         default: return nil
         }

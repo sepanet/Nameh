@@ -94,7 +94,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     private static let newChat = id("newChat")
     private static let chatHistory = id("chatHistory")
 
-    /// Buttons for the open e-mail that the toolbar can hold (AI has its own menu button).
+    /// Buttons for the open e-mail that the toolbar can hold (AI has its own button: it opens a chat about the e-mail).
     private static let messageActions: [MessageAction] = [
         .reply, .replyAll, .forward, .archive, .delete, .move, .flag, .markUnread, .tags,
         .translate, .readAloud, .summarize, .readingMode, .readingStyle, .essence, .conversation, .defaultView,
@@ -232,10 +232,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         case Self.refreshMail: return button(itemIdentifier, String(localized: "Check for new mail"), "arrow.clockwise",
                                              label: String(localized: "Refresh"))
         case Self.aiMenu:
-            let item = NSMenuToolbarItem(itemIdentifier: itemIdentifier)
-            configure(item, title: String(localized: "AI"), icon: "sparkles")
-            item.itemMenu = aiMenu()
-            item.showsIndicator = true
+            let item = button(itemIdentifier, String(localized: "Ask AI about this e-mail"), "sparkles", label: String(localized: "AI"))
             return item
         case Self.newEvent: return button(itemIdentifier, String(localized: "New event"), "calendar.badge.plus")
         case Self.today: return button(itemIdentifier, String(localized: "Today"), "calendar.circle")
@@ -282,25 +279,6 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         return item
     }
 
-    private func aiMenu() -> UIMenu {
-        func action(_ title: String, _ icon: String, _ command: MessageCommand) -> UIAction {
-            UIAction(title: title, image: UIImage(systemName: icon)) { _ in CommandCenter.shared.send(command) }
-        }
-        return UIMenu(children: [
-            action(String(localized: "Summarize"), "text.badge.star", .action(.summarize)),
-            action(String(localized: "Reply with AI"), "wand.and.stars", .replyAI),
-            action(String(localized: "Reply all with AI"), "wand.and.stars.inverse", .replyAllAI),
-            action(String(localized: "Forward with AI"), "arrowshape.turn.up.right.circle", .forwardAI),
-            action(String(localized: "Find tasks"), "checklist", .findTasks),
-            action(String(localized: "Translate"), "translate", .action(.translate)),
-            UIMenu(options: .displayInline, children: [
-                UIAction(title: String(localized: "New with AI"), image: UIImage(systemName: "square.and.pencil")) { _ in
-                    CommandCenter.shared.send(.newMessageAI)
-                },
-            ]),
-        ])
-    }
-
     private func messageAction(_ id: NSToolbarItem.Identifier) -> MessageAction? {
         let prefix = "nameh.message."
         guard id.rawValue.hasPrefix(prefix) else { return nil }
@@ -325,6 +303,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         case Self.newNote: center.send(.newNote)
         case Self.newChat: center.send(.newChat)
         case Self.chatHistory: center.send(.chatHistory)
+        case Self.aiMenu: center.send(.action(.ai))
         default:
             if let action = messageAction(sender.itemIdentifier) { center.send(.action(action)) }
         }
@@ -353,7 +332,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
                 if group.selectedIndex != index { group.selectedIndex = index }
                 continue
             }
-            if item.itemIdentifier == Self.aiMenu { item.isEnabled = true; continue }
+            if item.itemIdentifier == Self.aiMenu { item.isEnabled = state != nil; continue }
             guard let action = messageAction(item.itemIdentifier) else { continue }
             guard let state else { item.isEnabled = false; continue }
             switch action {

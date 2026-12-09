@@ -34,8 +34,6 @@ struct MessageDetailView: View {
     @State private var showDetails = false
     @State private var taskDraft: TaskDraft?
     @State private var showEventEditor = false
-    @State private var showReplyPrompt = false
-    @State private var replyInstruction = ""
     @State private var webHeight: CGFloat = 300
     @State private var allowImagesOnce = false
     @State private var showMove = false
@@ -242,9 +240,6 @@ struct MessageDetailView: View {
             guard composing == nil, settingsPage == nil else { return }
             switch command {
             case .action(let action): perform(action)
-            case .replyAI: showReplyPrompt = true
-            case .replyAllAI: replyWithAI(all: true)
-            case .forwardAI: forwardWithAI()
             case .findTasks: extractTasks()
             }
         }
@@ -270,11 +265,6 @@ struct MessageDetailView: View {
                 showEventEditor = false
             }
             .ignoresSafeArea()
-        }
-        .alert("Reply with AI", isPresented: $showReplyPrompt) {
-            TextField("What should the reply say?", text: $replyInstruction)
-            Button("Write") { draftReply() }
-            Button("Cancel", role: .cancel) {}
         }
         .appleTranslation($appleRequest) { result in
             busy = nil
@@ -596,40 +586,18 @@ struct MessageDetailView: View {
     /// Tap runs the action; holding the button opens its settings.
     @ViewBuilder
     private func actionButton(_ action: MessageAction, bar: MessageBar) -> some View {
-        if action == .ai {
-            Menu {
-                aiMenuItems
-                Section {
-                    Button { settingsPage = .ai } label: { Label("AI providers", systemImage: "gearshape") }
-                    Button { settingsPage = .buttons(bar) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
-                }
-            } label: {
-                Label("AI", systemImage: "sparkles")
+        Menu {
+            if let page = SettingsPage.for(action) {
+                Button { settingsPage = page } label: { Label(page.title, systemImage: "gearshape") }
             }
-        } else {
-            Menu {
-                if let page = SettingsPage.for(action) {
-                    Button { settingsPage = page } label: { Label(page.title, systemImage: "gearshape") }
-                }
-                Button { settingsPage = .buttons(bar) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
-            } label: {
-                Label { Text(title(for: action)) } icon: { Image(systemName: icon(for: action)) }
-            } primaryAction: {
-                perform(action)
-            }
-            .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
-            .accessibilityLabel(Text(title(for: action)))
+            Button { settingsPage = .buttons(bar) } label: { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
+        } label: {
+            Label { Text(title(for: action)) } icon: { Image(systemName: icon(for: action)) }
+        } primaryAction: {
+            perform(action)
         }
-    }
-
-    @ViewBuilder
-    private var aiMenuItems: some View {
-        Button { summarize() } label: { Label("Summarize", systemImage: "text.badge.star") }
-        Button { showReplyPrompt = true } label: { Label("Reply with AI", systemImage: "wand.and.stars") }
-        Button { replyWithAI(all: true) } label: { Label("Reply all with AI", systemImage: "wand.and.stars.inverse") }
-        Button { forwardWithAI() } label: { Label("Forward with AI", systemImage: "arrowshape.turn.up.right.circle") }
-        Button { extractTasks() } label: { Label("Find tasks", systemImage: "checklist") }
-        Button { toggleTranslation() } label: { Label("Translate", systemImage: "translate") }
+        .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
+        .accessibilityLabel(Text(title(for: action)))
     }
 
     // MARK: Floating bar
@@ -652,42 +620,36 @@ struct MessageDetailView: View {
                 .foregroundStyle(theme.secondaryText)
                 .accessibilityHidden(true)
             ForEach(floatingActions) { action in
-                if action == .ai {
-                    actionButton(action, bar: .floating)
-                        .labelStyle(.detailStacked)
-                        .frame(width: floatingWidth, height: floatingHeight)
-                } else {
-                    Menu {
-                        if let page = SettingsPage.for(action) {
-                            Button { settingsPage = page } label: { Label(page.title, systemImage: "gearshape") }
-                        }
-                        Button { settingsPage = .buttons(.floating) } label: {
-                            Label("Customize buttons…", systemImage: "slider.horizontal.3")
-                        }
-                    } label: {
-                        VStack(spacing: 1) {
-                            let style = settings.data.detailStyle
-                            if style != .text { Image(systemName: icon(for: action)) }
-                            // Language-aware: shows which language the e-mail is in.
-                            if style == .icons, action == .translate, let lang = detectedLanguage, !showTranslation {
-                                Text(verbatim: String(lang.prefix(2)).uppercased()).font(.caption2.weight(.bold))
-                            }
-                            if style != .icons {
-                                Text(title(for: action))
-                                    .font(.system(size: style == .text ? 11 : 9, weight: .semibold))
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.center)
-                                    .minimumScaleFactor(0.7)
-                            }
-                        }
-                        .frame(width: floatingWidth, height: floatingHeight)
-                        .contentShape(Rectangle())
-                    } primaryAction: {
-                        perform(action)
+                Menu {
+                    if let page = SettingsPage.for(action) {
+                        Button { settingsPage = page } label: { Label(page.title, systemImage: "gearshape") }
                     }
-                    .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
-                    .accessibilityLabel(Text(title(for: action)))
+                    Button { settingsPage = .buttons(.floating) } label: {
+                        Label("Customize buttons…", systemImage: "slider.horizontal.3")
+                    }
+                } label: {
+                    VStack(spacing: 1) {
+                        let style = settings.data.detailStyle
+                        if style != .text { Image(systemName: icon(for: action)) }
+                        // Language-aware: shows which language the e-mail is in.
+                        if style == .icons, action == .translate, let lang = detectedLanguage, !showTranslation {
+                            Text(verbatim: String(lang.prefix(2)).uppercased()).font(.caption2.weight(.bold))
+                        }
+                        if style != .icons {
+                            Text(title(for: action))
+                                .font(.system(size: style == .text ? 11 : 9, weight: .semibold))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
+                    .frame(width: floatingWidth, height: floatingHeight)
+                    .contentShape(Rectangle())
+                } primaryAction: {
+                    perform(action)
                 }
+                .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
+                .accessibilityLabel(Text(title(for: action)))
             }
         }
         .font(.system(size: 19, weight: .medium))
@@ -708,27 +670,22 @@ struct MessageDetailView: View {
             if message.mailboxRole == MailboxRole.drafts.rawValue {
                 Button { composing = .editDraft(message) } label: { Label("Edit draft", systemImage: "square.and.pencil") }
             }
-            Button { composing = .reply(to: message, all: false, account: mail.account(message.accountID)) } label: {
+            Button { reply(all: false) } label: {
                 Label("Reply", systemImage: "arrowshape.turn.up.left")
             }
-            Button { composing = .reply(to: message, all: true, account: mail.account(message.accountID)) } label: {
+            Button { reply(all: true) } label: {
                 Label("Reply all", systemImage: "arrowshape.turn.up.left.2")
             }
-            Button { composing = .forward(message, account: mail.account(message.accountID)) } label: {
+            Button { forward() } label: {
                 Label("Forward", systemImage: "arrowshape.turn.up.right")
-            }
-            Button { replyWithAI(all: false) } label: {
-                Label("Reply with AI", systemImage: "wand.and.stars")
-            }
-            Button { replyWithAI(all: true) } label: {
-                Label("Reply all with AI", systemImage: "wand.and.stars.inverse")
-            }
-            Button { forwardWithAI() } label: {
-                Label("Forward with AI", systemImage: "arrowshape.turn.up.right.circle")
             }
         }
         Section {
-            Menu { aiMenuItems } label: { Label("AI", systemImage: "sparkles") }
+            Button { askAI() } label: { Label("Ask AI about this e-mail", systemImage: "sparkles") }
+            Button { summarize() } label: { Label("Summarize", systemImage: "text.badge.star") }
+            Button { extractTasks() } label: { Label("Find tasks", systemImage: "checklist") }
+        }
+        Section {
             Button { mail.toggleFlag(message) } label: {
                 Label(message.isFlagged ? "Unflag" : "Flag", systemImage: message.isFlagged ? "flag.slash" : "flag")
             }
@@ -832,11 +789,10 @@ struct MessageDetailView: View {
         case .task:
             taskDraft = TaskDraft(title: message.subject, notes: String(message.bodyText.prefix(500)),
                                   sourceUID: message.uid, sourceSubject: message.subject)
-        case .replyAll: composing = .reply(to: message, all: true, account: mail.account(message.accountID))
-        case .forward: composing = .forward(message, account: mail.account(message.accountID))
+        case .replyAll: reply(all: true)
+        case .forward: forward()
         case .reply:
-            composing = message.mailboxRole == MailboxRole.drafts.rawValue
-                ? .editDraft(message) : .reply(to: message, all: false, account: mail.account(message.accountID))
+            if message.mailboxRole == MailboxRole.drafts.rawValue { composing = .editDraft(message) } else { reply(all: false) }
         case .calendar: Task { await calendar.requestAccess(); showEventEditor = true }
         case .tags: showTags = true
         case .print: printMessage()
@@ -855,8 +811,26 @@ struct MessageDetailView: View {
         case .conversation: withAnimation { bodyMode = bodyMode == .conversation ? nil : .conversation }
         case .previous: if let m = neighbor(-1) { onNavigate(m) }
         case .next: if let m = neighbor(1) { onNavigate(m) }
-        case .ai: summarize()
+        case .ai: askAI()
         }
+    }
+
+    /// The original's pictures go with the quote; a forward also sends its files.
+    private func reply(all: Bool) {
+        composing = .reply(to: message, all: all, account: mail.account(message.accountID),
+                           attachments: mail.attachments[message.uid] ?? [])
+    }
+
+    private func forward() {
+        composing = .forward(message, account: mail.account(message.accountID), attachments: mail.attachments[message.uid] ?? [])
+    }
+
+    /// Opens a chat in the assistant about this e-mail (the same chat again next time).
+    private func askAI() {
+        errorText = nil
+        guard aiAccess() else { return }
+        NotificationRouter.shared.assistantMessageUID = message.uid
+        NotificationRouter.shared.tab = .assistant
     }
 
     /// Prints the e-mail (or its translation) with a short header, via the system print dialog.
@@ -947,15 +921,6 @@ struct MessageDetailView: View {
         }
     }
 
-    /// Opens the composer as a reply (to the sender or to everyone) with the "Write with AI" sheet open.
-    private func replyWithAI(all: Bool) {
-        errorText = nil
-        guard aiAccess() else { return }
-        var ctx = ComposeContext.reply(to: message, all: all, account: mail.account(message.accountID))
-        ctx.startWithAI = true
-        composing = ctx
-    }
-
     /// The e-mail to show once this one leaves the list (delete, archive, move), as chosen in the menu.
     private func removalTarget() -> MailMessage? {
         switch settings.data.afterRemoval {
@@ -974,32 +939,6 @@ struct MessageDetailView: View {
         let target = removalTarget()
         remove()
         go(to: target)
-    }
-
-    /// Opens the composer as a forward; the AI writes the note once the recipients are entered.
-    private func forwardWithAI() {
-        errorText = nil
-        guard aiAccess() else { return }
-        var ctx = ComposeContext.forward(message, account: mail.account(message.accountID))
-        ctx.aiForward = true
-        composing = ctx
-    }
-
-    private func draftReply() {
-        errorText = nil
-        guard aiAccess() else { return }
-        busy = "Writing reply…"
-        let instruction = replyInstruction
-        Task {
-            do {
-                let text = try await AIService.shared.draftReply(to: message, instruction: instruction, language: nil)
-                var ctx = ComposeContext.reply(to: message, all: false, account: mail.account(message.accountID))
-                ctx.body = text + "\n\n" + ctx.body
-                composing = ctx
-                replyInstruction = ""
-            } catch { errorText = error.localizedDescription }
-            busy = nil
-        }
     }
 
     private func extractTasks() {

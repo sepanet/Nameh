@@ -195,8 +195,9 @@ enum LocalTools {
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
                 guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if !m.hasBody { await mail.loadBody(m) }
-                var c = ComposeContext.reply(to: m, all: args["reply_all"] as? Bool ?? false, account: mail.account(m.accountID))
-                c.body = (args["body"] as? String ?? "") + c.body
+                var c = ComposeContext.reply(to: m, all: args["reply_all"] as? Bool ?? false, account: mail.account(m.accountID),
+                                             attachments: mail.attachments[m.uid] ?? [])
+                c.body = args["body"] as? String ?? ""
                 compose(c)
                 return "The reply is open in the composer for the user to send."
             },

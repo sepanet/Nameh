@@ -59,6 +59,8 @@ final class NotificationRouter {
     var accountSettingsID: UUID?
     /// Show the task list with the AI's suggestions.
     var openSuggestions = false
+    /// An e-mail to talk about in the assistant (its chat opens, or a new one starts).
+    var assistantMessageUID: String?
 
     /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
     /// Returns false for any other URL.
