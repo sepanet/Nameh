@@ -71,6 +71,7 @@ struct BackupFile: Codable {
         var sourceMessageUID, sourceSubject: String?
         var category: String
         var isCancelled: Bool? = nil
+        var importance: Double? = nil
     }
 
     struct CommentRecord: Codable {
@@ -176,7 +177,7 @@ final class BackupService {
             tasks: tasks.map {
                 .init(id: $0.id, title: $0.title, notes: $0.notes, dueDate: $0.dueDate, isDone: $0.isDone, priority: $0.priority,
                       createdAt: $0.createdAt, sourceMessageUID: $0.sourceMessageUID, sourceSubject: $0.sourceSubject, category: $0.category,
-                      isCancelled: $0.isCancelled ? true : nil)
+                      isCancelled: $0.isCancelled ? true : nil, importance: $0.importance)
             },
             messages: messages.map { m in
                 let full = pop3.contains(m.accountID)
@@ -314,6 +315,7 @@ final class BackupService {
                 }()
                 t.title = r.title; t.notes = r.notes; t.dueDate = r.dueDate; t.isDone = r.isDone; t.priority = r.priority
                 t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category; t.isCancelled = r.isCancelled ?? false
+                if let v = r.importance { t.importance = v }
             }
             let notes = Dictionary(((try? context.fetch(FetchDescriptor<Note>())) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for r in file.notes ?? [] {

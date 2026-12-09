@@ -4,6 +4,15 @@ import SwiftData
 /// Built-in tools the assistant can call: mail, contacts, tasks and calendar.
 @MainActor
 enum LocalTools {
+    /// A number from a tool argument (models send 7, 7.0 or "7").
+    static func number(_ value: Any?) -> Double? {
+        switch value {
+        case let n as NSNumber: n.doubleValue
+        case let s as String: Double(s.trimmingCharacters(in: .whitespaces))
+        default: nil
+        }
+    }
+
     /// `compose` opens the composer so the user reviews and sends what the assistant wrote.
     static func handlers(context: ModelContext, calendar: CalendarService, settings: SettingsStore,
                          mail: MailStore, compose: @escaping (ComposeContext) -> Void) -> [ToolHandler] {
@@ -231,31 +240,31 @@ enum LocalTools {
             // MARK: Tasks
             ToolHandler(tool: AITool(name: "list_tasks",
                                      description: "List the user's tasks with their ids.",
-                                     schema: object(["include_done": bool, "category": str("Only this category")])),
+                                     schema: object(["include_done": bool])),
                         label: String(localized: "Reading tasks")) { args in
                 let includeDone = args["include_done"] as? Bool ?? false
-                let category = args["category"] as? String ?? ""
                 let tasks = try context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
-                    .filter { $0.deletedAt == nil && (includeDone || !$0.isDone) && (category.isEmpty || $0.category == category) }
+                    .filter { $0.deletedAt == nil && (includeDone || !$0.isDone) }
                 guard !tasks.isEmpty else { return "No tasks." }
                 return tasks.prefix(60).map { t in
                     var s = "- id: \(t.id.uuidString) | \(t.title)"
                     if let due = t.dueDate { s += " | due \(FlexibleDate.string(due))" }
-                    if !t.category.isEmpty { s += " | category \(t.category)" }
-                    if t.isDone { s += " | done" }
+                    s += " | importance \(Int((t.heat * 10).rounded()))/10"
+                    if t.isCancelled { s += " | skipped" } else if t.isDone { s += " | done" }
                     return s + " | link \(DeepLink.task(t.id))"
-                }.joined(separator: "\n") + "\nCategories: " + settings.data.taskCategories.joined(separator: ", ")
+                }.joined(separator: "\n")
             },
 
             ToolHandler(tool: AITool(name: "create_task",
                                      description: "Create a task.",
                                      schema: object(["title": str("Title"), "notes": str("Notes"),
-                                                     "due": str("ISO-8601 date-time"), "category": str("One of the user's categories"),
+                                                     "due": str("ISO-8601 date-time"),
+                                                     "importance": ["type": "integer", "description": "0 (can wait) to 10 (burning)"],
                                                      "email_id": str("Optional e-mail id the task comes from")], required: ["title"])),
                         label: String(localized: "Creating task")) { args in
                 let task = TaskItem(title: args["title"] as? String ?? "", notes: args["notes"] as? String ?? "",
                                     dueDate: FlexibleDate.parse(args["due"] as? String))
-                task.category = args["category"] as? String ?? ""
+                if let v = Self.number(args["importance"]) { task.heat = v / 10 }
                 if let id = args["email_id"] as? String, let m = try message(id) {
                     task.sourceMessageUID = m.uid
                     task.sourceSubject = m.subject
@@ -269,9 +278,10 @@ enum LocalTools {
             },
 
             ToolHandler(tool: AITool(name: "update_task",
-                                     description: "Complete, reopen, rename, re-date, re-categorise or delete a task by id.",
+                                     description: "Complete, reopen, rename, re-date, change the importance of, or delete a task by id.",
                                      schema: object(["id": str("Task id"), "done": bool, "title": str("New title"),
-                                                     "due": str("ISO-8601 date-time"), "category": str("Category"),
+                                                     "due": str("ISO-8601 date-time"),
+                                                     "importance": ["type": "integer", "description": "0 (can wait) to 10 (burning)"],
                                                      "delete": bool], required: ["id"])),
                         label: String(localized: "Updating task")) { args in
                 guard let t = try task(args["id"] as? String ?? "") else { return "Task not found." }
@@ -286,7 +296,7 @@ enum LocalTools {
                 }
                 if let title = args["title"] as? String, !title.isEmpty { t.title = title }
                 if let due = FlexibleDate.parse(args["due"] as? String) { t.dueDate = due }
-                if let category = args["category"] as? String { t.category = category }
+                if let v = Self.number(args["importance"]) { t.heat = v / 10 }
                 try context.save()
                 return "Task updated."
             },

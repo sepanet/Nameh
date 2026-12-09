@@ -617,15 +617,13 @@ struct TaskDraft: Identifiable {
     var notes: String = ""
     var hasDue = false
     var due: Date = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
-    var priority = 0
-    var category = ""
+    var heat = 0.0
     var sourceUID: String?
     var sourceSubject: String?
     var existing: TaskItem?
 
-    init(title: String = "", notes: String = "", category: String = "", sourceUID: String? = nil, sourceSubject: String? = nil) {
+    init(title: String = "", notes: String = "", sourceUID: String? = nil, sourceSubject: String? = nil) {
         self.title = title
-        self.category = category
         self.notes = notes
         self.sourceUID = sourceUID
         self.sourceSubject = sourceSubject
@@ -636,17 +634,16 @@ struct TaskDraft: Identifiable {
         notes = task.notes
         hasDue = task.dueDate != nil
         due = task.dueDate ?? due
-        priority = task.priority
-        category = task.category
+        heat = task.heat
         sourceUID = task.sourceMessageUID
         sourceSubject = task.sourceSubject
         existing = task
     }
 }
 
-/// Smart lists and the user's categories shown as chips above the task list.
+/// Smart lists shown as chips above the task list.
 enum TaskFilter: Hashable {
-    case all, today, upcoming, overdue, important, fromMail, category(String)
+    case all, today, upcoming, overdue, important, fromMail
 }
 
 struct TasksScreen: View {
@@ -662,7 +659,6 @@ struct TasksScreen: View {
     @State private var filter: TaskFilter = .all
     @State private var selection = Set<UUID>()
     @State private var editMode: EditMode = .inactive
-    @State private var managingCategories = false
     @State private var showTrash = false
     @State private var showAI = false
 
@@ -673,9 +669,8 @@ struct TasksScreen: View {
         case .today: return t.dueDate.map { cal.isDateInToday($0) || $0 < .now } ?? false
         case .upcoming: return t.dueDate.map { $0 > .now } ?? false
         case .overdue: return t.dueDate.map { $0 < .now } ?? false
-        case .important: return t.priority >= 2
+        case .important: return t.heat >= 0.45
         case .fromMail: return t.sourceMessageUID != nil
-        case .category(let c): return t.category == c
         }
     }
 
@@ -683,9 +678,10 @@ struct TasksScreen: View {
     private var live: [TaskItem] { tasks.filter { $0.deletedAt == nil } }
     private var trashed: [TaskItem] { tasks.filter { $0.deletedAt != nil } }
 
+    /// Hottest flame first; within the same level the earliest due date.
     private var open: [TaskItem] {
         live.filter { !$0.isDone && matches($0) }.sorted {
-            ($0.dueDate ?? .distantFuture, -$0.priority) < ($1.dueDate ?? .distantFuture, -$1.priority)
+            (-$0.priority, $0.dueDate ?? .distantFuture, -$0.heat) < (-$1.priority, $1.dueDate ?? .distantFuture, -$1.heat)
         }
     }
     private var done: [TaskItem] { live.filter { $0.isDone && matches($0) } }
@@ -737,7 +733,7 @@ struct TasksScreen: View {
             .navigationTitle("Tasks")
             .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
             .sectionSwitcher(section, hidden: editMode.isEditing)
-            .onAppCommand(pending: [.newTask]) { if $0 == .newTask { editing = TaskDraft(category: currentCategory) } }
+            .onAppCommand(pending: [.newTask]) { if $0 == .newTask { editing = TaskDraft() } }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if editMode.isEditing {
@@ -749,7 +745,7 @@ struct TasksScreen: View {
                 }
                 if !editMode.isEditing {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button { editing = TaskDraft(category: currentCategory) } label: { Image(systemName: "plus") }
+                        Button { editing = TaskDraft() } label: { Image(systemName: "plus") }
                             .accessibilityLabel(Text("New task"))
                         Menu {
                             Button {
@@ -759,7 +755,6 @@ struct TasksScreen: View {
                             Button { withAnimation { editMode = .active; selection = [] } } label: {
                                 Label("Select tasks", systemImage: "checkmark.circle")
                             }
-                            Button { managingCategories = true } label: { Label("Categories", systemImage: "folder") }
                             Button { showTrash = true } label: {
                                 Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
                             }
@@ -771,13 +766,6 @@ struct TasksScreen: View {
                 }
                 if editMode.isEditing {
                     ToolbarItemGroup(placement: .bottomBar) {
-                        Menu {
-                            ForEach(settings.data.taskCategories, id: \.self) { c in
-                                Button(c) { setCategory(c) }
-                            }
-                            Button("No category") { setCategory("") }
-                        } label: { Label("Category", systemImage: "folder") }
-                        .disabled(selection.isEmpty)
                         Spacer()
                         Button(role: .destructive) {
                             remove(tasks.filter { selection.contains($0.id) })
@@ -798,7 +786,6 @@ struct TasksScreen: View {
                     editing = TaskDraft(editing: task)
                 }
             }
-            .sheet(isPresented: $managingCategories) { NavigationStack { TaskCategoriesView() } }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
             .sheet(isPresented: $showTrash) {
                 TrashListView(items: trashed.map { TrashItem(id: $0.id, title: $0.title, deletedAt: $0.deletedAt ?? .now) },
@@ -807,11 +794,6 @@ struct TasksScreen: View {
                     .environment(\.theme, theme)
             }
         }
-    }
-
-    private var currentCategory: String {
-        if case .category(let c) = filter { return c }
-        return ""
     }
 
     private var filterChips: some View {
@@ -823,13 +805,6 @@ struct TasksScreen: View {
                 chip("Overdue", icon: "exclamationmark.circle", .overdue)
                 chip("Important", icon: "flag", .important)
                 chip("From e-mail", icon: "envelope", .fromMail)
-                ForEach(settings.data.taskCategories, id: \.self) { c in
-                    chip(LocalizedStringKey(c), icon: "folder", .category(c), count: live.filter { !$0.isDone && $0.category == c }.count)
-                }
-                Button { managingCategories = true } label: {
-                    Image(systemName: "slider.horizontal.3").padding(8)
-                }
-                .accessibilityLabel(Text("Categories"))
             }
             .padding(.horizontal, 16)
         }
@@ -856,7 +831,7 @@ struct TasksScreen: View {
             // One tap: done. Two taps: cancelled. Tapping a finished task opens it again.
             Image(systemName: task.isCancelled ? "xmark.circle.fill" : (task.isDone ? "checkmark.circle.fill" : "circle"))
                 .font(.title3)
-                .foregroundStyle(task.isCancelled ? theme.secondaryText : (task.isDone ? theme.accent : priorityColor(task.priority)))
+                .foregroundStyle(task.isCancelled || !task.isDone ? theme.secondaryText : theme.accent)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
                 .gesture(TapGesture(count: 2).onEnded { cancel(task) }.exclusively(before: TapGesture().onEnded { toggle(task) }))
@@ -879,9 +854,6 @@ struct TasksScreen: View {
                         Label(settings.format(due), systemImage: "calendar")
                             .foregroundStyle(due < .now && !task.isDone ? .red : theme.secondaryText)
                     }
-                    if !task.category.isEmpty {
-                        Label(task.category, systemImage: "folder").foregroundStyle(theme.accent)
-                    }
                 }
                 .font(.caption)
                 if let subject = task.sourceSubject {
@@ -903,6 +875,12 @@ struct TasksScreen: View {
                 }
             }
             Spacer(minLength: 0)
+            if !editMode.isEditing {
+                FlameKnob(heat: task.heat, enabled: !task.isDone) { value in
+                    withAnimation(.spring(duration: 0.35)) { task.heat = value }
+                    try? context.save()
+                }
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { if !editMode.isEditing { editing = TaskDraft(editing: task) } }
@@ -912,21 +890,13 @@ struct TasksScreen: View {
         .contextMenu {
             Button { editing = TaskDraft(editing: task) } label: { Label("Edit", systemImage: "pencil") }
             Menu {
-                ForEach(settings.data.taskCategories, id: \.self) { c in
-                    Button(c) { task.category = c; try? context.save() }
+                ForEach([1.0, 0.6, 0.3, 0.0], id: \.self) { level in
+                    Button { withAnimation { task.heat = level }; try? context.save() } label: {
+                        Label(FlameView.label(level), systemImage: task.heat == level ? "checkmark" : "flame")
+                    }
                 }
-                Button("No category") { task.category = ""; try? context.save() }
-            } label: { Label("Category", systemImage: "folder") }
+            } label: { Label("Importance", systemImage: "flame") }
             Button(role: .destructive) { remove([task]) } label: { Label("Delete", systemImage: "trash") }
-        }
-    }
-
-    private func priorityColor(_ p: Int) -> Color {
-        switch p {
-        case 3: .red
-        case 2: .orange
-        case 1: .blue
-        default: theme.secondaryText
         }
     }
 
@@ -967,65 +937,16 @@ struct TasksScreen: View {
         Task { await NotificationService.shared.rescheduleTasks(context: context) }
     }
 
-    private func setCategory(_ c: String) {
-        for t in tasks where selection.contains(t.id) { t.category = c }
-        try? context.save()
-        editMode = .inactive
-        selection = []
-    }
-
     private func addQuick() {
         let title = newTitle.trimmed
         guard !title.isEmpty else { return }
         let task = TaskItem(title: title)
-        task.category = currentCategory
         context.insert(task)
         if settings.data.syncTasksToReminders {
             task.reminderID = try? calendar.addReminder(title: title, notes: nil, due: nil)
         }
         try? context.save()
         newTitle = ""
-    }
-}
-
-/// Add, rename, reorder and delete task categories.
-struct TaskCategoriesView: View {
-    @Environment(SettingsStore.self) private var settings
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
-    @State private var newName = ""
-
-    var body: some View {
-        @Bindable var s = settings
-        List {
-            Section {
-                ForEach(s.data.taskCategories.indices, id: \.self) { i in
-                    TextField("Name", text: $s.data.taskCategories[i])
-                }
-                .onMove { s.data.taskCategories.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { s.data.taskCategories.remove(atOffsets: $0) }
-                HStack {
-                    TextField("New category", text: $newName).onSubmit(add)
-                    Button(action: add) { Image(systemName: "plus.circle.fill") }.disabled(newName.trimmed.isEmpty)
-                }
-            } footer: {
-                Text("Deleting a category keeps its tasks; they just lose the label.")
-            }
-            .listRowBackground(theme.surface)
-        }
-        .themedList(theme)
-        .navigationTitle("Categories")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { EditButton() }
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-        }
-    }
-
-    private func add() {
-        let name = newName.trimmed
-        guard !name.isEmpty, !settings.data.taskCategories.contains(name) else { return }
-        settings.data.taskCategories.append(name)
-        newName = ""
     }
 }
 
@@ -1053,16 +974,13 @@ struct TaskEditorSheet: View {
                     if draft.hasDue {
                         DatePicker("Due", selection: $draft.due)
                     }
-                    Picker("Priority", selection: $draft.priority) {
-                        Text("None").tag(0)
-                        Text("Low").tag(1)
-                        Text("Medium").tag(2)
-                        Text("High").tag(3)
-                    }
-                    Picker("Category", selection: $draft.category) {
-                        Text("No category").tag("")
-                        ForEach(settings.data.taskCategories, id: \.self) { Text(verbatim: $0).tag($0) }
-                    }
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    FlameSlider(heat: $draft.heat)
+                        .padding(.vertical, 4)
+                } footer: {
+                    Text("The AI uses the flame to suggest what to do first and what can be left out.")
                 }
                 .listRowBackground(theme.surface)
                 if let task = draft.existing {
@@ -1113,8 +1031,7 @@ struct TaskEditorSheet: View {
         task.title = draft.title.trimmed
         task.notes = draft.notes
         task.dueDate = draft.hasDue ? draft.due : nil
-        task.priority = draft.priority
-        task.category = draft.category
+        if draft.existing == nil || abs(draft.heat - task.heat) > 0.001 { task.heat = draft.heat }
         task.sourceMessageUID = draft.sourceUID
         task.sourceSubject = draft.sourceSubject
         if draft.existing == nil {

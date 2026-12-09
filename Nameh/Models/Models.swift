@@ -219,6 +219,8 @@ final class TaskItem {
     var deletedAt: Date? = nil
     /// Cancelled instead of done (double-tap on the circle). A cancelled task also has `isDone`.
     var isCancelled: Bool = false
+    /// How important the task is, 0…1, set with the flame. Nil for tasks from before the flame: then `priority` counts.
+    var importance: Double? = nil
 
     init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
          sourceMessageUID: String? = nil, sourceSubject: String? = nil) {
@@ -231,6 +233,18 @@ final class TaskItem {
         self.createdAt = .now
         self.sourceMessageUID = sourceMessageUID
         self.sourceSubject = sourceSubject
+    }
+}
+
+extension TaskItem {
+    /// Importance 0…1 (the flame). Setting it also keeps `priority` (0–3) in step for the filters and Reminders.
+    var heat: Double {
+        get { min(max(importance ?? Double(priority) / 3, 0), 1) }
+        set {
+            let v = min(max(newValue, 0), 1)
+            importance = v
+            priority = v < 0.15 ? 0 : v < 0.45 ? 1 : v < 0.75 ? 2 : 3
+        }
     }
 }
 

@@ -22,9 +22,26 @@ struct TaskSuggestion: Codable, Identifiable, Hashable {
     var createdAt = Date()
 }
 
+/// The AI's view on an open task: do it first, or better leave it out for something more important.
+struct TaskAdvice: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable { case focus, skip }
+    var id = UUID()
+    var kind: Kind
+    var taskID: UUID
+    var title: String
+    var reason: String
+    /// For `skip`: the more important task to do instead.
+    var insteadID: UUID?
+    var insteadTitle: String?
+    var createdAt = Date()
+}
+
 struct MemoryState: Codable {
     var items: [MemoryItem] = []
     var suggestions: [TaskSuggestion] = []
+    var advice: [TaskAdvice] = []
+    /// When the open tasks were last weighed against each other.
+    var lastAdvice: Date?
     /// Lowercased titles of dismissed or accepted suggestions, so they are not suggested again.
     var handled: [String] = []
     var lastScan: Date?
@@ -35,6 +52,8 @@ struct MemoryState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         items = c.value(.items) ?? []
         suggestions = c.value(.suggestions) ?? []
+        advice = c.value(.advice) ?? []
+        lastAdvice = c.value(.lastAdvice)
         handled = c.value(.handled) ?? []
         lastScan = c.value(.lastScan)
         lastError = c.value(.lastError)
@@ -76,6 +95,40 @@ final class MemoryService {
 
     var items: [MemoryItem] { state.items }
     var suggestions: [TaskSuggestion] { state.suggestions }
+    var advice: [TaskAdvice] { state.advice }
+
+    /// Advice that still fits: the task is open and was not set aside by the user.
+    func currentAdvice(openTasks: [TaskItem]) -> [TaskAdvice] {
+        let open = Set(openTasks.map(\.id))
+        return state.advice.filter { open.contains($0.taskID) }
+    }
+
+    /// Suggestions and advice the user has not looked at yet (for the note shown when the app opens).
+    func pendingCount(context: ModelContext) -> Int {
+        guard settings.data.memoryEnabled else { return 0 }
+        let open = ((try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isDone }))) ?? []).filter { $0.deletedAt == nil }
+        return state.suggestions.count + currentAdvice(openTasks: open).count
+    }
+
+    /// "Keep it": the advice goes away and is not given again for this task.
+    func dismiss(_ advice: TaskAdvice) {
+        state.advice.removeAll { $0.id == advice.id }
+        remember("\(advice.kind.rawValue):\(advice.taskID.uuidString)")
+        save()
+    }
+
+    /// "Skip it": the task is cancelled (kept under Completed, struck through).
+    func skip(_ advice: TaskAdvice, context: ModelContext, calendar: CalendarService) {
+        let id = advice.taskID
+        if let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id })).first {
+            task.isCancelled = true
+            task.isDone = true
+            if let id = task.reminderID { calendar.setReminder(id: id, completed: true) }
+            try? context.save()
+        }
+        state.advice.removeAll { $0.taskID == advice.taskID }
+        save()
+    }
 
     func update(_ item: MemoryItem) {
         guard let i = state.items.firstIndex(where: { $0.id == item.id }) else { return }
@@ -162,22 +215,31 @@ final class MemoryService {
         let d = settings.data
         var sections: [String] = []
 
-        // E-mail: only headers and previews of new mail in accounts the AI may read; bodies are never downloaded for this.
+        // E-mail: headers and previews of new mail in accounts the AI may read. Personal e-mails (from people, not
+        // newsletters or robots) are read in full; their text is fetched without marking them as read.
         var mailByID: [String: MailMessage] = [:]
         if d.memoryUseMail {
             var descriptor = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.date > since },
                                                           sortBy: [SortDescriptor(\.date, order: .reverse)])
             descriptor.fetchLimit = 300
             let roles: Set<String> = [MailboxRole.inbox.rawValue, MailboxRole.sent.rawValue]
-            let fresh = ((try? context.fetch(descriptor)) ?? [])
+            let fresh = Array(((try? context.fetch(descriptor)) ?? [])
                 .filter { roles.contains($0.mailboxRole) && settings.aiAllowed($0.accountID) && !settings.isHidden($0) }
-                .prefix(first ? 80 : 50)
+                .prefix(first ? 80 : 50))
+            var downloads = 0
+            for m in fresh where Self.looksPersonal(m) && !m.hasBody && !m.hasAttachments && downloads < 10 {
+                guard let store = AIService.shared.mail else { break }
+                downloads += 1
+                await store.loadBody(m)
+            }
             if !fresh.isEmpty {
-                sections.append("NEW E-MAILS:\n" + fresh.map { m in
+                sections.append("NEW E-MAILS (PERSONAL ones include their text):\n" + fresh.map { m in
                     mailByID[m.uid] = m
-                    let preview = String((m.preview.isEmpty ? m.bodyText : m.preview).collapsedWhitespace.prefix(220))
+                    let personal = Self.looksPersonal(m) && m.hasBody
+                    let text = personal ? MailContent(m.bodyText).main : (m.preview.isEmpty ? m.bodyText : m.preview)
+                    let excerpt = String(text.collapsedWhitespace.prefix(personal ? 900 : 220))
                     let direction = m.mailboxRole == MailboxRole.sent.rawValue ? "SENT to \(m.toAddresses.prefix(3).joined(separator: ", "))" : "from \(m.senderDisplay) <\(m.fromAddress)>"
-                    return "[id \(m.uid)] \(FlexibleDate.string(m.date)) \(direction) — \(m.subject)\n  \(preview)"
+                    return "[id \(m.uid)]\(personal ? " PERSONAL" : "") \(FlexibleDate.string(m.date)) \(direction) — \(m.subject)\n  \(excerpt)"
                 }.joined(separator: "\n"))
             }
         }
@@ -200,24 +262,44 @@ final class MemoryService {
             if !newTasks.isEmpty { hasNews = true }
         }
 
-        let journal = ((try? context.fetch(FetchDescriptor<JournalEntry>(predicate: #Predicate { $0.start > since })))) ?? []
+        // Reports: the last 30 days, so habits and routines show (what, which weekday, what time, how long).
+        let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
+        var journalDescriptor = FetchDescriptor<JournalEntry>(predicate: #Predicate { $0.start > monthAgo },
+                                                              sortBy: [SortDescriptor(\.start, order: .reverse)])
+        journalDescriptor.fetchLimit = 120
+        let journal = (try? context.fetch(journalDescriptor)) ?? []
+        if journal.contains(where: { $0.createdAt > since }) { hasNews = true }
         if !journal.isEmpty {
-            hasNews = true
-            sections.append("REPORT ENTRIES (what the user logged doing):\n" + journal.prefix(40).map {
-                "• \(FlexibleDate.string($0.start)) [\(settings.journalCategory($0.categoryID).name)] \($0.title)"
+            let weekday = DateFormatter()
+            weekday.locale = Locale(identifier: "en_US_POSIX")
+            weekday.dateFormat = "EEE yyyy-MM-dd HH:mm"
+            sections.append("REPORTS, LAST 30 DAYS (what the user logged doing; learn habits and routines from them):\n" + journal.map {
+                "• \(weekday.string(from: $0.start)) \(Int($0.duration / 60)) min [\(settings.journalCategory($0.categoryID).name)] \($0.title)"
             }.joined(separator: "\n"))
         }
 
-        guard hasNews || first else {
+        let allOpen = allTasks.filter { !$0.isDone }
+        let adviceDue = d.memoryUseTasks && allOpen.count >= 3 && Date.now.timeIntervalSince(state.lastAdvice ?? .distantPast) > 20 * 3600
+
+        guard hasNews || first || adviceDue else {
             state.lastScan = started
             state.lastError = nil
             save()
             return
         }
 
+        // Open tasks with short keys, their flame (importance 0–10), due date and age, so the AI can weigh them.
+        var taskKeys: [String: TaskItem] = [:]
         if d.memoryUseTasks, !openTasks.isEmpty {
-            sections.append("OPEN TASKS (do not suggest these again):\n" + openTasks.prefix(40).map { t in
-                "• \(t.title)" + (t.dueDate.map { " (due \(FlexibleDate.string($0)))" } ?? "")
+            let ranked = openTasks.sorted { ($0.heat, $1.createdAt) > ($1.heat, $0.createdAt) }.prefix(40)
+            sections.append("OPEN TASKS (do not suggest these again; importance is the user's own 0–10 rating):\n" + ranked.enumerated().map { i, t in
+                let key = "t\(i + 1)"
+                taskKeys[key] = t
+                var line = "• \(key) \(t.title) | importance \(Int((t.heat * 10).rounded()))"
+                if let due = t.dueDate { line += " | due \(FlexibleDate.string(due))" }
+                line += " | added \(FlexibleDate.string(t.createdAt))"
+                if t.sourceMessageUID != nil { line += " | from an e-mail" }
+                return line
             }.joined(separator: "\n"))
         }
         if d.memoryUseCalendar {
@@ -235,12 +317,19 @@ final class MemoryService {
         routines, important dates and deadlines. Not one-off trivia, never passwords, codes, bank or health details.
         Keep the memory under 60 items; merge duplicates; update facts that changed; remove what is clearly outdated.
         Never change or remove items marked "written by user".
-        Task suggestions: only real, concrete actions the USER has to do, found in the new data (replies they owe, deadlines, appointments to prepare).
+        Habits: from REPORTS learn the user's routines (what they do on which days and times, how long) and keep them in memory.
+        Task suggestions: real, concrete actions the USER has to do: from the new data (replies they owe, promises they made,
+        deadlines, appointments to prepare; read PERSONAL e-mails closely), and upcoming things their habits call for
+        (a routine that is due again, preparation before something regular). Say briefly in notes why.
         Not newsletters, ads, webinars, notifications or work for others; nothing already in OPEN TASKS. At most 5; none is fine.
+        Advice on OPEN TASKS: "focus" for at most 2 tasks that matter most right now; "skip" for at most 3 tasks the user had better
+        leave out or drop because they matter less (low importance, no deadline, old, or crowding out more important tasks),
+        each with the more important task to do instead. Short, kind, concrete reasons. No advice is fine.
         Write everything in \(Prompts.languageName(settings.uiLanguageCode)). For Persian use correct ی/ک and zero-width non-joiners.
         Respond ONLY with JSON:
         {"add": [{"topic": string, "text": string}], "update": [{"id": string, "text": string}], "remove": [string],
-         "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": string or null}]}\(Prompts.profile(.tasks))
+         "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": string or null}],
+         "advice": [{"task": "t1", "kind": "focus" or "skip", "reason": string, "instead": "t2" or null}]}\(Prompts.profile(.tasks))
         """
         let prompt = "CURRENT MEMORY:\n\(memory.isEmpty ? "(empty)" : memory)\n\n" + sections.joined(separator: "\n\n")
 
@@ -254,6 +343,7 @@ final class MemoryService {
                 return
             }
             apply(json, mail: mailByID, openTasks: openTasks)
+            if !taskKeys.isEmpty { applyAdvice(json["advice"] as? [[String: Any]] ?? [], tasks: taskKeys) }
             state.lastScan = started
             state.lastError = nil
             save()
@@ -262,6 +352,35 @@ final class MemoryService {
             lastFound = 0
             save()
         }
+    }
+
+    /// E-mail from a person rather than a newsletter, shop or robot.
+    static func looksPersonal(_ m: MailMessage) -> Bool {
+        guard m.mailboxRole == MailboxRole.inbox.rawValue else { return false }
+        let a = m.fromAddress.lowercased()
+        let robots = ["noreply", "no-reply", "no_reply", "donotreply", "do-not-reply", "notification", "notify", "newsletter",
+                      "mailer", "bounce", "news@", "info@", "marketing", "promo", "offers", "deals", "support@", "billing@",
+                      "updates@", "update@", "hello@", "team@", "digest", "alerts@", "alert@", "service@", "account@", "accounts@"]
+        if robots.contains(where: { a.contains($0) }) { return false }
+        let text = (m.preview + " " + m.subject).lowercased()
+        return !text.contains("unsubscribe") && !text.contains("view in browser") && !text.contains("view this email")
+    }
+
+    /// Replaces the advice with the new one; advice the user already set aside is not given again.
+    private func applyAdvice(_ list: [[String: Any]], tasks: [String: TaskItem]) {
+        let handled = Set(state.handled)
+        var out: [TaskAdvice] = []
+        for a in list.prefix(5) {
+            guard let key = a.str("task"), let task = tasks[key],
+                  let kind = a.str("kind").flatMap(TaskAdvice.Kind.init(rawValue:)),
+                  !handled.contains("\(kind.rawValue):\(task.id.uuidString)"),
+                  !out.contains(where: { $0.taskID == task.id }) else { continue }
+            let instead = a.str("instead").flatMap { tasks[$0] }
+            out.append(TaskAdvice(kind: kind, taskID: task.id, title: task.title, reason: a.str("reason")?.trimmed ?? "",
+                                  insteadID: kind == .skip ? instead?.id : nil, insteadTitle: kind == .skip ? instead?.title : nil))
+        }
+        state.advice = out
+        state.lastAdvice = .now
     }
 
     private func apply(_ json: [String: Any], mail: [String: MailMessage], openTasks: [TaskItem]) {

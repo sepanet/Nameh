@@ -192,6 +192,7 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
+        .modifier(SuggestionsNoteModifier(theme: theme))
         .sheet(item: Binding(get: { router.accountSettingsID.map(AccountRef.init) },
                              set: { router.accountSettingsID = $0?.id })) { ref in
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
@@ -226,6 +227,68 @@ struct RootView: View {
                 await DavStore.shared.refreshContacts()
                 ContactBook.shared.reload(context: context)
             }
+        }
+    }
+}
+
+/// When the app opens and the AI has task suggestions or advice waiting, a small note offers them.
+/// A modifier of its own, so a change here does not redraw the whole app.
+@MainActor
+private struct SuggestionsNoteModifier: ViewModifier {
+    let theme: Theme
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.modelContext) private var context
+    @Environment(SettingsStore.self) private var settings
+    @State private var visible = false
+    @State private var count = 0
+    @State private var showSheet = false
+    @State private var token = UUID()
+    @AppStorage("suggestions.noteShownAt") private var shownAt: Double = 0
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if visible {
+                    SuggestionsNote(count: count, open: { visible = false; showSheet = true }, close: { visible = false })
+                        .environment(\.theme, theme)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, Platform.isMac ? 16 : 64)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.35), value: visible)
+            .sheet(isPresented: $showSheet) {
+                SuggestionsSheet()
+                    .environment(\.theme, theme)
+                    .environment(settings)
+                    .presentationDetents([.medium, .large])
+            }
+            .onChange(of: phase, initial: true) { _, new in
+                guard new == .active else { return }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    show(force: false)
+                }
+            }
+            .onChange(of: MemoryService.shared.lastFound) { _, found in
+                if (found ?? 0) > 0 { show(force: true) }
+            }
+    }
+
+    private func show(force: Bool) {
+        guard settings.data.memoryEnabled, !showSheet else { return }
+        let n = MemoryService.shared.pendingCount(context: context)
+        guard n > 0 else { visible = false; return }
+        // Every time the app is opened, but not again when it comes back within a few minutes.
+        guard force || Date.now.timeIntervalSince1970 - shownAt > 300 else { return }
+        count = n
+        visible = true
+        shownAt = Date.now.timeIntervalSince1970
+        let current = UUID()
+        token = current
+        Task {
+            try? await Task.sleep(for: .seconds(30))
+            if token == current { visible = false }
         }
     }
 }
