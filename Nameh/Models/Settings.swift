@@ -515,18 +515,31 @@ final class SettingsStore {
         return allThemes.first { $0.id == id } ?? (scheme == .dark ? .midnight : .paper)
     }
 
-    var locale: Locale {
-        let base = data.appLanguage.localeIdentifier.map(Locale.init(identifier:)) ?? .autoupdatingCurrent
-        guard let calendarID = data.calendarSystem.identifier else { return base }
-        var components = Locale.Components(locale: base)
-        components.calendar = calendarID
-        return Locale(components: components)
-    }
+    var locale: Locale { localeAndCalendar().locale }
 
-    var calendar: Calendar {
+    var calendar: Calendar { localeAndCalendar().calendar }
+
+    /// Building a Locale is slow and every date in every list needs one: it is built once per language and calendar.
+    @ObservationIgnored private var cachedLocale: (key: String, locale: Locale, calendar: Calendar)?
+    private let localeLock = NSLock()
+
+    private func localeAndCalendar() -> (locale: Locale, calendar: Calendar) {
+        let language = data.appLanguage
+        let system = data.calendarSystem
+        let key = language.rawValue + "|" + system.rawValue
+        localeLock.lock()
+        defer { localeLock.unlock() }
+        if let cached = cachedLocale, cached.key == key { return (cached.locale, cached.calendar) }
+        var locale = language.localeIdentifier.map(Locale.init(identifier:)) ?? .autoupdatingCurrent
+        if let calendarID = system.identifier {
+            var components = Locale.Components(locale: locale)
+            components.calendar = calendarID
+            locale = Locale(components: components)
+        }
         var cal = locale.calendar
         cal.locale = locale
-        return cal
+        cachedLocale = (key, locale, cal)
+        return (locale, cal)
     }
 
     /// Two-letter code of the UI language – used to ask AI models to answer in the user's language.

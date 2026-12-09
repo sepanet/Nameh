@@ -82,6 +82,10 @@ struct MailRootView: View {
             if let message = selectedMessage {
                 MessageDetailView(message: message, onClose: { selectedMessage = nil },
                                   neighbor: { step in neighbor(of: message, step: step) },
+                                  canStep: { step in
+                                      guard let i = mail.listOrder.firstIndex(of: message.uid) else { return false }
+                                      return mail.listOrder.indices.contains(i + step)
+                                  },
                                   onNavigate: { selectedMessage = $0 })
                     .id(message.uid)
             } else {
@@ -323,17 +327,30 @@ struct MessageListView: View {
             // Tags are a list; SwiftData cannot search inside it, so the filtering happens below.
             predicate = #Predicate { !$0.tags.isEmpty }
         }
-        _messages = Query(filter: predicate, sort: \MailMessage.date, order: .reverse)
+        // The list needs only these: the bodies (often large HTML) load when an e-mail is opened,
+        // so refreshing the list stays fast however much mail is stored.
+        var descriptor = FetchDescriptor<MailMessage>(predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.propertiesToFetch = [\.uid, \.accountID, \.remoteID, \.mailbox, \.mailboxRole, \.fromAddress, \.fromName,
+                                        \.subject, \.preview, \.hasAttachments, \.date, \.isRead, \.isFlagged, \.tags,
+                                        \.translatedText, \.messageIDHeader]
+        _messages = Query(descriptor)
     }
 
     private var filtered: [MailMessage] {
         let q = search.trimmed.persianNormalized
         // Hidden accounts/folders stay out of combined views and search; opening the folder itself still shows it.
         var base: [MailMessage]
+        let hiddenAccounts = Set(settings.data.hiddenAccounts)
+        let hiddenBoxes = Set(settings.data.hiddenMailboxes)
         if case .mailbox(let a, let id, _) = selection, settings.isHidden(account: a, mailbox: id) {
             base = messages
+        } else if hiddenAccounts.isEmpty && hiddenBoxes.isEmpty {
+            base = messages
         } else {
-            base = messages.filter { !settings.isHidden($0) }
+            base = messages.filter { m in
+                !hiddenAccounts.contains(m.accountID)
+                    && (hiddenBoxes.isEmpty || !hiddenBoxes.contains("\(m.accountID.uuidString)|\(m.mailbox)"))
+            }
         }
         let undoable = mail.hiddenUIDs
         if !undoable.isEmpty { base = base.filter { !undoable.contains($0.uid) } }
@@ -403,9 +420,11 @@ struct MessageListView: View {
     private var visible: [MailMessage] {
         let cal = settings.calendar
         let useAdvanced = advanced.isActive
+        let listFilter = view.listFilter
+        if !useAdvanced && listFilter == .all { return filtered }
         return filtered.filter { m in
             if useAdvanced && !advanced.matches(m, calendar: cal) { return false }
-            switch view.listFilter {
+            switch listFilter {
             case .all: return true
             case .unread: return !m.isRead
             case .flagged: return m.isFlagged
@@ -428,12 +447,13 @@ struct MessageListView: View {
     }
 
     private var groups: [MessageGroup] {
+        let view = self.view
         // Conversations: same subject without Re:/AW:/Fwd: … prefixes.
         var threads: [Conversation] = []
         if view.listConversations {
             var index: [String: Int] = [:]
             for m in visible {
-                let base = MessageListView.threadKey(m.subject)
+                let base = MessageListView.cachedThreadKey(m.subject)
                 let key = base.isEmpty ? m.uid : "\(m.accountID)|" + base
                 if let i = index[key] { threads[i].messages.append(m) } else { index[key] = threads.count; threads.append(Conversation(messages: [m])) }
             }
@@ -456,12 +476,60 @@ struct MessageListView: View {
         case .date:
             var order: [String] = []
             var map: [String: [Conversation]] = [:]
+            var buckets = DateBuckets(calendar: settings.calendar, locale: settings.locale)
             for t in threads {
-                let key = dateBucket(t.latest.date)
+                let key = buckets.title(for: t.latest.date)
                 if map[key] == nil { order.append(key) }
                 map[key, default: []].append(t)
             }
             return order.map { MessageGroup(id: "d:" + $0, title: $0, threads: map[$0] ?? []) }
+        }
+    }
+
+    private static var threadKeys: [String: String] = [:]
+
+    /// `threadKey` runs a regular expression; the list asks for the same subjects on every redraw.
+    static func cachedThreadKey(_ subject: String) -> String {
+        if let key = threadKeys[subject] { return key }
+        let key = threadKey(subject)
+        if threadKeys.count > 5000 { threadKeys.removeAll() }
+        threadKeys[subject] = key
+        return key
+    }
+
+    /// "Today", "Yesterday", "This week", "Last week", then month and year; the boundaries are worked out once per list.
+    struct DateBuckets {
+        let cal: Calendar
+        let today: DateInterval?
+        let yesterday: DateInterval?
+        let thisWeek: DateInterval?
+        let lastWeek: DateInterval?
+        let monthStyle: Date.FormatStyle
+        let names: (today: String, yesterday: String, thisWeek: String, lastWeek: String)
+        var months: [Int: String] = [:]
+
+        init(calendar cal: Calendar, locale: Locale) {
+            self.cal = cal
+            let now = Date.now
+            today = cal.dateInterval(of: .day, for: now)
+            yesterday = cal.date(byAdding: .day, value: -1, to: now).flatMap { cal.dateInterval(of: .day, for: $0) }
+            thisWeek = cal.dateInterval(of: .weekOfYear, for: now)
+            lastWeek = cal.date(byAdding: .weekOfYear, value: -1, to: now).flatMap { cal.dateInterval(of: .weekOfYear, for: $0) }
+            monthStyle = Date.FormatStyle(locale: locale, calendar: cal).month(.wide).year()
+            names = (String(localized: "Today"), String(localized: "Yesterday"), String(localized: "This week"), String(localized: "Last week"))
+        }
+
+        mutating func title(for date: Date) -> String {
+            if today?.contains(date) == true { return names.today }
+            if yesterday?.contains(date) == true { return names.yesterday }
+            if thisWeek?.contains(date) == true { return names.thisWeek }
+            if lastWeek?.contains(date) == true { return names.lastWeek }
+            let parts = cal.dateComponents([.year, .month], from: date)
+            let key = (parts.year ?? 0) * 100 + (parts.month ?? 0)
+            if let name = months[key] { return name }
+            let name = date.formatted(monthStyle)
+            months[key] = name
+            return name
         }
     }
 
@@ -472,22 +540,10 @@ struct MessageListView: View {
         return s.persianNormalized.lowercased()
     }
 
-    private func dateBucket(_ date: Date) -> String {
-        let cal = settings.calendar
-        if cal.isDateInToday(date) { return String(localized: "Today") }
-        if cal.isDateInYesterday(date) { return String(localized: "Yesterday") }
-        if let week = cal.dateInterval(of: .weekOfYear, for: .now), week.contains(date) { return String(localized: "This week") }
-        if let lastWeek = cal.date(byAdding: .weekOfYear, value: -1, to: .now),
-           let interval = cal.dateInterval(of: .weekOfYear, for: lastWeek), interval.contains(date) {
-            return String(localized: "Last week")
-        }
-        return date.formatted(Date.FormatStyle(locale: settings.locale, calendar: cal).month(.wide).year())
-    }
-
     // MARK: Body
 
     @ViewBuilder
-    private var listContent: some View {
+    private func listContent(_ groups: [MessageGroup]) -> some View {
             ForEach(groups) { group in
                 Section {
                     ForEach(group.threads) { thread in
@@ -532,18 +588,21 @@ struct MessageListView: View {
         }
 
     var body: some View {
+        // Filtering and grouping run once per redraw (they touch every e-mail in the folder).
+        let groups = self.groups
+        let isEmpty = groups.allSatisfy { $0.threads.isEmpty }
         Group {
             if selecting {
-                List(selection: $picked) { listContent }
+                List(selection: $picked) { listContent(groups) }
                     .environment(\.editMode, .constant(.active))
             } else {
-                List(selection: $selectedMessage) { listContent }
+                List(selection: $selectedMessage) { listContent(groups) }
             }
         }
         .listStyle(.plain)
         .themedList(theme)
         .overlay {
-            if visible.isEmpty {
+            if isEmpty {
                 if accounts.isEmpty {
                     ContentUnavailableView("Welcome to Nameh", systemImage: "envelope.badge.person.crop",
                                            description: Text("Add an e-mail account from the Mailboxes list to get started."))

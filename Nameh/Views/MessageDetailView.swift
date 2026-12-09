@@ -8,6 +8,8 @@ struct MessageDetailView: View {
     var onClose: () -> Void = {}
     /// The message before (-1) or after (+1) this one in the list.
     var neighbor: (Int) -> MailMessage? = { _ in nil }
+    /// Whether there is an e-mail before (-1) or after (+1), without loading it (buttons ask this on every redraw).
+    var canStep: (Int) -> Bool = { _ in false }
     var onNavigate: (MailMessage) -> Void = { _ in }
 
     @Environment(MailStore.self) private var mail
@@ -62,14 +64,39 @@ struct MessageDetailView: View {
     private var blocksImages: Bool {
         guard effectiveMode == .original, let html = message.htmlBody, !settings.data.loadRemoteImages, !allowImagesOnce,
               !settings.data.trustedImageSenders.contains(message.fromAddress.lowercased()) else { return false }
-        return html.range(of: #"<img[^>]+src\s*=\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
-            || html.range(of: #"url\(\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return prepared(html).remoteImages
     }
 
     /// The HTML has pictures (from the web or attached inside the e-mail).
     private var hasPictures: Bool {
         guard let html = message.htmlBody else { return false }
-        return html.range(of: #"<img[^>]+src\s*=\s*["']?(https?:|cid:|data:image)"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return prepared(html).pictures
+    }
+
+    /// The e-mail's HTML ready for the web view, and what is in it. Worked out once per e-mail, not on every redraw
+    /// (pictures inside the e-mail are re-encoded and the HTML is searched several times).
+    private struct PreparedHTML {
+        let html: String
+        let hasQuoted: Bool
+        let remoteImages: Bool
+        let pictures: Bool
+    }
+    private static var preparedCache: [String: PreparedHTML] = [:]
+
+    private func prepared(_ stored: String) -> PreparedHTML {
+        let key = "\(message.uid)|\(mail.attachments[message.uid]?.count ?? -1)|\(stored.utf16.count)"
+        if let hit = Self.preparedCache[key] { return hit }
+        let html = HTMLComposer.revealStandaloneCites(withInlinePictures(stored))
+        let result = PreparedHTML(
+            html: html,
+            hasQuoted: HTMLComposer.hasQuotedParts(html),
+            remoteImages: stored.range(of: #"<img[^>]+src\s*=\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
+                || stored.range(of: #"url\(\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil,
+            pictures: stored.range(of: #"<img[^>]+src\s*=\s*["']?(https?:|cid:|data:image)"#,
+                                   options: [.regularExpression, .caseInsensitive]) != nil)
+        if Self.preparedCache.count > 24 { Self.preparedCache.removeAll() }
+        Self.preparedCache[key] = result
+        return result
     }
 
     /// Reading mode shows only text: a small line offers the original with its pictures.
@@ -205,7 +232,9 @@ struct MessageDetailView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { bottomBar } }
         // On a Mac the actions live in the window toolbar and the menu bar; the e-mail gets the whole column.
         .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
-        .onChange(of: toolbarState, initial: true) { _, state in CommandCenter.shared.openMessage = state }
+        .onChange(of: Platform.isMac ? toolbarState : nil, initial: true) { _, state in
+            if let state { CommandCenter.shared.openMessage = state }
+        }
         .onDisappear {
             if CommandCenter.shared.openMessage?.uid == message.uid { CommandCenter.shared.openMessage = nil }
         }
@@ -370,9 +399,10 @@ struct MessageDetailView: View {
             ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
         } else if let stored = message.htmlBody {
-            let html = HTMLComposer.revealStandaloneCites(withInlinePictures(stored))
+            let page = prepared(stored)
+            let html = page.html
             let allowRemote = !blocksImages
-            let hasQuoted = HTMLComposer.hasQuotedParts(html)
+            let hasQuoted = page.hasQuoted
             HTMLMessageView(html: html, reading: reading, theme: theme,
                             dominantRTL: message.bodyText.isRTL, allowRemoteContent: allowRemote,
                             height: $webHeight, hideQuoted: hasQuoted && !showQuoted) { action, selection in
@@ -493,8 +523,8 @@ struct MessageDetailView: View {
                          canSwitchLayout: message.htmlBody != nil && !showTranslation,
                          translated: showTranslation,
                          speaking: SpeechReader.shared.isActive,
-                         hasPrevious: neighbor(-1) != nil,
-                         hasNext: neighbor(1) != nil,
+                         hasPrevious: canStep(-1),
+                         hasNext: canStep(1),
                          hasNotes: !message.liveComments.isEmpty)
     }
 
@@ -587,7 +617,7 @@ struct MessageDetailView: View {
             } primaryAction: {
                 perform(action)
             }
-            .disabled((action == .previous || action == .next) && neighbor(action == .previous ? -1 : 1) == nil)
+            .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
             .accessibilityLabel(Text(title(for: action)))
         }
     }
@@ -609,7 +639,7 @@ struct MessageDetailView: View {
         settings.data.floatingToolbar.filter(isAvailable).filter { action in
             switch action {
             case .translate: showTranslation || shouldOfferTranslation || (detectedLanguage.map { !$0.hasPrefix(settings.data.translationTarget) } ?? false)
-            case .previous, .next: !(neighbor(-1) == nil && neighbor(1) == nil)
+            case .previous, .next: canStep(-1) || canStep(1)
             default: true
             }
         }
@@ -655,7 +685,7 @@ struct MessageDetailView: View {
                     } primaryAction: {
                         perform(action)
                     }
-                    .disabled((action == .previous || action == .next) && neighbor(action == .previous ? -1 : 1) == nil)
+                    .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
                     .accessibilityLabel(Text(title(for: action)))
                 }
             }
@@ -702,11 +732,11 @@ struct MessageDetailView: View {
             Button { mail.toggleFlag(message) } label: {
                 Label(message.isFlagged ? "Unflag" : "Flag", systemImage: message.isFlagged ? "flag.slash" : "flag")
             }
-            if neighbor(-1) != nil || neighbor(1) != nil {
+            if canStep(-1) || canStep(1) {
                 Button { perform(.previous) } label: { Label("Previous e-mail", systemImage: "chevron.up") }
-                    .disabled(neighbor(-1) == nil)
+                    .disabled(!canStep(-1))
                 Button { perform(.next) } label: { Label("Next e-mail", systemImage: "chevron.down") }
-                    .disabled(neighbor(1) == nil)
+                    .disabled(!canStep(1))
             }
         }
         Section {

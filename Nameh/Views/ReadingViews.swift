@@ -167,8 +167,14 @@ struct HTMLMessageView: UIViewRepresentable {
     }
 
     func updateUIView(_ web: LookupWebView, context: Context) {
-        context.coordinator.parent = self
+        let c = context.coordinator
+        c.parent = self
         web.onAction = onAction
+        // Most redraws change nothing here: skip building and hashing the whole page.
+        let inputs = Inputs(html: html, reading: reading, theme: theme, dominantRTL: dominantRTL,
+                            allowRemoteContent: allowRemoteContent, hideQuoted: hideQuoted)
+        if c.lastInputs == inputs { return }
+        c.lastInputs = inputs
         let document = HTMLComposer.document(html, reading: reading, theme: theme, dominantRTL: dominantRTL,
                                              hideQuoted: hideQuoted)
         var hasher = Hasher()
@@ -191,9 +197,19 @@ struct HTMLMessageView: UIViewRepresentable {
         web.configuration.userContentController.removeAllScriptMessageHandlers()
     }
 
+    struct Inputs: Equatable {
+        let html: String
+        let reading: ReadingSettings
+        let theme: Theme
+        let dominantRTL: Bool
+        let allowRemoteContent: Bool
+        let hideQuoted: Bool
+    }
+
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: HTMLMessageView
         var loadedKey: Int?
+        var lastInputs: Inputs?
         init(_ parent: HTMLMessageView) { self.parent = parent }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

@@ -122,7 +122,6 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var lookup = LookupCoordinator()
     @State private var tab: AppTab = .mail
-    @AppStorage("calendar.mode") private var calendarModeRaw = CalendarMode.day.rawValue
     private var router: NotificationRouter { .shared }
 
     /// iPhone and iPad: a tab bar. Mac: one module fills the window; the module switch sits under each sidebar
@@ -208,8 +207,8 @@ struct RootView: View {
             CommandCenter.shared.currentTab = new
             MacChrome.show(new, in: nil)
         }
-        .onChange(of: CommandCenter.shared.openMessage) { MacChrome.refresh() }
-        .onChange(of: calendarModeRaw) { MacChrome.refresh() }
+        // Kept out of RootView itself: a change here must not redraw the whole app.
+        .background { if Platform.isMac { MacToolbarSync() } }
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
@@ -228,6 +227,17 @@ struct RootView: View {
                 ContactBook.shared.reload(context: context)
             }
         }
+    }
+}
+
+/// Updates the Mac toolbar when the open e-mail or the calendar view changes.
+private struct MacToolbarSync: View {
+    @AppStorage("calendar.mode") private var calendarModeRaw = CalendarMode.day.rawValue
+
+    var body: some View {
+        Color.clear
+            .onChange(of: CommandCenter.shared.openMessage) { MacChrome.refresh() }
+            .onChange(of: calendarModeRaw) { MacChrome.refresh() }
     }
 }
 
