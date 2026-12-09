@@ -196,7 +196,7 @@ struct TaskSuggestionsSection: View {
             Section {
                 ForEach(focus) { a in
                     HStack(alignment: .top, spacing: 10) {
-                        FlameView(heat: task(a.taskID)?.heat ?? 1, size: 18)
+                        FlameView(heat: liveTask(a.taskID)?.heat ?? 1, size: 18)
                         VStack(alignment: .leading, spacing: 3) {
                             BidiText(a.title).appFont(.body, weight: .medium)
                             if !a.reason.isEmpty {
@@ -224,7 +224,7 @@ struct TaskSuggestionsSection: View {
                 ForEach(skip) { a in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .top, spacing: 10) {
-                            FlameView(heat: task(a.taskID)?.heat ?? 0, size: 18)
+                            FlameView(heat: liveTask(a.taskID)?.heat ?? 0, size: 18)
                             VStack(alignment: .leading, spacing: 3) {
                                 BidiText(a.title).appFont(.body, weight: .medium)
                                 if !a.reason.isEmpty {
@@ -306,7 +306,7 @@ struct TaskSuggestionsSection: View {
         }
     }
 
-    private func task(_ id: UUID) -> TaskItem? { openTasks.first { $0.id == id } }
+    private func liveTask(_ id: UUID) -> TaskItem? { openTasks.first { $0.id == id } }
 }
 
 /// A small note that shows when the app opens and the AI has suggestions or advice waiting.
