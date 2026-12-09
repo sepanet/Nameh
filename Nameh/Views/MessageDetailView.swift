@@ -162,9 +162,10 @@ struct MessageDetailView: View {
                 bodyContent
                 attachments
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, Platform.isMac ? 32 : 18)
             .padding(.vertical, 12)
-            .frame(maxWidth: 860)
+            // On a Mac the e-mail grows with the window.
+            .frame(maxWidth: Platform.isMac ? .infinity : 860)
             .frame(maxWidth: .infinity)
         }
         .coordinateSpace(name: "detailScroll")
@@ -200,7 +201,9 @@ struct MessageDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         // The message's own bottom bar sits above the app's tab bar, so both stay reachable.
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { bottomBar } }
+        // On a Mac every action sits in one ribbon under the title bar, with its name.
+        .safeAreaInset(edge: .top, spacing: 0) { if Platform.isMac { macRibbon } }
         .toolbar(sizeClass == .compact && !settings.data.tabBarInMessage ? .hidden : .automatic, for: .tabBar)
         .task(id: message.uid) {
             mail.setRead(message, true)
@@ -460,10 +463,88 @@ struct MessageDetailView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            ForEach(settings.data.messageToolbar.filter(isAvailable)) { action in
+            ForEach(Platform.isMac ? [] : settings.data.messageToolbar.filter(isAvailable)) { action in
                 actionButton(action, bar: .top)
             }
         }
+    }
+
+    // MARK: Mac ribbon
+
+    private var macRibbon: some View {
+        ViewThatFits(in: .horizontal) {
+            ribbon(titles: true)
+            ribbon(titles: false)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func ribbon(titles: Bool) -> some View {
+        HStack(spacing: 2) {
+            if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
+               let inbox = mail.mailboxes[message.accountID]?.first(where: { $0.role == .inbox }) {
+                ribbonButton("Move to Inbox", "tray.and.arrow.down", titles) { leave { mail.move(message, to: inbox.id) } }
+                ribbonDivider
+            }
+            ribbonAction(.reply, titles)
+            ribbonAction(.replyAll, titles)
+            ribbonAction(.forward, titles)
+            ribbonDivider
+            ribbonAction(.archive, titles)
+            ribbonAction(.delete, titles)
+            ribbonAction(.move, titles)
+            ribbonAction(.flag, titles)
+            ribbonAction(.markUnread, titles)
+            ribbonDivider
+            ribbonAction(.translate, titles)
+            if isAvailable(.readingMode) { ribbonAction(.readingMode, titles) }
+            ribbonAction(.readAloud, titles)
+            ribbonAction(.summarize, titles)
+            Menu { aiMenuItems } label: { ribbonLabel("AI", "sparkles", titles) }
+                .menuIndicator(.hidden)
+            ribbonAction(.comments, titles)
+            ribbonAction(.task, titles)
+            Spacer(minLength: 12)
+            ribbonAction(.previous, titles)
+            ribbonAction(.next, titles)
+            Menu { moreMenu } label: { ribbonLabel("More", "ellipsis.circle", titles) }
+                .menuIndicator(.hidden)
+        }
+        .buttonStyle(.borderless)
+        .tint(theme.accent)
+    }
+
+    private var ribbonDivider: some View {
+        Divider().frame(height: 28).padding(.horizontal, 6)
+    }
+
+    private func ribbonAction(_ action: MessageAction, _ titles: Bool) -> some View {
+        Button { perform(action) } label: {
+            ribbonLabel(title(for: action), icon(for: action), titles)
+        }
+        .disabled((action == .previous || action == .next) && neighbor(action == .previous ? -1 : 1) == nil)
+        .help(Text(title(for: action)))
+        .accessibilityLabel(Text(title(for: action)))
+    }
+
+    private func ribbonButton(_ title: LocalizedStringKey, _ icon: String, _ titles: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { ribbonLabel(title, icon, titles) }
+            .help(Text(title))
+    }
+
+    private func ribbonLabel(_ title: LocalizedStringKey, _ icon: String, _ titles: Bool) -> some View {
+        VStack(spacing: 3) {
+            Image(systemName: icon).font(.system(size: 17, weight: .regular)).frame(height: 20)
+            if titles {
+                Text(title).font(.system(size: 10.5)).lineLimit(1).fixedSize()
+            }
+        }
+        .frame(minWidth: titles ? 54 : 34, minHeight: 34)
+        .contentShape(Rectangle())
     }
 
     private var bottomBar: some View {

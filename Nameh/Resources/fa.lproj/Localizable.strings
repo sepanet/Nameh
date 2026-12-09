@@ -1007,3 +1007,7 @@
 "Settings…" = "تنظیمات…";
 "Print…" = "چاپ…";
 "Go" = "رفتن به";
+
+/* 6.0 */
+"General" = "عمومی";
+"The ribbon on the Mac shows the actions of an open e-mail with their names." = "نوار بالای ایمیل روی مک، کارهای ایمیل باز را با نامشان نشان می‌دهد.";

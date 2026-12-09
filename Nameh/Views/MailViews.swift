@@ -27,6 +27,7 @@ struct MailRootView: View {
         @Bindable var mail = mail
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             MailboxSidebar(selection: $mail.selection)
+                .macColumnWidth(min: 180, ideal: 230, max: 340)
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search)
                 .searchable(text: $search, prompt: Text("Search mail"))
@@ -56,6 +57,7 @@ struct MailRootView: View {
                         }
                     }
                 }
+                .macColumnWidth(min: 280, ideal: 380, max: 640)
                 .onSubmit(of: .search) { remember(search) }
                 .onChange(of: selectedMessage) { _, new in if new != nil, !search.trimmed.isEmpty { remember(search) } }
                 .toolbar {

@@ -24,6 +24,33 @@ extension View {
     func themedList(_ theme: Theme) -> some View {
         scrollContentBackground(.hidden)
             .background(theme.background.ignoresSafeArea())
+            .modifier(MacReadableWidth())
+    }
+
+    /// On a Mac: lets the user resize this split-view column between `min` and `max`.
+    @ViewBuilder
+    func macColumnWidth(min: CGFloat, ideal: CGFloat, max: CGFloat) -> some View {
+        if Platform.isMac {
+            navigationSplitViewColumnWidth(min: min, ideal: ideal, max: max)
+        } else {
+            self
+        }
+    }
+}
+
+/// On a wide Mac window, lists and forms stay a readable width in the middle
+/// instead of spreading their labels and values to both edges.
+struct MacReadableWidth: ViewModifier {
+    var maxWidth: CGFloat = 780
+
+    func body(content: Content) -> some View {
+        if Platform.isMac {
+            GeometryReader { g in
+                content.contentMargins(.horizontal, Swift.max(0, (g.size.width - maxWidth) / 2), for: .scrollContent)
+            }
+        } else {
+            content
+        }
     }
 }
 

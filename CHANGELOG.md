@@ -1,5 +1,10 @@
 # Changelog
 
+## 6.1
+- Mac: an open e-mail has a ribbon under the title bar with every action and its name (reply, reply all, forward | archive, delete, move, flag, unread | translate, reading mode, read aloud, summary, AI, notes, task | previous, next, more). It replaces the floating bar and the bottom bar; when the window is narrow the names are hidden.
+- Mac: the e-mail grows with the window; the folder list and the mail list can be resized by dragging their edge.
+- Mac: Settings look like the Mac's own settings – topics in a sidebar on the left, the page on the right. Lists and forms everywhere stay a readable width in the middle of a wide window instead of spreading to both edges.
+
 ## 6.0
 - Nameh runs on the Mac (Mac Catalyst, with the Mac interface – not the enlarged iPad app). It notices by itself that it runs on a Mac: resizable window, three columns for mail, and no touch-only parts (floating button bar, swipe between e-mails, pull down to close).
 - Menu bar and keyboard shortcuts (also on an iPad with a keyboard): ⌘N new message, ⌥⌘N new with AI, ⇧⌘N check mail, ⌘R reply, ⇧⌘R reply all, ⇧⌘F forward, ⇧⌘L flag, ⇧⌘U mark as unread, ⌃⌘A archive, ⌘⌫ delete, ⌘[ / ⌘] previous / next e-mail, ⌘P print, ⌘1–4 Mail, Calendar, Tasks & notes, Assistant, ⌘, Settings. The Message menu is off while you write, so ⌘⌫ never deletes the e-mail behind the composer.

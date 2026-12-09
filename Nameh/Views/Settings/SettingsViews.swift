@@ -5,8 +5,16 @@ struct SettingsScreen: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if Platform.isMac {
+            MacSettingsScreen()
+        } else {
+            settingsList
+        }
+    }
+
+    private var settingsList: some View {
         @Bindable var s = settings
-        NavigationStack {
+        return NavigationStack {
             List {
                 Section {
                     NavigationLink { AccountsSettingsView() } label: {

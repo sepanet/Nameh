@@ -1007,3 +1007,7 @@
 "Settings…" = "Réglages…";
 "Print…" = "Imprimer…";
 "Go" = "Aller";
+
+/* 6.0 */
+"General" = "Général";
+"The ribbon on the Mac shows the actions of an open e-mail with their names." = "Sur Mac, le ruban affiche les actions de l’e-mail ouvert avec leur nom.";
