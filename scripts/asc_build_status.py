@@ -38,10 +38,14 @@ for b in builds.get("data", []):
     rel = b.get("relationships", {})
     detail = inc.get(("buildBetaDetails", (rel.get("buildBetaDetail", {}).get("data") or {}).get("id")), {}).get("attributes", {})
     pre = inc.get(("preReleaseVersions", (rel.get("preReleaseVersion", {}).get("data") or {}).get("id")), {}).get("attributes", {})
-    print(f"build {a.get('version')} (version {pre.get('version')}) uploaded {a.get('uploadedDate')}: "
+    if not detail:  # not in the compound document: ask for it directly
+        detail = get(f"/v1/builds/{b['id']}/buildBetaDetail").get("data", {}).get("attributes", {})
+    groups_of_build = [g["attributes"].get("name") for g in get(f"/v1/builds/{b['id']}/betaGroups").get("data", [])]
+    print(f"build {a.get('version')} ({pre.get('platform')}, version {pre.get('version')}) uploaded {a.get('uploadedDate')}: "
           f"processing={a.get('processingState')} expired={a.get('expired')} "
           f"encryption={a.get('usesNonExemptEncryption')} minOS={a.get('minOsVersion')} "
-          f"internal={detail.get('internalBuildState')} external={detail.get('externalBuildState')}")
+          f"internal={detail.get('internalBuildState')} external={detail.get('externalBuildState')} "
+          f"autoNotify={detail.get('autoNotifyEnabled')} groups={groups_of_build}")
 groups = get("/v1/betaGroups", {"filter[app]": app}).get("data", [])
 for g in groups:
     ga = g["attributes"]
