@@ -63,6 +63,16 @@ jobs:
           brew install xcodegen
           xcodegen generate
 
+      - name: Remove old CI signing certificates
+        # Each run creates a development certificate on a fresh machine; Apple allows only a few.
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          pip3 install --quiet --break-system-packages "pyjwt[crypto]" || pip3 install --quiet "pyjwt[crypto]"
+          python3 scripts/revoke_api_certificates.py
+
       - name: Archive
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
