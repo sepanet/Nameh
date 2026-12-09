@@ -35,6 +35,7 @@ final class MailStore {
     @ObservationIgnored private var context: ModelContext?
     @ObservationIgnored private var providers: [UUID: any MailProvider] = [:]
     @ObservationIgnored private var pendingTags: Set<String> = []
+    @ObservationIgnored private var prefetching: Set<String> = []
 
     // MARK: Undo
     /// The bar at the bottom of the screen ("Deleted · Undo", "Sending… · Undo").
@@ -236,13 +237,16 @@ final class MailStore {
             NotificationService.shared.newMessages(inserted, account: account(accountID))
         }
 
-        // Prefetch the newest bodies so previews, translation and AI work instantly.
+        // Prefetch the newest bodies so opening them, previews, translation and AI work instantly.
         // POP3 mail is downloaded whole, because the server may not keep it.
         let isPOP3 = provider is POP3Provider
-        let needBodies = isPOP3
-            ? uids.compactMap { byUID[$0] }.filter { $0.rawSource == nil }
-            : uids.prefix(12).compactMap { byUID[$0] }.filter { !$0.hasBody && $0.preview.isEmpty }
-        for m in needBodies { await loadBody(m) }
+        if isPOP3 {
+            for m in uids.compactMap({ byUID[$0] }) where m.rawSource == nil { await loadBody(m) }
+        } else {
+            // Without a preview: fetch them now. Otherwise only the newest small inbox mail, in the background.
+            for m in uids.prefix(12).compactMap({ byUID[$0] }) where !m.hasBody && m.preview.isEmpty { await loadBody(m) }
+            if mailbox.role == .inbox { await prefetch(Array(uids.prefix(15).compactMap { byUID[$0] })) }
+        }
     }
 
     // MARK: Older messages and sender search
@@ -339,21 +343,44 @@ final class MailStore {
         return added
     }
 
-    func loadBody(_ m: MailMessage) async {
+    /// Whether opening the e-mail has to download it: no stored text yet, or files that are not in memory.
+    func needsDownload(_ m: MailMessage) -> Bool {
+        !m.hasBody || (m.hasAttachments && attachments[m.uid] == nil)
+    }
+
+    /// Quietly downloads e-mails that are likely to be opened next (small ones only; files come when opened).
+    func prefetch(_ messages: [MailMessage]) async {
+        var loaded = false
+        for m in messages where !m.hasBody && !m.hasAttachments && !prefetching.contains(m.uid) {
+            prefetching.insert(m.uid)
+            await loadBody(m, quiet: true)
+            prefetching.remove(m.uid)
+            loaded = true
+        }
+        // One save for the whole batch, so the list updates once.
+        if loaded { try? context?.save() }
+    }
+
+    /// Downloads an e-mail. `quiet` (prefetch, background reading): files and headers are kept only when there are any,
+    /// nothing is saved yet and errors are not shown, so open screens are not redrawn for it.
+    func loadBody(_ m: MailMessage, quiet: Bool = false) async {
         guard let provider = provider(for: m.accountID) else { return }
         do {
             var body = try await provider.body(of: m.remoteID, in: m.mailbox)
-            m.plainBody = body.plain
-            m.htmlBody = body.html
+            // Unchanged text is not written again, so an open e-mail does not reload its page.
+            if m.plainBody != body.plain { m.plainBody = body.plain }
+            if m.htmlBody != body.html { m.htmlBody = body.html }
             if let raw = body.raw { m.rawSource = raw }
             if !body.attachments.isEmpty { m.hasAttachments = true }
             if m.preview.isEmpty { m.preview = String(m.bodyText.collapsedWhitespace.prefix(220)) }
             body.attachments = body.attachments.map { Self.writeTemporary($0, uid: m.uid) }
-            attachments[m.uid] = body.attachments
-            technical[m.uid] = MessageTechnical(headerText: body.headerText, signature: body.signature, encrypted: body.encrypted)
-            try? context?.save()
+            if !quiet || !body.attachments.isEmpty { attachments[m.uid] = body.attachments }
+            if !quiet || body.signature != nil || body.encrypted {
+                technical[m.uid] = MessageTechnical(headerText: body.headerText, signature: body.signature, encrypted: body.encrypted)
+            }
+            if !quiet { try? context?.save() }
         } catch {
-            errors[m.accountID] = error.localizedDescription
+            if !quiet { errors[m.accountID] = error.localizedDescription }
         }
     }
 
@@ -363,6 +390,8 @@ final class MailStore {
         guard let provider = provider(for: m.accountID) else { return }
         do {
             let text = try await provider.headerText(of: m.remoteID, in: m.mailbox)
+            // IMAP, Gmail and POP3 bring the headers with the whole message: fetch it when it was shown from storage.
+            if text == nil { await loadBody(m); return }
             var info = technical[m.uid] ?? MessageTechnical()
             info.headerText = text
             technical[m.uid] = info

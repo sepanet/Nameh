@@ -230,8 +230,9 @@ final class MemoryService {
             for m in fresh where Self.looksPersonal(m) && !m.hasBody && !m.hasAttachments && downloads < 10 {
                 guard let store = AIService.shared.mail else { break }
                 downloads += 1
-                await store.loadBody(m)
+                await store.loadBody(m, quiet: true)
             }
+            if downloads > 0 { try? context.save() }
             if !fresh.isEmpty {
                 sections.append("NEW E-MAILS (PERSONAL ones include their text):\n" + fresh.map { m in
                     mailByID[m.uid] = m

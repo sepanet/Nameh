@@ -253,8 +253,16 @@ struct MessageDetailView: View {
         }
         .toolbar(sizeClass == .compact && !settings.data.tabBarInMessage ? .hidden : .automatic, for: .tabBar)
         .task(id: message.uid) {
-            mail.setRead(message, true)
-            if !message.hasBody || mail.attachments[message.uid] == nil { await mail.loadBody(message) }
+            // Marked as read once the opening animation is over, so the list does not change in the middle of it.
+            let opened = message
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                mail.setRead(opened, true)
+            }
+            // A stored text without files is shown as it is: no new download each time the app was restarted.
+            if mail.needsDownload(message) { await mail.loadBody(message) }
+            // The previous and next e-mails are fetched quietly, so stepping through the list is instant.
+            await mail.prefetch([neighbor(1), neighbor(-1)].compactMap { $0 })
         }
         .composer(item: $composing)
         .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { go(to: moveTarget) } }
