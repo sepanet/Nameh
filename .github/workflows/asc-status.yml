@@ -1,15 +1,24 @@
 name: TestFlight status
 # Read-only check of the latest builds in App Store Connect. Run by hand.
-on: workflow_dispatch
+# With a build number it waits until that build is available in TestFlight on iPhone and Mac.
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build number to wait for (empty: just show the latest builds)"
+        required: false
+        default: ""
 jobs:
   status:
     runs-on: ubuntu-latest
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
       - env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD: ${{ inputs.build }}
         run: |
           pip3 install --quiet "pyjwt[crypto]"
-          python3 scripts/asc_build_status.py
+          if [ -n "$BUILD" ]; then python3 scripts/asc_build_status.py --wait "$BUILD"; else python3 scripts/asc_build_status.py; fi

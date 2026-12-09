@@ -135,3 +135,23 @@ jobs:
       - name: Clean up key
         if: always()
         run: rm -rf private_keys
+
+  # Apple processes each upload before testers can install it; the iPhone build often takes longer
+  # than the Mac one. This waits (on a cheap Linux machine) and says when each is really in TestFlight.
+  ready:
+    needs: [check, upload]
+    if: always() && needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wait until the builds are in TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          pip3 install --quiet "pyjwt[crypto]"
+          python3 scripts/asc_build_status.py --wait "$(git rev-list --count HEAD)"

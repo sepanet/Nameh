@@ -1,5 +1,8 @@
 """Prints the state of the latest TestFlight builds (processing, expiry, beta review, testers' groups).
 
+With --wait BUILD it instead waits until that build number is ready for testers on every platform it was
+uploaded for (iPhone and Mac), printing when each one became available.
+
 Read-only. Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 in the environment.
 """
 import json, os, sys, time, urllib.request, urllib.parse, urllib.error
@@ -30,6 +33,46 @@ apps = get("/v1/apps", {"filter[bundleId]": "app.nameh.ios"}).get("data", [])
 if not apps:
     sys.exit("App not found")
 app = apps[0]["id"]
+
+
+def wait_for(number, platforms=("IOS", "MAC_OS"), minutes=120):
+    """Polls until build `number` is processed and open to internal testers on each platform."""
+    start = time.time()
+    done = {}
+    while time.time() - start < minutes * 60:
+        builds = get("/v1/builds", {"filter[app]": app, "filter[version]": number, "limit": 10,
+                                    "include": "buildBetaDetail,preReleaseVersion"})
+        inc = {(i["type"], i["id"]): i for i in builds.get("included", [])}
+        for b in builds.get("data", []):
+            rel = b.get("relationships", {})
+            pre = inc.get(("preReleaseVersions", (rel.get("preReleaseVersion", {}).get("data") or {}).get("id")), {}).get("attributes", {})
+            platform = pre.get("platform")
+            if platform in done:
+                continue
+            detail = inc.get(("buildBetaDetails", (rel.get("buildBetaDetail", {}).get("data") or {}).get("id")), {}).get("attributes", {})
+            if not detail:
+                detail = get(f"/v1/builds/{b['id']}/buildBetaDetail").get("data", {}).get("attributes", {})
+            state, internal = b["attributes"].get("processingState"), detail.get("internalBuildState")
+            minutes_in = int((time.time() - start) / 60)
+            if state in ("FAILED", "INVALID"):
+                print(f"::error::{platform} build {number}: Apple's processing ended with {state}")
+                done[platform] = state
+            elif state == "VALID" and internal == "IN_BETA_TESTING":
+                print(f"{platform} build {number} (version {pre.get('version')}) is available in TestFlight "
+                      f"(after {minutes_in} min of waiting)")
+                done[platform] = "ready"
+            elif internal not in (None, "PROCESSING", "READY_FOR_BETA_TESTING"):
+                print(f"{platform} build {number}: processing={state} internal={internal} (after {minutes_in} min)")
+        if all(p in done for p in platforms):
+            return all(done[p] == "ready" for p in platforms)
+        time.sleep(60)
+    missing = [p for p in platforms if p not in done]
+    print(f"::warning::Not available after {minutes} min: {', '.join(missing)}")
+    return False
+
+
+if len(sys.argv) == 3 and sys.argv[1] == "--wait":
+    sys.exit(0 if wait_for(sys.argv[2]) else 1)
 builds = get("/v1/builds", {"filter[app]": app, "sort": "-uploadedDate", "limit": 6,
                             "include": "buildBetaDetail,preReleaseVersion"})
 inc = {(i["type"], i["id"]): i for i in builds.get("included", [])}
