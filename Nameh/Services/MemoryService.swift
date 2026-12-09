@@ -234,9 +234,12 @@ final class MemoryService {
             }
             if downloads > 0 { try? context.save() }
             if !fresh.isEmpty {
+                // The full text of at most 15 personal e-mails per review keeps the request small.
+                var fullTexts = 0
                 sections.append("NEW E-MAILS (PERSONAL ones include their text):\n" + fresh.map { m in
                     mailByID[m.uid] = m
-                    let personal = Self.looksPersonal(m) && m.hasBody
+                    let personal = Self.looksPersonal(m) && m.hasBody && fullTexts < 15
+                    if personal { fullTexts += 1 }
                     let text = personal ? MailContent(m.bodyText).main : (m.preview.isEmpty ? m.bodyText : m.preview)
                     let excerpt = String(text.collapsedWhitespace.prefix(personal ? 900 : 220))
                     let direction = m.mailboxRole == MailboxRole.sent.rawValue ? "SENT to \(m.toAddresses.prefix(3).joined(separator: ", "))" : "from \(m.senderDisplay) <\(m.fromAddress)>"
