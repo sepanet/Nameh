@@ -38,7 +38,7 @@ while page:
     nxt = page.get("links", {}).get("next")
     page = call("GET", nxt) if nxt else None
 
-development = {"DEVELOPMENT", "IOS_DEVELOPMENT"}
+development = {"DEVELOPMENT", "IOS_DEVELOPMENT", "MAC_APP_DEVELOPMENT"}
 targets = [c for c in certs
            if c.get("attributes", {}).get("certificateType") in development
            and MARK in (c["attributes"].get("displayName") or "") + (c["attributes"].get("name") or "")]

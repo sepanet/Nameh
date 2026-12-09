@@ -123,7 +123,7 @@ struct AppleTranslationModifier: ViewModifier {
     let onResult: (Result<String, Error>) -> Void
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
+        if #available(iOS 18.0, macCatalyst 26.0, *) {
             content.modifier(AppleTranslationModifier18(request: $request, onResult: onResult))
         } else {
             content.onChange(of: request) { _, new in
@@ -135,7 +135,7 @@ struct AppleTranslationModifier: ViewModifier {
     }
 }
 
-@available(iOS 18.0, *)
+@available(iOS 18.0, macCatalyst 26.0, *)
 private struct AppleTranslationModifier18: ViewModifier {
     @Binding var request: AppleTranslationRequest?
     let onResult: (Result<String, Error>) -> Void

@@ -37,11 +37,22 @@ jobs:
           echo "version $old -> $now"
           if [ -n "$now" ] && [ "$now" != "$old" ]; then echo "release=true" >> "$GITHUB_OUTPUT"; else echo "release=false" >> "$GITHUB_OUTPUT"; fi
 
+  # One build for iPhone/iPad and one for the Mac (Mac Catalyst), one after the other
+  # (both sign with the same account; a failing Mac upload never stops the iPhone one).
   upload:
     needs: check
     if: needs.check.outputs.release == 'true'
     runs-on: macos-latest
     timeout-minutes: 60
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ios
+            destination: generic/platform=iOS
+          - platform: mac
+            destination: generic/platform=macOS,variant=Mac Catalyst
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,7 +98,7 @@ jobs:
           for attempt in 1 2 3; do
           xcodebuild archive \
             -project Nameh.xcodeproj -scheme Nameh -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/Nameh.xcarchive \
+            -destination '${{ matrix.destination }}' -archivePath build/Nameh.xcarchive \
             DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
             NAMEH_ENTITLEMENTS="${{ vars.ENABLE_PUSH == 'true' && 'Config/Nameh-Push.entitlements' || '' }}" \
             CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
