@@ -20,7 +20,7 @@ struct MailFilter: Equatable {
     func matches(_ m: MailMessage, calendar: Calendar) -> Bool {
         var tests: [Bool] = []
         if hasAttachments { tests.append(m.hasAttachments) }
-        if withNotes { tests.append(!m.comments.isEmpty) }
+        if withNotes { tests.append(!m.liveComments.isEmpty) }
         if unread { tests.append(!m.isRead) }
         if flagged { tests.append(m.isFlagged) }
         if tagged { tests.append(!m.tags.isEmpty) }

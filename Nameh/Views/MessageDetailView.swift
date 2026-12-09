@@ -116,7 +116,7 @@ struct MessageDetailView: View {
                         .font(.footnote).foregroundStyle(.orange)
                 }
                 if let summary = message.aiSummary { summaryCard(summary) }
-                if !message.comments.isEmpty { commentsPreview }
+                if !message.liveComments.isEmpty { commentsPreview }
                 sectionHeader("Message", icon: "envelope.open", color: theme.secondaryText)
                 if showTranslation { translatedLabel }
                 bodyContent
@@ -368,10 +368,10 @@ struct MessageDetailView: View {
                 HStack {
                     Label("Your notes", systemImage: "note.text").font(.caption.weight(.bold)).textCase(.uppercase)
                     Spacer()
-                    Text(message.comments.count, format: .number).font(.caption.weight(.bold))
+                    Text(message.liveComments.count, format: .number).font(.caption.weight(.bold))
                 }
                 .foregroundStyle(Self.notesColor)
-                ForEach(message.comments.sorted { $0.createdAt < $1.createdAt }.suffix(2)) { comment in
+                ForEach(message.liveComments.sorted { $0.createdAt < $1.createdAt }.suffix(2)) { comment in
                     BidiText(comment.text).font(.callout).lineLimit(2).foregroundStyle(theme.text)
                 }
             }
@@ -387,7 +387,7 @@ struct MessageDetailView: View {
         .contextMenu {
             Button { showComments = true } label: { Label("Edit notes", systemImage: "pencil") }
             Button(role: .destructive) {
-                for comment in Array(message.comments) { context.delete(comment) }
+                for comment in Array(message.liveComments) { comment.deletedAt = .now }
                 try? context.save()
             } label: { Label("Delete all notes", systemImage: "trash") }
         }
@@ -629,7 +629,7 @@ struct MessageDetailView: View {
     private func icon(for action: MessageAction) -> String {
         switch action {
         case .flag: message.isFlagged ? "flag.fill" : "flag"
-        case .comments: message.comments.isEmpty ? "text.bubble" : "text.bubble.fill"
+        case .comments: message.liveComments.isEmpty ? "text.bubble" : "text.bubble.fill"
         case .readAloud: SpeechReader.shared.isActive ? "stop.circle" : "speaker.wave.2"
         case .readingMode: effectiveMode == .reading ? "doc.richtext" : "text.alignright"
         case .translate: showTranslation ? "translate" : "character.bubble"
@@ -800,11 +800,11 @@ struct CommentsSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if message.comments.isEmpty {
+                if message.liveComments.isEmpty {
                     Text("Private notes about this e-mail. Only you can see them.")
                         .font(.footnote).foregroundStyle(theme.secondaryText)
                 }
-                ForEach(message.comments.sorted { $0.createdAt < $1.createdAt }) { comment in
+                ForEach(message.liveComments.sorted { $0.createdAt < $1.createdAt }) { comment in
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 4) {
                             BidiText(comment.text)
@@ -820,11 +820,35 @@ struct CommentsSheet: View {
                     .listRowBackground(theme.surface)
                     .contextMenu {
                         Button { UIPasteboard.general.string = comment.text } label: { Label("Copy", systemImage: "doc.on.doc") }
-                        Button { draft = comment.text; delete(comment); focused = true } label: { Label("Edit", systemImage: "pencil") }
+                        Button { draft = comment.text; context.delete(comment); try? context.save(); focused = true } label: { Label("Edit", systemImage: "pencil") }
                         Button(role: .destructive) { delete(comment) } label: { Label("Delete", systemImage: "trash") }
                     }
                     .swipeActions {
                         Button(role: .destructive) { delete(comment) } label: { Label("Delete", systemImage: "trash") }
+                    }
+                }
+                let deleted = message.comments.filter { $0.deletedAt != nil }.sorted { ($0.deletedAt ?? .now) > ($1.deletedAt ?? .now) }
+                if !deleted.isEmpty {
+                    Section {
+                        ForEach(deleted) { comment in
+                            HStack {
+                                BidiText(comment.text).foregroundStyle(theme.secondaryText).lineLimit(2)
+                                Button {
+                                    withAnimation { comment.deletedAt = nil }
+                                    try? context.save()
+                                } label: { Image(systemName: "arrow.uturn.backward.circle") }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(Text("Restore"))
+                            }
+                            .listRowBackground(theme.surface)
+                            .swipeActions {
+                                Button(role: .destructive) { context.delete(comment); try? context.save() } label: {
+                                    Label("Delete for good", systemImage: "trash")
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Recently deleted")
                     }
                 }
             }
@@ -847,13 +871,14 @@ struct CommentsSheet: View {
             .navigationTitle("Comments")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
-            .onAppear { focused = message.comments.isEmpty }
+            .onAppear { focused = message.liveComments.isEmpty }
         }
         .presentationDetents([.medium, .large])
     }
 
+    /// Moves the note to Recently deleted; it is removed for good after the days chosen for notes.
     private func delete(_ comment: MailComment) {
-        context.delete(comment)
+        withAnimation { comment.deletedAt = .now }
         try? context.save()
     }
 

@@ -219,7 +219,7 @@ enum LocalTools {
                 let includeDone = args["include_done"] as? Bool ?? false
                 let category = args["category"] as? String ?? ""
                 let tasks = try context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
-                    .filter { (includeDone || !$0.isDone) && (category.isEmpty || $0.category == category) }
+                    .filter { $0.deletedAt == nil && (includeDone || !$0.isDone) && (category.isEmpty || $0.category == category) }
                 guard !tasks.isEmpty else { return "No tasks." }
                 return tasks.prefix(60).map { t in
                     var s = "- id: \(t.id.uuidString) | \(t.title)"
@@ -259,7 +259,7 @@ enum LocalTools {
                         label: String(localized: "Updating task")) { args in
                 guard let t = try task(args["id"] as? String ?? "") else { return "Task not found." }
                 if args["delete"] as? Bool == true {
-                    context.delete(t)
+                    t.deletedAt = .now
                     try context.save()
                     return "Task deleted."
                 }

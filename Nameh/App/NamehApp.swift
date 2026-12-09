@@ -52,6 +52,7 @@ struct NamehApp: App {
             if phase == .active {
                 mail.attach(container.mainContext)
                 mail.startLiveUpdates()
+                Trash.purge(container.mainContext)
                 Task { await PushService.shared.registerIfEnabled(context: container.mainContext) }
             }
             guard phase == .background else { return }

@@ -184,7 +184,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                                                                    sortBy: [SortDescriptor(\.dueDate)]))) ?? []
         let cal = Calendar.current
         var count = 0
-        for t in tasks {
+        for t in tasks where t.deletedAt == nil {
             guard var due = t.dueDate else { continue }
             let parts = cal.dateComponents([.hour, .minute], from: due)
             if parts.hour == 0 && parts.minute == 0 {

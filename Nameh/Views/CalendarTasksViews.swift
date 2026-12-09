@@ -325,6 +325,7 @@ struct TasksScreen: View {
     @State private var selection = Set<UUID>()
     @State private var editMode: EditMode = .inactive
     @State private var managingCategories = false
+    @State private var showTrash = false
 
     private func matches(_ t: TaskItem) -> Bool {
         let cal = Calendar.current
@@ -339,12 +340,16 @@ struct TasksScreen: View {
         }
     }
 
+    /// Tasks that are not in Recently deleted.
+    private var live: [TaskItem] { tasks.filter { $0.deletedAt == nil } }
+    private var trashed: [TaskItem] { tasks.filter { $0.deletedAt != nil } }
+
     private var open: [TaskItem] {
-        tasks.filter { !$0.isDone && matches($0) }.sorted {
+        live.filter { !$0.isDone && matches($0) }.sorted {
             ($0.dueDate ?? .distantFuture, -$0.priority) < ($1.dueDate ?? .distantFuture, -$1.priority)
         }
     }
-    private var done: [TaskItem] { tasks.filter { $0.isDone && matches($0) } }
+    private var done: [TaskItem] { live.filter { $0.isDone && matches($0) } }
 
     var body: some View {
         NavigationStack {
@@ -403,6 +408,13 @@ struct TasksScreen: View {
                     Button { editing = TaskDraft(category: currentCategory) } label: { Image(systemName: "plus") }
                         .accessibilityLabel(Text("New task"))
                 }
+                if !editMode.isEditing {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Button { showTrash = true } label: {
+                            Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
+                        }
+                    }
+                }
                 if editMode.isEditing {
                     ToolbarItemGroup(placement: .bottomBar) {
                         Menu {
@@ -433,6 +445,12 @@ struct TasksScreen: View {
                 }
             }
             .sheet(isPresented: $managingCategories) { NavigationStack { TaskCategoriesView() } }
+            .sheet(isPresented: $showTrash) {
+                TrashListView(items: trashed.map { TrashItem(id: $0.id, title: $0.title, deletedAt: $0.deletedAt ?? .now) },
+                              restore: { id in tasks.first { $0.id == id }?.deletedAt = nil; try? context.save() },
+                              purge: { id in if let t = tasks.first(where: { $0.id == id }) { context.delete(t) }; try? context.save() })
+                    .environment(\.theme, theme)
+            }
         }
     }
 
@@ -451,7 +469,7 @@ struct TasksScreen: View {
                 chip("Important", icon: "flag", .important)
                 chip("From e-mail", icon: "envelope", .fromMail)
                 ForEach(settings.data.taskCategories, id: \.self) { c in
-                    chip(LocalizedStringKey(c), icon: "folder", .category(c), count: tasks.filter { !$0.isDone && $0.category == c }.count)
+                    chip(LocalizedStringKey(c), icon: "folder", .category(c), count: live.filter { !$0.isDone && $0.category == c }.count)
                 }
                 Button { managingCategories = true } label: {
                     Image(systemName: "slider.horizontal.3").padding(8)
@@ -558,11 +576,13 @@ struct TasksScreen: View {
         remove(offsets.map { list[$0] })
     }
 
+    /// Moves tasks to Recently deleted (removed for good after the chosen number of days).
     private func remove(_ items: [TaskItem]) {
         withAnimation {
-            for t in items { context.delete(t) }
+            for t in items { t.deletedAt = .now }
         }
         try? context.save()
+        Task { await NotificationService.shared.rescheduleTasks(context: context) }
     }
 
     private func setCategory(_ c: String) {
@@ -666,7 +686,7 @@ struct TaskEditorSheet: View {
                 if let task = draft.existing {
                     Section {
                         Button("Delete task", role: .destructive) {
-                            context.delete(task)
+                            task.deletedAt = .now
                             try? context.save()
                             dismiss()
                         }

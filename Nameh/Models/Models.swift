@@ -168,6 +168,8 @@ final class MailMessage {
     }
 
     var senderDisplay: String { fromName.isEmpty ? fromAddress : fromName }
+    /// Notes on this e-mail that are not in Recently deleted.
+    var liveComments: [MailComment] { comments.filter { $0.deletedAt == nil } }
     var hasBody: Bool { plainBody != nil || htmlBody != nil }
     /// Best plain-text representation of the body (used for reading mode, translation and AI).
     var bodyText: String {
@@ -183,6 +185,8 @@ final class MailComment {
     var text: String
     var createdAt: Date
     var message: MailMessage?
+    /// Set when moved to Recently deleted.
+    var deletedAt: Date? = nil
 
     init(text: String, message: MailMessage?) {
         self.id = UUID()
@@ -209,6 +213,8 @@ final class TaskItem {
     var reminderID: String?
     /// User category ("Work", "Personal" …); empty means none.
     var category: String = ""
+    /// Set when moved to Recently deleted.
+    var deletedAt: Date? = nil
 
     init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
          sourceMessageUID: String? = nil, sourceSubject: String? = nil) {

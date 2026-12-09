@@ -375,7 +375,7 @@ struct MessageListView: View {
             case .all: return true
             case .unread: return !m.isRead
             case .flagged: return m.isFlagged
-            case .withNotes: return !m.comments.isEmpty
+            case .withNotes: return !m.liveComments.isEmpty
             case .translated: return m.translatedText != nil
             }
         }
@@ -780,10 +780,10 @@ struct MessageRow: View {
                         .foregroundStyle(theme.secondaryText)
                         .lineLimit(compact ? 1 : previewLines)
                 }
-                if !message.comments.isEmpty || message.translatedText != nil {
+                if !message.liveComments.isEmpty || message.translatedText != nil {
                     HStack(spacing: 10) {
-                        if !message.comments.isEmpty {
-                            Label { Text(message.comments.count, format: .number) } icon: { Image(systemName: "text.bubble") }
+                        if !message.liveComments.isEmpty {
+                            Label { Text(message.liveComments.count, format: .number) } icon: { Image(systemName: "text.bubble") }
                         }
                         if message.translatedText != nil { Image(systemName: "translate") }
                     }
