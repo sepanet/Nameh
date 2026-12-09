@@ -886,13 +886,15 @@ struct AIWriteSheet: View {
                 Section {
                     ZStack(alignment: .topLeading) {
                         if text.isEmpty {
-                            switch kind {
-                            case .new: Text("e.g. Ask Sara for the March invoice, politely")
-                            case .reply: Text("e.g. Thank them and say I can come on Tuesday")
-                            case .forward: Text("e.g. Ask them to check the dates")
+                            Group {
+                                switch kind {
+                                case .new: Text("e.g. Ask Sara for the March invoice, politely")
+                                case .reply: Text("e.g. Thank them and say I can come on Tuesday")
+                                case .forward: Text("e.g. Ask them to check the dates")
+                                }
                             }
-                                .foregroundStyle(theme.secondaryText)
-                                .padding(.top, 8).padding(.horizontal, 5)
+                            .foregroundStyle(theme.secondaryText)
+                            .padding(.top, 8).padding(.horizontal, 5)
                         }
                         TextEditor(text: $text)
                             .focused($focused)
