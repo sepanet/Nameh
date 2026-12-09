@@ -41,6 +41,9 @@ targets:
       path: Nameh/Info.plist
       properties:
         CFBundleDisplayName: Nameh
+        # XcodeGen would otherwise write a fixed "1.0"; show the real version in TestFlight and Settings.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Only standard HTTPS/TLS is used, so TestFlight does not ask about export compliance on every upload.
         ITSAppUsesNonExemptEncryption: false
         CFBundleDevelopmentRegion: fa
