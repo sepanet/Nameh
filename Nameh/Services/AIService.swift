@@ -134,6 +134,23 @@ final class AIService {
         return try await ask(prompt, system: system, maxTokens: 1500)
     }
 
+    /// The note above a forwarded e-mail, written for its recipients.
+    /// `recipients` describes each recipient (name, address, what is known from earlier mail).
+    func forwardNote(original: String, subject: String, recipients: String, instruction: String) async throws -> String {
+        let system = """
+        The user forwards an e-mail. Write ONLY the short note that goes above the forwarded message, on behalf of the user.
+        Address the recipients appropriately: use their names when known; judge formality from their address and organisation
+        (a colleague at the same domain vs. an outside contact) and from earlier e-mails with them.
+        Language: the language the user has used with these recipients before; if unknown, the language of the forwarded e-mail.
+        Say briefly why it is forwarded and what the recipient should do or note, based on the subject and content. 2–5 sentences,
+        with a greeting and a short sign-off with the user's name. No subject line, do not repeat the forwarded text.
+        For Persian text use correct ی/ک, zero-width non-joiners and Persian punctuation.\(Prompts.profile(.writing))
+        """
+        var prompt = "RECIPIENTS:\n\(recipients)\n\nSUBJECT: \(subject)\n\nFORWARDED E-MAIL:\n\(String(original.prefix(12000)))"
+        if !instruction.trimmed.isEmpty { prompt += "\n\nWhat the user wants to say: \(instruction)" }
+        return try await ask(prompt, system: system, maxTokens: 800)
+    }
+
     /// Writes a new e-mail (or a reply when `context` holds the original) from the user's description.
     func composeEmail(description: String, tone: String, language: String?, context: String?, existing: String?) async throws -> (subject: String, body: String) {
         let langRule = language.map { "Write in \(Prompts.languageName($0))." }

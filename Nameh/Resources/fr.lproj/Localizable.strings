@@ -979,3 +979,9 @@
 "e.g. Only requests addressed to me and deadlines that concern me. Ignore newsletters, ads and automatic notifications." = "p. ex. Seulement les demandes qui me sont adressées et les échéances qui me concernent. Ignorer newsletters, publicités et notifications automatiques.";
 "e.g. Always keep names, dates, amounts and reference numbers. Short, in my language." = "p. ex. Toujours garder noms, dates, montants et numéros de référence. Court, dans ma langue.";
 "e.g. Friendly but formal, short paragraphs, my usual greeting and sign-off …" = "p. ex. Aimable mais formel, paragraphes courts, mes formules habituelles…";
+
+/* 5.2 */
+"This e-mail has pictures. Tap to show the original." = "Cet e-mail contient des images. Touchez pour afficher l’original.";
+"Forward with AI" = "Transférer avec l’IA";
+"Writes a short note for the recipients, based on who they are and what you forward." = "Écrit une courte note aux destinataires, selon qui ils sont et ce que vous transférez.";
+"Add the recipients first; the note is written as soon as you leave the To field." = "Ajoutez d’abord les destinataires ; la note est rédigée dès que vous quittez le champ « À ».";

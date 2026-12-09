@@ -4,7 +4,7 @@ struct ParsedEmail {
     var headers: [String: String] = [:]
     var plain: String?
     var html: String?
-    var attachments: [(filename: String, mimeType: String, data: Data)] = []
+    var attachments: [(filename: String, mimeType: String, data: Data, contentID: String?)] = []
 }
 
 /// RFC 5322 / MIME parser with RFC 2047 header decoding and legacy charset support
@@ -42,18 +42,20 @@ enum MIME {
         let isAttachment = disposition.lowercased().hasPrefix("attachment")
         let charset = parameter("charset", in: contentType)
         let filename = parameter("filename", in: disposition) ?? parameter("name", in: contentType)
+        // Pictures inside the e-mail are referenced from the HTML as cid:<Content-ID>.
+        let contentID = headers["content-id"].map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "<> \t\r\n")) }
 
         if type == "text/plain", !isAttachment, filename == nil, result.plain == nil {
             result.plain = string(from: decoded, charset: charset)
         } else if type == "text/html", !isAttachment, filename == nil, result.html == nil {
             result.html = string(from: decoded, charset: charset)
         } else if let filename {
-            result.attachments.append((decodeHeader(filename), type, decoded))
+            result.attachments.append((decodeHeader(filename), type, decoded, contentID))
         } else if type == "text/calendar" {
-            result.attachments.append(("invite.ics", type, decoded))
+            result.attachments.append(("invite.ics", type, decoded, nil))
         } else if !type.hasPrefix("text/") {
             let ext = type.split(separator: "/").last.map(String.init) ?? "bin"
-            result.attachments.append(("attachment.\(ext)", type, decoded))
+            result.attachments.append(("attachment.\(ext)", type, decoded, contentID))
         }
     }
 

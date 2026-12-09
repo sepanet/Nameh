@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.2
+- Pictures: pictures sent inside an e-mail (not as links) are shown now; pictures from plain http addresses load too. In reading mode a small line says the e-mail has pictures and opens the original with one tap.
+- Reply and forward headers ("On … wrote:", "Forwarded message", From/Date/Subject/To) are written in the language of the e-mail itself (English, German, French, Spanish, Persian, Arabic), otherwise in English – no longer in the app's language.
+- Forward with AI (AI menu and ••• menu of an e-mail, and the card in the composer): enter the recipients and the AI writes a short note for them, using their names, their organisation and the language of earlier e-mails with them.
+
 ## 5.1
 - Tasks, Notes and Reports: the switch between them moved to the bottom (floating above the tab bar). The top bar is the same everywhere: + and ••• on one side, the section's own button (Recently deleted, Describe my day) on the other. ••• has AI settings; in Tasks also "Suggest tasks", "Select tasks" (replaces the Select button) and Categories.
 - Tasks: tap the circle once for done, twice for cancelled.

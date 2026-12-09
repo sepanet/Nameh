@@ -270,6 +270,8 @@ struct MailAttachment: Identifiable, Sendable {
     var mimeType: String
     var data: Data
     var fileURL: URL?
+    /// Set for a picture shown inside the e-mail (cid: reference in the HTML).
+    var contentID: String? = nil
 }
 
 struct MessageBody: Sendable {
@@ -288,7 +290,7 @@ struct MessageBody: Sendable {
     init(parsed: ParsedEmail) {
         plain = parsed.plain
         html = parsed.html
-        attachments = parsed.attachments.map { MailAttachment(filename: $0.filename, mimeType: $0.mimeType, data: $0.data) }
+        attachments = parsed.attachments.map { MailAttachment(filename: $0.filename, mimeType: $0.mimeType, data: $0.data, contentID: $0.contentID) }
     }
 }
 

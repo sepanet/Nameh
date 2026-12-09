@@ -64,6 +64,41 @@ struct MessageDetailView: View {
             || html.range(of: #"url\(\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// The HTML has pictures (from the web or attached inside the e-mail).
+    private var hasPictures: Bool {
+        guard let html = message.htmlBody else { return false }
+        return html.range(of: #"<img[^>]+src\s*=\s*["']?(https?:|cid:|data:image)"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Reading mode shows only text: a small line offers the original with its pictures.
+    private var picturesNote: some View {
+        Button { withAnimation { bodyMode = .original } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "photo")
+                Text("This e-mail has pictures. Tap to show the original.")
+                Spacer(minLength: 0)
+            }
+            .font(.footnote)
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Pictures attached inside the e-mail (cid:) become data: URLs so the web view can show them.
+    private func withInlinePictures(_ html: String) -> String {
+        guard html.range(of: "cid:", options: .caseInsensitive) != nil else { return html }
+        var out = html
+        for a in mail.attachments[message.uid] ?? [] {
+            guard let cid = a.contentID, !cid.isEmpty, a.data.count < 8_000_000 else { continue }
+            let mime = a.mimeType.hasPrefix("image/") ? a.mimeType : "image/png"
+            out = out.replacingOccurrences(of: "cid:" + cid, with: "data:\(mime);base64,\(a.data.base64EncodedString())",
+                                           options: .caseInsensitive)
+        }
+        return out
+    }
+
     private var imagesBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "photo.badge.exclamationmark").font(.title3).foregroundStyle(theme.accent)
@@ -290,10 +325,12 @@ struct MessageDetailView: View {
                                                      firstDate: settings.format(message.date)),
                              myNames: myNames, reading: reading)
         } else if effectiveMode == .reading {
+            if !showTranslation && hasPictures { picturesNote }
             let content = MailContent(sourceText)
             ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
-        } else if let html = message.htmlBody {
+        } else if let stored = message.htmlBody {
+            let html = withInlinePictures(stored)
             let allowRemote = !blocksImages
             let hasQuoted = HTMLComposer.hasQuotedParts(html)
             HTMLMessageView(html: html, reading: reading, theme: theme,
@@ -483,6 +520,7 @@ struct MessageDetailView: View {
     private var aiMenuItems: some View {
         Button { summarize() } label: { Label("Summarize", systemImage: "text.badge.star") }
         Button { showReplyPrompt = true } label: { Label("Reply with AI", systemImage: "wand.and.stars") }
+        Button { forwardWithAI() } label: { Label("Forward with AI", systemImage: "arrowshape.turn.up.right.circle") }
         Button { extractTasks() } label: { Label("Find tasks", systemImage: "checklist") }
         Button { toggleTranslation() } label: { Label("Translate", systemImage: "translate") }
     }
@@ -560,6 +598,9 @@ struct MessageDetailView: View {
             }
             Button { composing = .forward(message, account: mail.account(message.accountID)) } label: {
                 Label("Forward", systemImage: "arrowshape.turn.up.right")
+            }
+            Button { forwardWithAI() } label: {
+                Label("Forward with AI", systemImage: "arrowshape.turn.up.right.circle")
             }
         }
         Section {
@@ -774,6 +815,15 @@ struct MessageDetailView: View {
             catch { errorText = error.localizedDescription }
             busy = nil
         }
+    }
+
+    /// Opens the composer as a forward; the AI writes the note once the recipients are entered.
+    private func forwardWithAI() {
+        errorText = nil
+        guard aiAccess() else { return }
+        var ctx = ComposeContext.forward(message, account: mail.account(message.accountID))
+        ctx.aiForward = true
+        composing = ctx
     }
 
     private func draftReply() {

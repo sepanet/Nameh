@@ -20,6 +20,9 @@ struct ComposeContext: Identifiable {
     var attachments: [OutgoingPart] = []
     /// Came back after Undo send: the text already has its signature.
     var restored = false
+    /// A forward; with `aiForward` the AI writes the note once recipients are entered.
+    var isForward = false
+    var aiForward = false
 
     @MainActor static func reply(to m: MailMessage, all: Bool, account: MailAccount?) -> ComposeContext {
         var c = ComposeContext()
@@ -42,9 +45,9 @@ struct ComposeContext: Identifiable {
         var c = ComposeContext()
         c.accountID = m.accountID
         c.subject = m.subject.lowercased().hasPrefix("fwd:") ? m.subject : "Fwd: \(m.subject)"
-        c.body = "\n\n---------- " + String(localized: "Forwarded message") + " ----------\n"
-            + "From: \(m.senderDisplay) <\(m.fromAddress)>\nSubject: \(m.subject)\n\n" + m.bodyText
+        c.body = "\n\n" + QuoteHeader(for: m).forward(m) + "\n\n" + m.bodyText
         c.originalText = AIService.describe(m)
+        c.isForward = true
         return c
     }
 
@@ -60,10 +63,58 @@ struct ComposeContext: Identifiable {
     }
 
     private static func quote(_ m: MailMessage) -> String {
-        let date = m.date.formatted(date: .abbreviated, time: .shortened)
-        let header = String(localized: "On \(date), \(m.senderDisplay) wrote:")
+        let header = QuoteHeader(for: m).reply(m)
         let quoted = m.bodyText.components(separatedBy: "\n").prefix(200).map { "> " + $0 }.joined(separator: "\n")
         return header + "\n" + quoted
+    }
+}
+
+/// "On … wrote:" and the forwarded-message header in the language of the e-mail itself
+/// (English, German, French, Spanish, Persian, Arabic); any other language gets the usual English form.
+struct QuoteHeader {
+    let lang: String
+
+    init(for m: MailMessage) {
+        let detected = m.bodyText.dominantLanguageCode ?? "en"
+        lang = ["en", "de", "fr", "es", "fa", "ar"].contains(detected) ? detected : "en"
+    }
+
+    private var locale: Locale {
+        Locale(identifier: ["en": "en_US", "de": "de_DE", "fr": "fr_FR", "es": "es_ES", "fa": "fa_IR", "ar": "ar"][lang] ?? "en_US")
+    }
+
+    private func date(_ d: Date) -> String {
+        d.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, calendar: locale.calendar))
+    }
+
+    func reply(_ m: MailMessage) -> String {
+        let d = date(m.date), n = m.senderDisplay
+        switch lang {
+        case "de": return "Am \(d) schrieb \(n):"
+        case "fr": return "Le \(d), \(n) a écrit :"
+        case "es": return "El \(d), \(n) escribió:"
+        case "fa": return "در \(d)، \(n) نوشت:"
+        case "ar": return "في \(d)، كتب \(n):"
+        default: return "On \(d), \(n) wrote:"
+        }
+    }
+
+    func forward(_ m: MailMessage) -> String {
+        let labels: (title: String, from: String, date: String, subject: String, to: String)
+        switch lang {
+        case "de": labels = ("Weitergeleitete Nachricht", "Von", "Datum", "Betreff", "An")
+        case "fr": labels = ("Message transféré", "De", "Date", "Objet", "À")
+        case "es": labels = ("Mensaje reenviado", "De", "Fecha", "Asunto", "Para")
+        case "fa": labels = ("پیام بازارسال‌شده", "از", "تاریخ", "موضوع", "به")
+        case "ar": labels = ("رسالة معاد توجيهها", "من", "التاريخ", "الموضوع", "إلى")
+        default: labels = ("Forwarded message", "From", "Date", "Subject", "To")
+        }
+        var lines = ["---------- \(labels.title) ---------",
+                     "\(labels.from): \(m.senderDisplay) <\(m.fromAddress)>",
+                     "\(labels.date): \(date(m.date))",
+                     "\(labels.subject): \(m.subject)"]
+        if !m.toAddresses.isEmpty { lines.append("\(labels.to): \(m.toAddresses.prefix(10).joined(separator: ", "))") }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -124,7 +175,7 @@ struct ComposeView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     header
-                    if ownTextEmpty && !aiBusy { startWithAICard }
+                    if ownTextEmpty && !aiBusy { if draft.isForward { forwardAICard } else { startWithAICard } }
                     if aiBusy {
                         HStack(spacing: 10) { ProgressView(); Text("Writing…").foregroundStyle(theme.secondaryText) }
                             .padding()
@@ -215,7 +266,9 @@ struct ComposeView: View {
                    draft.body.isEmpty || (settings.data.signatureInReplies && draft.originalText != nil) {
                     DispatchQueue.main.async { insertSignature(signature) }
                 }
-                if draft.startWithAI {
+                if draft.aiForward {
+                    focus = .to
+                } else if draft.startWithAI {
                     draft.startWithAI = false
                     showAISheet = true
                 } else if draft.to.isEmpty {
@@ -225,6 +278,10 @@ struct ComposeView: View {
                 }
             }
             .onChange(of: editor.revision) { draftSaved = false }
+            // Forward with AI: write the note when the user leaves the To field with recipients in it.
+            .onChange(of: focus) { old, new in
+                if draft.aiForward, old == .to, new != .to, draft.to.contains("@"), ownTextEmpty, !aiBusy { runForwardNote() }
+            }
         }
     }
 
@@ -261,6 +318,83 @@ struct ComposeView: View {
                     .focused($focus, equals: .subject)
                     .environment(\.layoutDirection, draft.subject.isEmpty ? layoutDirection : (draft.subject.isRTL ? .rightToLeft : .leftToRight))
             }
+        }
+    }
+
+    /// Forward with AI: a note for the recipients, written from who they are and what is forwarded.
+    private var forwardAICard: some View {
+        Button {
+            if draft.to.trimmed.isEmpty {
+                draft.aiForward = true
+                focus = .to
+                errorText = String(localized: "Add the recipients first; the note is written as soon as you leave the To field.")
+            } else {
+                runForwardNote()
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.title2).foregroundStyle(theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Forward with AI").font(.headline).foregroundStyle(theme.text)
+                    Text("Writes a short note for the recipients, based on who they are and what you forward.")
+                        .font(.caption).foregroundStyle(theme.secondaryText)
+                }
+                Spacer()
+            }
+            .padding(14)
+            .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// What is known about each recipient: name, organisation (domain) and the language of earlier e-mails.
+    private func recipientInfo() -> String {
+        let addresses = (draft.to + "," + draft.cc).split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " })
+            .map { String($0).trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "<>")) }
+            .filter { $0.contains("@") }
+        let mine = account?.email.lowercased() ?? ""
+        return addresses.prefix(8).map { addr -> String in
+            let lower = addr.lowercased()
+            var line = "- \(addr)"
+            if let entry = ContactBook.shared.entries.first(where: { $0.email.lowercased() == lower }), !entry.name.isEmpty {
+                line += " — name: \(entry.name)"
+            }
+            if let domain = lower.split(separator: "@").last {
+                line += mine.hasSuffix("@" + domain) ? " — same organisation as the user" : " — organisation domain: \(domain)"
+            }
+            var d = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.fromAddress == lower },
+                                                 sortBy: [SortDescriptor(\.date, order: .reverse)])
+            d.fetchLimit = 3
+            let earlier = (try? modelContext.fetch(d)) ?? []
+            if let last = earlier.first {
+                let name = last.senderDisplay
+                if !name.isEmpty, !name.contains("@") { line += " — signs as: \(name)" }
+                if let lang = last.bodyText.dominantLanguageCode { line += " — writes to the user in: \(Prompts.languageName(lang))" }
+                line += " — recent subjects: " + earlier.map(\.subject).joined(separator: " | ")
+            }
+            return line
+        }.joined(separator: "\n")
+    }
+
+    private func runForwardNote(instruction: String = "") {
+        guard let original = draft.originalText else { return }
+        let (_, tail) = splitBody()
+        let recipients = recipientInfo()
+        let subject = draft.subject
+        draft.aiForward = false
+        aiBusy = true
+        errorText = nil
+        Task {
+            do {
+                let note = try await AIService.shared.forwardNote(original: original, subject: subject,
+                                                                  recipients: recipients, instruction: instruction)
+                replaceOwnText(note, tail: tail)
+            } catch {
+                errorText = error.localizedDescription
+            }
+            aiBusy = false
         }
     }
 

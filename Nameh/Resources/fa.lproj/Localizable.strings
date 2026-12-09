@@ -979,3 +979,9 @@
 "e.g. Only requests addressed to me and deadlines that concern me. Ignore newsletters, ads and automatic notifications." = "مثلاً: فقط درخواست‌هایی که خطاب به من است و مهلت‌هایی که به من مربوط است. خبرنامه، تبلیغات و اعلان‌های خودکار را نادیده بگیر.";
 "e.g. Always keep names, dates, amounts and reference numbers. Short, in my language." = "مثلاً: نام‌ها، تاریخ‌ها، مبلغ‌ها و شماره‌های پیگیری را همیشه نگه دار. کوتاه و به زبان خودم.";
 "e.g. Friendly but formal, short paragraphs, my usual greeting and sign-off …" = "مثلاً: دوستانه ولی رسمی، پاراگراف‌های کوتاه، سلام و خداحافظی همیشگی من…";
+
+/* 5.2 */
+"This e-mail has pictures. Tap to show the original." = "این ایمیل عکس دارد. برای دیدن نسخهٔ اصلی بزنید.";
+"Forward with AI" = "هدایت با هوش مصنوعی";
+"Writes a short note for the recipients, based on who they are and what you forward." = "بر اساس اینکه گیرنده‌ها چه کسانی هستند و چه چیزی را هدایت می‌کنید، یک یادداشت کوتاه برایشان می‌نویسد.";
+"Add the recipients first; the note is written as soon as you leave the To field." = "اول گیرنده‌ها را وارد کنید؛ وقتی از فیلد «به» بیرون بیایید یادداشت نوشته می‌شود.";
