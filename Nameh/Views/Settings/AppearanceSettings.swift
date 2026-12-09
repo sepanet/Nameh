@@ -298,8 +298,12 @@ struct SpeechSettingsSection: View {
                 ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Speech rate")
-                Slider(value: $s.data.speechRate, in: 0.2...1.0, step: 0.02) { Text("Speech rate") }
+                Text("Speech rate – Persian and Arabic")
+                Slider(value: $s.data.speechRateRTL, in: 0.2...1.4, step: 0.02) { Text("Speech rate – Persian and Arabic") }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Speech rate – other languages")
+                Slider(value: $s.data.speechRate, in: 0.2...1.0, step: 0.02) { Text("Speech rate – other languages") }
             }
             if settings.data.speechEngine == .azure || settings.data.speechEngine == .automatic {
                 Group {

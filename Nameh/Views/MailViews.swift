@@ -271,6 +271,7 @@ struct MessageListView: View {
     @State private var moving: [MailMessage]?
     @State private var advanced = MailFilter()
     @State private var showFilter = false
+    @State private var filterLoading = false
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
         self.selection = selection
@@ -314,15 +315,37 @@ struct MessageListView: View {
         }
     }
 
-    /// Senders in this list, most frequent first, as suggestions for the filter.
-    private var knownSenders: [SenderCount] {
-        var counts: [String: SenderCount] = [:]
-        for m in filtered {
-            let key = m.fromAddress.lowercased()
-            guard !key.isEmpty else { continue }
-            counts[key, default: SenderCount(address: key, name: m.fromName, count: 0)].count += 1
+    private var filterSummary: String {
+        var parts: [String] = []
+        if view.listFilter != .all { parts.append(view.listFilter.titleText) }
+        if advanced.isActive { parts.append(advanced.summary(calendar: settings.calendar)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Fetches older pages until the filter's date range is covered, or enough e-mails match (at most 25 pages).
+    private func loadForFilter() async {
+        guard advanced.isActive else { return }
+        filterLoading = true
+        defer { filterLoading = false }
+        // Senders are searched on the server directly.
+        for sender in advanced.senders where sender.contains("@") {
+            await mail.searchSender(sender)
         }
-        return counts.values.sorted { $0.count > $1.count }
+        let earliest = advanced.earliestDate(calendar: settings.calendar)
+        var pages = 0
+        while pages < 25, !Task.isCancelled, mail.canLoadOlder(selection) {
+            if let earliest {
+                if let oldest = messages.last?.date, oldest < earliest { break }
+            } else if visible.count >= 40 {
+                break
+            }
+            if mail.loadingOlder {
+                try? await Task.sleep(for: .milliseconds(300))
+                continue
+            }
+            await mail.loadOlder(selection)
+            pages += 1
+        }
     }
 
     private var accountColors: [UUID: Color] {
@@ -501,18 +524,26 @@ struct MessageListView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if advanced.isActive {
-                MailFilterBar(filter: $advanced, calendar: settings.calendar) { showFilter = true }
+            if advanced.isActive || view.listFilter != .all {
+                MailFilterBar(summary: filterSummary, loading: filterLoading,
+                              onEdit: { showFilter = true },
+                              onClear: { advanced = MailFilter(); settings.data.listFilter = .all })
             }
         }
         .sheet(isPresented: $showFilter) {
-            MailFilterSheet(filter: $advanced, knownSenders: knownSenders, calendar: settings.calendar)
+            MailFilterSheet(filter: $advanced, messages: filtered, calendar: settings.calendar)
                 .environment(\.theme, theme)
         }
+        // Like search: when the filter finds little, older mail is fetched from the server.
+        .task(id: advanced) { await loadForFilter() }
         .navigationTitle(title)
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
                 viewMenu
+                Button { showFilter = true } label: {
+                    Image(systemName: advanced.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityLabel(Text("Filter"))
                 Button { withAnimation { selecting.toggle(); picked = [] } } label: {
                     if selecting { Text("Done").bold() } else { Image(systemName: "checkmark.circle") }
                 }
@@ -596,9 +627,6 @@ struct MessageListView: View {
     private var viewMenu: some View {
         @Bindable var s = settings
         return Menu {
-            Button { showFilter = true } label: {
-                Label(advanced.isActive ? "Edit filter…" : "Filter…", systemImage: "line.3.horizontal.decrease.circle")
-            }
             Picker(selection: $s.data.listFilter) {
                 ForEach(ListFilter.allCases) { f in Label(f.title, systemImage: f.icon).tag(f) }
             } label: { Label("Show", systemImage: "line.3.horizontal.decrease") }
@@ -615,8 +643,19 @@ struct MessageListView: View {
                 Text("3 lines").tag(3)
             } label: { Label("Preview", systemImage: "text.alignleft") }
             .pickerStyle(.menu)
+            Divider()
+            Button {
+                let d = SettingsData()
+                withAnimation {
+                    s.data.listFilter = d.listFilter
+                    s.data.listGroupBy = d.listGroupBy
+                    s.data.listConversations = d.listConversations
+                    s.data.listPreviewLines = d.listPreviewLines
+                    advanced = MailFilter()
+                }
+            } label: { Label("Default view", systemImage: "arrow.counterclockwise") }
         } label: {
-            Image(systemName: view.listFilter == .all && !advanced.isActive ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Image(systemName: "rectangle.grid.1x2")
         }
         .accessibilityLabel(Text("View options"))
     }

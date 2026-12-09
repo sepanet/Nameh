@@ -28,11 +28,32 @@ struct DictionarySource: Codable, Identifiable, Hashable {
         .init(name: "ویکی‌واژه", urlTemplate: "https://fa.wiktionary.org/wiki/{q}", language: "fa"),
         .init(name: "Cambridge", urlTemplate: "https://dictionary.cambridge.org/dictionary/english/{q}", language: "en"),
         .init(name: "Wiktionary", urlTemplate: "https://en.wiktionary.org/wiki/{q}", language: "*"),
+        .init(name: "Wort", urlTemplate: "https://wort.app/fa/woerterbuch/deutsch-persisch/{q}", language: "de"),
         .init(name: "Duden", urlTemplate: "https://www.duden.de/suchen/dudenonline/{q}", language: "de"),
         .init(name: "Larousse", urlTemplate: "https://www.larousse.fr/dictionnaires/francais/{q}", language: "fr"),
         .init(name: "RAE", urlTemplate: "https://dle.rae.es/{q}", language: "es"),
         .init(name: "Google Translate", urlTemplate: "https://translate.google.com/?sl=auto&tl=fa&text={q}", language: "*"),
     ]
+}
+
+extension DictionarySource {
+    /// Dictionaries added to the defaults in later versions; existing users get them once.
+    static let addedLater: Set<String> = ["https://wort.app/fa/woerterbuch/deutsch-persisch/{q}"]
+
+    /// Adds default dictionaries this user has never been offered (but not ones they removed after seeing them).
+    static func addNewDefaults(to list: inout [DictionarySource], seen: inout [String]) {
+        for (i, source) in defaults.enumerated() where !seen.contains(source.urlTemplate) {
+            seen.append(source.urlTemplate)
+            guard !list.contains(where: { $0.urlTemplate == source.urlTemplate }) else { continue }
+            // Next to the default that follows it, if the user still has that one.
+            let nextTemplate = defaults.dropFirst(i + 1).first?.urlTemplate
+            if let next = nextTemplate, let at = list.firstIndex(where: { $0.urlTemplate == next }) {
+                list.insert(source, at: at)
+            } else {
+                list.append(source)
+            }
+        }
+    }
 }
 
 // MARK: - Lookup coordination (selection → dictionary / translation sheet)

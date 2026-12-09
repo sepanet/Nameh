@@ -138,6 +138,13 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         return .edgeFree
     }
 
+    /// Speech rate setting for a language: right-to-left languages have their own.
+    static func rate(for lang: String) -> Double {
+        let code = String(lang.prefix(2)).lowercased()
+        let data = SettingsStore.shared.data
+        return ["fa", "ar", "ur", "ps"].contains(code) ? data.speechRateRTL : data.speechRate
+    }
+
     /// The language chosen by hand in Settings, if any.
     static var fixedLanguage: String? {
         let chosen = SettingsStore.shared.data.speechLanguage
@@ -175,7 +182,8 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             }
             let utterance = AVSpeechUtterance(string: sentence)
             utterance.voice = voice
-            utterance.rate = Float(SettingsStore.shared.data.speechRate) * AVSpeechUtteranceDefaultSpeechRate * 2
+            utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate,
+                                 Float(Self.rate(for: lang)) * AVSpeechUtteranceDefaultSpeechRate * 2)
             synthesizer.speak(utterance)
             return
         }
@@ -189,7 +197,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
                 let player = try AVAudioPlayer(data: data)
                 player.delegate = self
                 player.enableRate = true
-                player.rate = Float(0.6 + SettingsStore.shared.data.speechRate * 0.85)
+                player.rate = min(2, Float(0.6 + Self.rate(for: lang) * 0.85))
                 self.player = player
                 if !isPaused { player.play() }
                 prefetch(index + 1, engine: engine)
@@ -294,7 +302,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             guard !key.isEmpty, !region.isEmpty else {
                 throw MailError.auth(String(localized: "Add the Azure Speech key and region in Settings › Reading & accessibility."))
             }
-            let rate = await MainActor.run { Int((SettingsStore.shared.data.speechRate / 0.5 - 1) * 100) }
+            let rate = await MainActor.run { Int((Self.rate(for: lang) / 0.5 - 1) * 100) }
             let ssml = """
             <speak version="1.0" xml:lang="\(lang)"><voice name="\(azureVoice(lang))">\
             <prosody rate="\(rate >= 0 ? "+" : "")\(rate)%">\(text.htmlEscaped)</prosody></voice></speak>

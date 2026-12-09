@@ -307,6 +307,8 @@ struct MessageDetailView: View {
         }
     }
 
+    private var isDefaultView: Bool { bodyMode == nil && readingStyleRaw == 0 && !showTranslation && !showQuoted }
+
     private var sourceText: String { showTranslation ? (message.translatedText ?? "") : message.bodyText }
 
     /// The account's own name and address, so my messages sit on the other side in the conversation view.
@@ -591,6 +593,9 @@ struct MessageDetailView: View {
             Button { perform(.readingStyle) } label: {
                 Label("Switch reading style", systemImage: "textformat.size")
             }
+            if !isDefaultView {
+                Button { perform(.defaultView) } label: { Label("Default view", systemImage: "arrow.counterclockwise") }
+            }
             Button { perform(.essence) } label: {
                 Label(bodyMode == .essence ? "Show all" : "Just the point", systemImage: "scope")
             }
@@ -664,6 +669,14 @@ struct MessageDetailView: View {
         case .readingStyle:
             readingStyleRaw = readingStyle.next.rawValue
             toast = readingStyle.title
+        case .defaultView:
+            withAnimation {
+                bodyMode = nil
+                readingStyleRaw = 0
+                showTranslation = false
+                showQuoted = false
+            }
+            toast = String(localized: "Default view")
         case .essence: withAnimation { bodyMode = bodyMode == .essence ? nil : .essence }
         case .conversation: withAnimation { bodyMode = bodyMode == .conversation ? nil : .conversation }
         case .previous: if let m = neighbor(-1) { onNavigate(m) }
@@ -919,7 +932,7 @@ enum SettingsPage: Identifiable {
         case .summarize, .ai: .ai
         case .tags: .tags
         case .delete, .archive, .move: .undo
-        case .readingMode, .readingStyle, .essence, .conversation: .reading
+        case .readingMode, .readingStyle, .essence, .conversation, .defaultView: .reading
         case .reply, .replyAll, .forward: .signatures
         default: nil
         }

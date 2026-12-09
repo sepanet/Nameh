@@ -827,3 +827,21 @@
 "No crash reports yet." = "Aucun rapport de plantage.";
 "Share all" = "Tout partager";
 "iOS hands crash and freeze reports to Nameh the next time it starts, usually within a day. They stay on this iPhone until you share them, for example by e-mail to the developer. Crashes you sent from TestFlight (“Share” after a crash) go to App Store Connect › TestFlight › Crashes instead." = "iOS transmet les rapports de plantage et de blocage à Nameh au démarrage suivant, généralement sous un jour. Ils restent sur cet iPhone jusqu’à ce que vous les partagiez, par exemple par e-mail au développeur. Les plantages envoyés via TestFlight vont dans App Store Connect › TestFlight › Plantages.";
+
+/* 4.3 */
+"Speech rate – Persian and Arabic" = "Débit – persan et arabe";
+"Speech rate – other languages" = "Débit – autres langues";
+"Default view" = "Vue par défaut";
+"Filter:" = "Filtre :";
+"Looking in older e-mails…" = "Recherche dans les anciens e-mails…";
+"Remove filter" = "Retirer le filtre";
+"Week %@" = "Semaine %@";
+"%@ h" = "%@ h";
+" or " = " ou ";
+"Match" = "Correspondance";
+"Attachment" = "Pièce jointe";
+"Type a name or address" = "Saisissez un nom ou une adresse";
+"Every year" = "Toutes les années";
+"Months – drag across to pick a range" = "Mois – faites glisser pour choisir une période";
+"Weeks of the year" = "Semaines de l’année";
+"%lld e-mails loaded match" = "%lld e-mails chargés correspondent";

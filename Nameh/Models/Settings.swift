@@ -250,6 +250,8 @@ struct SettingsData: Codable, Equatable {
     var useMCPInAssistant = true
 
     var dictionarySources: [DictionarySource] = DictionarySource.defaults
+    /// Default dictionaries already offered to this user, so new ones are added once and removed ones stay removed.
+    var seenDictionaryDefaults: [String] = DictionarySource.defaults.map(\.urlTemplate)
     var listGroupBy: ListGrouping = .date
     var listConversations = true
     var listFilter: ListFilter = .all
@@ -266,6 +268,8 @@ struct SettingsData: Codable, Equatable {
         String(localized: "Waiting for"), String(localized: "Read later"),
     ]
     var speechRate: Double = 0.48
+    /// Persian, Arabic, Urdu and Pashto voices speak much slower, so they get their own rate.
+    var speechRateRTL: Double = 0.65
     var speechEngine: SpeechEngine = .automatic
     /// "auto" or a language code that every text is read in.
     var speechLanguage = "auto"
@@ -333,6 +337,9 @@ extension SettingsData {
         d.mcpServers = c.value(.mcpServers) ?? d.mcpServers
         d.useMCPInAssistant = c.value(.useMCPInAssistant) ?? d.useMCPInAssistant
         d.dictionarySources = c.value(.dictionarySources) ?? d.dictionarySources
+        d.seenDictionaryDefaults = c.value(.seenDictionaryDefaults)
+            ?? DictionarySource.defaults.map(\.urlTemplate).filter { !DictionarySource.addedLater.contains($0) }
+        DictionarySource.addNewDefaults(to: &d.dictionarySources, seen: &d.seenDictionaryDefaults)
         d.listGroupBy = c.value(.listGroupBy) ?? d.listGroupBy
         d.listConversations = c.value(.listConversations) ?? d.listConversations
         d.listFilter = c.value(.listFilter) ?? d.listFilter
@@ -344,6 +351,7 @@ extension SettingsData {
         d.syncTasksToReminders = c.value(.syncTasksToReminders) ?? d.syncTasksToReminders
         d.taskCategories = c.value(.taskCategories) ?? d.taskCategories
         d.speechRate = c.value(.speechRate) ?? d.speechRate
+        d.speechRateRTL = c.value(.speechRateRTL) ?? min(1.4, d.speechRate + 0.17)
         d.speechEngine = c.value(.speechEngine) ?? d.speechEngine
         d.speechLanguage = c.value(.speechLanguage) ?? d.speechLanguage
         d.azureSpeechRegion = c.value(.azureSpeechRegion) ?? d.azureSpeechRegion
@@ -514,6 +522,15 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
         case .translated: "Translated"
         }
     }
+    var titleText: String {
+        switch self {
+        case .all: String(localized: "All messages")
+        case .unread: String(localized: "Unread")
+        case .flagged: String(localized: "Flagged")
+        case .withNotes: String(localized: "With notes")
+        case .translated: String(localized: "Translated")
+        }
+    }
     var icon: String {
         switch self {
         case .all: "tray"
@@ -530,7 +547,7 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
 enum MessageAction: String, Codable, CaseIterable, Identifiable {
     case readAloud, readingMode, translate, summarize, flag, comments, markUnread, archive, delete, move, task, replyAll, forward
     case reply, ai, previous, next, tags, calendar, print
-    case readingStyle, essence, conversation
+    case readingStyle, essence, conversation, defaultView
     var id: String { rawValue }
 
     /// Tolerant: a button saved by a newer version is dropped instead of resetting the whole list.
@@ -564,6 +581,7 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .readingStyle: "Switch reading style"
         case .essence: "Just the point"
         case .conversation: "Conversation view"
+        case .defaultView: "Default view"
         }
     }
 
@@ -592,6 +610,7 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .readingStyle: "textformat.size"
         case .essence: "scope"
         case .conversation: "bubble.left.and.bubble.right"
+        case .defaultView: "arrow.counterclockwise"
         }
     }
 }

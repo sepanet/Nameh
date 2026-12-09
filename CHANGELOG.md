@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.3
+- Read aloud: separate speech rate for Persian/Arabic and for other languages.
+- Mail list filter redesigned: its own button; icon tiles; drag across months, weeks and hours to pick a range; presets for morning…night; sender suggestions only while typing; live count; a small "Filter: …" line under the title with ✕ to remove it. Older e-mails are fetched from the server until the filter's period is covered.
+- "Default view": in the list's view menu (resets arrangement, preview and filter) and as an e-mail button / ••• item (back to your reading settings and the normal layout).
+- Wort (German–Persian) added to the default dictionaries.
+
 ## 4.2
 - New e-mail buttons: "Switch reading style" (steps through Comfortable, Focus, Dyslexia-friendly, Large print and back to your own), "Just the point" (hides greeting, sign-off, signature, contact details and earlier messages) and "Conversation view" (a forwarded or replied chain as coloured chat boxes, one per person).
 - Mail list filter: attachments, notes, unread, flagged, tags, senders, week of the year, month, year, time of day and weekday; match all or any; active filters shown above the list.
