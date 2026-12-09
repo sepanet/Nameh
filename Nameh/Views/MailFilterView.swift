@@ -282,7 +282,7 @@ struct MailFilterSheet: View {
             .pickerStyle(.segmented)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
                 tile("Attachment", "paperclip", "paperclip", $filter.hasAttachments)
-                tile("Notes", "text.bubble", "text.bubble.fill", $filter.withNotes)
+                tile("Notes", "square.and.pencil", "square.and.pencil.circle.fill", $filter.withNotes)
                 tile("Unread", "envelope.badge", "envelope.badge.fill", $filter.unread)
                 tile("Flagged", "flag", "flag.fill", $filter.flagged)
                 tile("Tags", "tag", "tag.fill", $filter.tagged)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.3
+- Settings › Appearance › Buttons show: mostly icons, mostly titles, or icon with a small title where possible. Used by the e-mail bottom bar and floating bar, the composer and note editor bars, multiple selection, the Tasks/Notes/Reports switch and their top buttons.
+- New icons: personal notes on an e-mail are a paper and pencil, Translate is the speech-bubble "A文" symbol, Reading mode is a magnifier over text.
+- ••• menu of an e-mail: Reply with AI and Reply all with AI next to Forward with AI.
+- Swiping between e-mails never drops you back in the list; at the first or last e-mail it stays put (use the back button to leave).
+- After deleting, archiving or moving an e-mail the previous e-mail opens instead of the list. Choose previous, next or the list in the ••• menu (After deleting) or in Mail list & gestures.
+
 ## 5.2
 - Pictures: pictures sent inside an e-mail (not as links) are shown now; pictures from plain http addresses load too. In reading mode a small line says the e-mail has pictures and opens the original with one tap.
 - Reply and forward headers ("On … wrote:", "Forwarded message", From/Date/Subject/To) are written in the language of the e-mail itself (English, German, French, Spanish, Persian, Arabic), otherwise in English – no longer in the app's language.

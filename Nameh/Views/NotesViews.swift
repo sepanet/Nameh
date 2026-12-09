@@ -30,15 +30,26 @@ struct TasksAndNotesScreen: View {
 /// The "Tasks | Notes | Reports" switch.
 struct TasksNotesPicker: View {
     @Binding var section: String
+    @Environment(SettingsStore.self) private var settings
 
     var body: some View {
         Picker("Section", selection: $section) {
-            Text("Tasks").tag("tasks")
-            Text("Notes").tag("notes")
-            Text("Reports").tag("reports")
+            item("Tasks", "checklist").tag("tasks")
+            item("Notes", "note.text").tag("notes")
+            item("Reports", "chart.pie").tag("reports")
         }
         .pickerStyle(.segmented)
         .frame(maxWidth: 320)
+    }
+
+    /// A segment shows either an icon or a word, so "both" uses the word.
+    @ViewBuilder
+    private func item(_ title: LocalizedStringKey, _ icon: String) -> some View {
+        if settings.data.detailStyle == .icons {
+            Image(systemName: icon).accessibilityLabel(Text(title))
+        } else {
+            Text(title)
+        }
     }
 }
 
@@ -174,7 +185,7 @@ struct NotesScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showTrash = true } label: {
-                        Image(systemName: trashed.isEmpty ? "trash" : "trash.fill")
+                        Label("Deleted", systemImage: trashed.isEmpty ? "trash" : "trash.fill").labelStyle(.detail)
                     }
                     .accessibilityLabel(Text("Recently deleted"))
                 }
@@ -522,7 +533,7 @@ struct NoteEditorView: View {
             Button {
                 SpeechReader.shared.toggle(editor.plainText)
             } label: {
-                Image(systemName: SpeechReader.shared.isActive ? "stop.circle" : "speaker.wave.2")
+                Label(SpeechReader.shared.isActive ? "Stop" : "Listen", systemImage: SpeechReader.shared.isActive ? "stop.circle" : "speaker.wave.2")
             }
             .accessibilityLabel(Text("Read aloud"))
             Menu {
@@ -530,7 +541,7 @@ struct NoteEditorView: View {
                     Button(settings.languageName(code)) { translate(to: code) }
                 }
             } label: {
-                Image(systemName: "translate")
+                Label("Translate", systemImage: "translate")
             } primaryAction: {
                 translate(to: settings.data.translationTarget)
             }
@@ -538,9 +549,10 @@ struct NoteEditorView: View {
             aiMenu
             DictationButton(text: $dictated, size: 21)
             Spacer()
-            Button { editor.textView?.becomeFirstResponder() } label: { Image(systemName: "textformat") }
+            Button { editor.textView?.becomeFirstResponder() } label: { Label("Format", systemImage: "textformat") }
                 .accessibilityLabel(Text("Formatting"))
         }
+        .labelStyle(.detailStacked)
         .font(.system(size: 20))
         .foregroundStyle(theme.accent)
         .padding(.horizontal, 20)
@@ -566,7 +578,7 @@ struct NoteEditorView: View {
                 Label("Add a summary", systemImage: "text.badge.star")
             }
         } label: {
-            Image(systemName: "sparkles")
+            Label("AI", systemImage: "sparkles")
         }
         .accessibilityLabel(Text("AI"))
         .disabled(aiBusy)

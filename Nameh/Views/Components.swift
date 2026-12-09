@@ -396,3 +396,104 @@ struct PullToCloseMarker: View {
         .frame(height: 0)
     }
 }
+
+// MARK: - Icons, titles or both (Settings › Appearance › Buttons show)
+
+/// Shows a Label as the user prefers: icon only, title only, or icon and title.
+/// `stacked` puts a small title under the icon, for buttons in a bar.
+struct DetailLabelStyle: LabelStyle {
+    var stacked = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        DetailLabelBody(configuration: configuration, stacked: stacked)
+    }
+}
+
+private struct DetailLabelBody: View {
+    let configuration: LabelStyleConfiguration
+    let stacked: Bool
+    @Environment(SettingsStore.self) private var settings
+
+    var body: some View {
+        switch settings.data.detailStyle {
+        case .icons:
+            configuration.icon
+        case .text:
+            configuration.title
+                .font(stacked ? .caption.weight(.semibold) : .subheadline.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        case .both:
+            if stacked {
+                VStack(spacing: 2) {
+                    configuration.icon
+                    configuration.title
+                        .font(.system(size: 10, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+            } else {
+                HStack(spacing: 5) {
+                    configuration.icon
+                    configuration.title.lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
+extension LabelStyle where Self == DetailLabelStyle {
+    /// Icon, title or both, as chosen in Settings.
+    static var detail: DetailLabelStyle { DetailLabelStyle() }
+    /// The same, with the title under the icon (bars along the bottom).
+    static var detailStacked: DetailLabelStyle { DetailLabelStyle(stacked: true) }
+}
+
+// MARK: - Keep the system "swipe back" from closing a page
+
+/// Turns off the navigation controller's swipe-back gestures while the page is on screen,
+/// so a sideways swipe meant for "next / previous e-mail" never drops the user back in the list.
+private struct PopGestureBlocker: UIViewControllerRepresentable {
+    var blocked: Bool
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.blocked = blocked
+        controller.apply()
+    }
+
+    final class Controller: UIViewController {
+        var blocked = false
+        private weak var nav: UINavigationController?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            set(enabled: true)
+        }
+
+        func apply() {
+            if let n = navigationController { nav = n }
+            set(enabled: !blocked)
+        }
+
+        private func set(enabled: Bool) {
+            guard let nav else { return }
+            nav.interactivePopGestureRecognizer?.isEnabled = enabled
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) { nav.interactiveContentPopGestureRecognizer?.isEnabled = enabled }
+            #endif
+        }
+    }
+}
+
+extension View {
+    /// While `blocked`, swiping sideways does not go back to the previous screen (use the back button).
+    func blocksSwipeBack(_ blocked: Bool) -> some View {
+        background(PopGestureBlocker(blocked: blocked).frame(width: 0, height: 0).allowsHitTesting(false))
+    }
+}

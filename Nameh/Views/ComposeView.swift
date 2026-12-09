@@ -445,19 +445,19 @@ struct ComposeView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: settings.data.detailStyle == .icons ? 18 : 10) {
             aiMenu
             signatureMenu
-            Button { showPhotos = true } label: { Image(systemName: "photo") }
+            Button { showPhotos = true } label: { Label("Picture", systemImage: "photo") }
                 .accessibilityLabel(Text("Insert picture"))
-            Button { showFiles = true } label: { Image(systemName: "paperclip") }
+            Button { showFiles = true } label: { Label("File", systemImage: "paperclip") }
                 .accessibilityLabel(Text("Attach file"))
-            Button { editor.textView?.becomeFirstResponder() } label: { Image(systemName: "textformat") }
+            Button { editor.textView?.becomeFirstResponder() } label: { Label("Format", systemImage: "textformat") }
                 .accessibilityLabel(Text("Formatting"))
             Spacer()
             if let undoSnapshot {
                 Button { editor.restore(undoSnapshot); self.undoSnapshot = nil } label: {
-                    Image(systemName: "arrow.uturn.backward")
+                    Label("Undo", systemImage: "arrow.uturn.backward")
                 }
                 .accessibilityLabel(Text("Undo"))
             }
@@ -472,6 +472,7 @@ struct ComposeView: View {
             }
             .disabled(savingDraft || account == nil)
         }
+        .labelStyle(.detailStacked)
         .font(.system(size: 19))
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -504,7 +505,7 @@ struct ComposeView: View {
                 }
             } label: { Label("Translate to", systemImage: "translate") }
         } label: {
-            Image(systemName: "sparkles")
+            Label("AI", systemImage: "sparkles")
         }
         .accessibilityLabel(Text("AI"))
         .disabled(aiBusy)
@@ -555,7 +556,7 @@ struct ComposeView: View {
             Divider()
             Button { managingSignatures = true } label: { Label("Edit signatures…", systemImage: "pencil") }
         } label: {
-            Image(systemName: "signature")
+            Label("Signature", systemImage: "signature")
         }
         .accessibilityLabel(Text("Signature"))
         .sheet(isPresented: $managingSignatures) {

@@ -608,7 +608,8 @@ struct MessageListView: View {
                 Spacer()
                 if !settings.data.mailTags.isEmpty {
                     Menu { TagMenuItems(messages: items) } label: {
-                        Image(systemName: "tag").font(.system(size: 20))
+                        Label { Text("Tags") } icon: { Image(systemName: "tag").font(.system(size: 20)) }
+                            .labelStyle(.detailStacked)
                     }
                     .accessibilityLabel(Text("Tags"))
                     Spacer()
@@ -632,11 +633,10 @@ struct MessageListView: View {
 
     private func bulkButton(_ icon: String, _ label: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
         Button(role: role, action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 20))
-                Text(label).font(.caption2).lineLimit(1)
-            }
-            .frame(minWidth: 52)
+            Label { Text(label) } icon: { Image(systemName: icon).font(.system(size: 20)) }
+                .labelStyle(.detailStacked)
+                .frame(minWidth: 52, minHeight: 34)
+                .accessibilityLabel(Text(label))
         }
         .buttonStyle(.borderless)
         .tint(role == .destructive ? .red : theme.accent)
@@ -801,7 +801,7 @@ struct MessageRow: View {
                 if !message.liveComments.isEmpty || message.translatedText != nil {
                     HStack(spacing: 10) {
                         if !message.liveComments.isEmpty {
-                            Label { Text(message.liveComments.count, format: .number) } icon: { Image(systemName: "text.bubble") }
+                            Label { Text(message.liveComments.count, format: .number) } icon: { Image(systemName: "square.and.pencil") }
                         }
                         if message.translatedText != nil { Image(systemName: "translate") }
                     }

@@ -574,7 +574,7 @@ struct TasksScreen: View {
                     if editMode.isEditing {
                         Button("Done") { withAnimation { editMode = .inactive; selection = [] } }
                     } else {
-                        Button { showTrash = true } label: { Image(systemName: trashed.isEmpty ? "trash" : "trash.fill") }
+                        Button { showTrash = true } label: { Label("Deleted", systemImage: trashed.isEmpty ? "trash" : "trash.fill").labelStyle(.detail) }
                             .accessibilityLabel(Text("Recently deleted"))
                     }
                 }

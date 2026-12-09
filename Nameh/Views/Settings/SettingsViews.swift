@@ -15,8 +15,13 @@ struct SettingsScreen: View {
                 }
                 .listRowBackground(theme.surface)
 
-                Section("Appearance & reading") {
+                Section {
                     NavigationLink { ThemeSettingsView() } label: { Label("Themes", systemImage: "paintpalette") }
+                    Picker(selection: Binding(get: { settings.data.detailStyle }, set: { settings.data.detailStyle = $0 })) {
+                        ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        Label("Buttons show", systemImage: "square.grid.2x2")
+                    }
                     NavigationLink { ReadingSettingsView() } label: {
                         Label("Reading & accessibility", systemImage: "textformat.size")
                     }
@@ -26,6 +31,10 @@ struct SettingsScreen: View {
                     NavigationLink { MailListSettingsView() } label: {
                         Label("Mail list & gestures", systemImage: "hand.draw")
                     }
+                } header: {
+                    Text("Appearance & reading")
+                } footer: {
+                    Text("Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection).")
                 }
                 .listRowBackground(theme.surface)
 

@@ -344,11 +344,14 @@ struct MailListSettingsView: View {
                     Toggle("Reverse swipe direction", isOn: $s.data.reverseSwipe)
                 }
                 Toggle("Pull down far to go back to the list", isOn: $s.data.pullDownToClose)
+                Picker("After deleting an e-mail", selection: $s.data.afterRemoval) {
+                    ForEach(AfterRemoval.allCases) { Text($0.title).tag($0) }
+                }
                 Toggle("Keep the tab bar while reading", isOn: $s.data.tabBarInMessage)
             } header: {
                 Text("Gestures")
             } footer: {
-                Text("Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap.")
+                Text("Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list.")
             }
             .listRowBackground(theme.surface)
         }

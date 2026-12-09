@@ -985,3 +985,19 @@
 "Forward with AI" = "Reenviar con IA";
 "Writes a short note for the recipients, based on who they are and what you forward." = "Escribe una nota breve para los destinatarios, según quiénes son y lo que reenvías.";
 "Add the recipients first; the note is written as soon as you leave the To field." = "Añade primero los destinatarios; la nota se escribe al salir del campo «Para».";
+
+/* 5.3 */
+"Mostly icons" = "Sobre todo iconos";
+"Mostly titles" = "Sobre todo títulos";
+"Icon and title where possible" = "Icono y título cuando sea posible";
+"Buttons show" = "Los botones muestran";
+"Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection)." = "Los botones muestran: solo iconos, solo títulos o un icono con un título pequeño donde quepa (barras del correo, redacción, notas, selección múltiple).";
+"Back to the list" = "Volver a la lista";
+"After deleting" = "Después de eliminar";
+"After deleting an e-mail" = "Después de eliminar un correo";
+"Reply all with AI" = "Responder a todos con IA";
+"Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "Funciona en un correo abierto y en las notas. Tira hacia abajo en la parte superior hasta notar un toque. Mientras deslizar entre correos esté activado, un deslizamiento lateral nunca cierra el correo; usa el botón atrás. Tras eliminar, archivar o mover, se abre el correo anterior o siguiente en lugar de la lista.";
+"Listen" = "Escuchar";
+"Picture" = "Imagen";
+"File" = "Archivo";
+"Format" = "Formato";

@@ -985,3 +985,19 @@
 "Forward with AI" = "هدایت با هوش مصنوعی";
 "Writes a short note for the recipients, based on who they are and what you forward." = "بر اساس اینکه گیرنده‌ها چه کسانی هستند و چه چیزی را هدایت می‌کنید، یک یادداشت کوتاه برایشان می‌نویسد.";
 "Add the recipients first; the note is written as soon as you leave the To field." = "اول گیرنده‌ها را وارد کنید؛ وقتی از فیلد «به» بیرون بیایید یادداشت نوشته می‌شود.";
+
+/* 5.3 */
+"Mostly icons" = "بیشتر آیکون";
+"Mostly titles" = "بیشتر عنوان و متن";
+"Icon and title where possible" = "ترکیب آیکون و عنوان تا جای ممکن";
+"Buttons show" = "نمایش دکمه‌ها";
+"Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection)." = "نمایش دکمه‌ها: فقط آیکون، فقط عنوان، یا آیکون با عنوان کوچک هر جا جا باشد (نوارهای ایمیل، نوشتن، یادداشت‌ها، انتخاب چندتایی).";
+"Back to the list" = "برگشت به فهرست";
+"After deleting" = "بعد از حذف";
+"After deleting an e-mail" = "بعد از حذف ایمیل";
+"Reply all with AI" = "پاسخ به همه با هوش مصنوعی";
+"Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "در ایمیل باز و در یادداشت‌ها کار می‌کند. بالای صفحه را آن‌قدر پایین بکشید تا لرزش کوچکی حس کنید. وقتی کشیدن بین ایمیل‌ها روشن است، کشیدن به پهلو هیچ‌وقت ایمیل را نمی‌بندد؛ برای برگشت از دکمهٔ بازگشت استفاده کنید. بعد از حذف، بایگانی یا جابه‌جایی، به‌جای فهرست، ایمیل قبلی یا بعدی باز می‌شود.";
+"Listen" = "شنیدن";
+"Picture" = "عکس";
+"File" = "فایل";
+"Format" = "قالب";

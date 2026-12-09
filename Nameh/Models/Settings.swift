@@ -76,6 +76,32 @@ enum AppearanceMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How buttons in bars show themselves: icon only, words only, or both where there is room.
+enum DetailStyle: String, Codable, CaseIterable, Identifiable {
+    case icons, text, both
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .icons: "Mostly icons"
+        case .text: "Mostly titles"
+        case .both: "Icon and title where possible"
+        }
+    }
+}
+
+/// Where an open e-mail goes after it is deleted, archived or moved.
+enum AfterRemoval: String, Codable, CaseIterable, Identifiable {
+    case previous, next, list
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .previous: "Previous e-mail"
+        case .next: "Next e-mail"
+        case .list: "Back to the list"
+        }
+    }
+}
+
 // MARK: - Reading
 
 enum ReadingFont: String, Codable, CaseIterable, Identifiable {
@@ -306,6 +332,8 @@ struct SettingsData: Codable, Equatable {
     /// Gestures in an open e-mail or note.
     var swipeBetweenMessages = true
     var reverseSwipe = false
+    var detailStyle: DetailStyle = .icons
+    var afterRemoval: AfterRemoval = .previous
     var pullDownToClose = true
     /// iPhone: keep the app's tab bar visible while an e-mail is open.
     var tabBarInMessage = true
@@ -402,6 +430,8 @@ extension SettingsData {
         d.unreadMark = c.value(.unreadMark) ?? d.unreadMark
         d.swipeBetweenMessages = c.value(.swipeBetweenMessages) ?? d.swipeBetweenMessages
         d.reverseSwipe = c.value(.reverseSwipe) ?? d.reverseSwipe
+        d.detailStyle = c.value(.detailStyle) ?? d.detailStyle
+        d.afterRemoval = c.value(.afterRemoval) ?? d.afterRemoval
         d.pullDownToClose = c.value(.pullDownToClose) ?? d.pullDownToClose
         d.tabBarInMessage = c.value(.tabBarInMessage) ?? d.tabBarInMessage
         d.profileAboutMe = c.value(.profileAboutMe) ?? d.profileAboutMe
@@ -586,7 +616,7 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
         case .all: "tray"
         case .unread: "envelope.badge"
         case .flagged: "flag"
-        case .withNotes: "text.bubble"
+        case .withNotes: "square.and.pencil"
         case .translated: "translate"
         }
     }
@@ -638,11 +668,11 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .readAloud: "speaker.wave.2"
-        case .readingMode: "text.alignright"
+        case .readingMode: "text.magnifyingglass"
         case .translate: "translate"
         case .summarize: "text.badge.star"
         case .flag: "flag"
-        case .comments: "text.bubble"
+        case .comments: "square.and.pencil"
         case .markUnread: "envelope.badge"
         case .archive: "archivebox"
         case .delete: "trash"

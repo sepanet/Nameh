@@ -222,7 +222,7 @@ struct ReportsScreen: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if settings.data.journalAIParse {
-                        Button { describing = true } label: { Image(systemName: "text.bubble") }
+                        Button { describing = true } label: { Label("Describe my day", systemImage: "text.bubble").labelStyle(.detail) }
                             .accessibilityLabel(Text("Describe my day"))
                     }
                 }

@@ -985,3 +985,19 @@
 "Forward with AI" = "Mit KI weiterleiten";
 "Writes a short note for the recipients, based on who they are and what you forward." = "Schreibt eine kurze Notiz an die Empfänger – passend dazu, wer sie sind und was du weiterleitest.";
 "Add the recipients first; the note is written as soon as you leave the To field." = "Zuerst die Empfänger eintragen; die Notiz entsteht, sobald du das Feld „An“ verlässt.";
+
+/* 5.3 */
+"Mostly icons" = "Vor allem Symbole";
+"Mostly titles" = "Vor allem Beschriftungen";
+"Icon and title where possible" = "Symbol und Beschriftung, wo möglich";
+"Buttons show" = "Tasten zeigen";
+"Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection)." = "Tasten zeigen: nur Symbole, nur Beschriftungen oder ein Symbol mit kleiner Beschriftung, wo Platz ist (E-Mail-Leisten, Schreiben, Notizen, Mehrfachauswahl).";
+"Back to the list" = "Zurück zur Liste";
+"After deleting" = "Nach dem Löschen";
+"After deleting an e-mail" = "Nach dem Löschen einer E-Mail";
+"Reply all with AI" = "Allen mit KI antworten";
+"Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "Funktioniert in einer geöffneten E-Mail und in Notizen. Oben auf der Seite nach unten ziehen, bis du ein Tippen spürst. Solange das Wischen zwischen E-Mails an ist, schließt ein seitliches Wischen die E-Mail nie; nutze die Zurück-Taste. Nach Löschen, Archivieren oder Verschieben öffnet sich die vorige oder nächste E-Mail statt der Liste.";
+"Listen" = "Anhören";
+"Picture" = "Bild";
+"File" = "Datei";
+"Format" = "Format";

@@ -985,3 +985,19 @@
 "Forward with AI" = "Transférer avec l’IA";
 "Writes a short note for the recipients, based on who they are and what you forward." = "Écrit une courte note aux destinataires, selon qui ils sont et ce que vous transférez.";
 "Add the recipients first; the note is written as soon as you leave the To field." = "Ajoutez d’abord les destinataires ; la note est rédigée dès que vous quittez le champ « À ».";
+
+/* 5.3 */
+"Mostly icons" = "Surtout des icônes";
+"Mostly titles" = "Surtout des libellés";
+"Icon and title where possible" = "Icône et libellé si possible";
+"Buttons show" = "Les boutons affichent";
+"Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection)." = "Les boutons affichent : icônes seules, libellés seuls, ou une icône avec un petit libellé quand il y a la place (barres d’e-mail, rédaction, notes, sélection multiple).";
+"Back to the list" = "Retour à la liste";
+"After deleting" = "Après suppression";
+"After deleting an e-mail" = "Après la suppression d’un e-mail";
+"Reply all with AI" = "Répondre à tous avec l’IA";
+"Works in an open e-mail and in notes. Pull down at the top of the page until you feel a tap. While swiping between e-mails is on, a sideways swipe never closes the e-mail; use the back button. After deleting, archiving or moving, the previous or next e-mail opens instead of the list." = "Fonctionne dans un e-mail ouvert et dans les notes. Tirez vers le bas en haut de la page jusqu’à sentir un léger tapotement. Tant que le balayage entre e-mails est activé, un balayage latéral ne ferme jamais l’e-mail ; utilisez le bouton retour. Après suppression, archivage ou déplacement, l’e-mail précédent ou suivant s’ouvre au lieu de la liste.";
+"Listen" = "Écouter";
+"Picture" = "Image";
+"File" = "Fichier";
+"Format" = "Format";

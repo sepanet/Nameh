@@ -37,6 +37,7 @@ struct MessageDetailView: View {
     @State private var webHeight: CGFloat = 300
     @State private var allowImagesOnce = false
     @State private var showMove = false
+    @State private var moveTarget: MailMessage?
     @State private var showTags = false
     @State private var settingsPage: SettingsPage?
     @AppStorage("readingStyle") private var readingStyleRaw = 0
@@ -168,6 +169,8 @@ struct MessageDetailView: View {
         .coordinateSpace(name: "detailScroll")
         .pageSwipe(enabled: settings.data.swipeBetweenMessages, reverse: settings.data.reverseSwipe,
                    rtl: layoutDirection == .rightToLeft) { forward in perform(forward ? .next : .previous) }
+        // A sideways swipe moves between e-mails only; at the first or last one it stays put.
+        .blocksSwipeBack(settings.data.swipeBetweenMessages)
         .overlay {
             if showsFloatingBar {
                 DraggableDock(storageKey: "messageDock") { floatingBar }
@@ -185,7 +188,7 @@ struct MessageDetailView: View {
             if !message.hasBody || mail.attachments[message.uid] == nil { await mail.loadBody(message) }
         }
         .sheet(item: $composing) { ComposeView(context: $0) }
-        .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { onClose() } }
+        .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { go(to: moveTarget) } }
         .sheet(isPresented: $showComments) { CommentsSheet(message: message) }
         .sheet(isPresented: $showTags) { TagPickerSheet(message: message) }
         .sheet(item: $settingsPage) { page in
@@ -406,7 +409,7 @@ struct MessageDetailView: View {
         Button { showComments = true } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Label("Your notes", systemImage: "note.text").font(.caption.weight(.bold)).textCase(.uppercase)
+                    Label("Your notes", systemImage: "square.and.pencil").font(.caption.weight(.bold)).textCase(.uppercase)
                     Spacer()
                     Text(message.liveComments.count, format: .number).font(.caption.weight(.bold))
                 }
@@ -448,7 +451,7 @@ struct MessageDetailView: View {
         HStack(spacing: 0) {
             if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
                let inbox = mail.mailboxes[message.accountID]?.first(where: { $0.role == .inbox }) {
-                Button { mail.move(message, to: inbox.id); onClose() } label: {
+                Button { leave { mail.move(message, to: inbox.id) } } label: {
                     Label("Move to Inbox", systemImage: "tray.and.arrow.down")
                 }
                 .frame(maxWidth: .infinity)
@@ -464,10 +467,10 @@ struct MessageDetailView: View {
             } label: { Label("More", systemImage: "ellipsis.circle") }
             .frame(maxWidth: .infinity)
         }
-        .labelStyle(.iconOnly)
+        .labelStyle(.detailStacked)
         .font(.title3)
         .tint(theme.accent)
-        .frame(height: 50)
+        .frame(height: settings.data.detailStyle == .both ? 54 : 50)
         .padding(.horizontal, 8)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
@@ -520,6 +523,7 @@ struct MessageDetailView: View {
     private var aiMenuItems: some View {
         Button { summarize() } label: { Label("Summarize", systemImage: "text.badge.star") }
         Button { showReplyPrompt = true } label: { Label("Reply with AI", systemImage: "wand.and.stars") }
+        Button { replyWithAI(all: true) } label: { Label("Reply all with AI", systemImage: "wand.and.stars.inverse") }
         Button { forwardWithAI() } label: { Label("Forward with AI", systemImage: "arrowshape.turn.up.right.circle") }
         Button { extractTasks() } label: { Label("Find tasks", systemImage: "checklist") }
         Button { toggleTranslation() } label: { Label("Translate", systemImage: "translate") }
@@ -547,8 +551,8 @@ struct MessageDetailView: View {
             ForEach(floatingActions) { action in
                 if action == .ai {
                     actionButton(action, bar: .floating)
-                        .labelStyle(.iconOnly)
-                        .frame(width: 46, height: 46)
+                        .labelStyle(.detailStacked)
+                        .frame(width: floatingWidth, height: floatingHeight)
                 } else {
                     Menu {
                         if let page = SettingsPage.for(action) {
@@ -559,13 +563,21 @@ struct MessageDetailView: View {
                         }
                     } label: {
                         VStack(spacing: 1) {
-                            Image(systemName: icon(for: action))
+                            let style = settings.data.detailStyle
+                            if style != .text { Image(systemName: icon(for: action)) }
                             // Language-aware: shows which language the e-mail is in.
-                            if action == .translate, let lang = detectedLanguage, !showTranslation {
+                            if style == .icons, action == .translate, let lang = detectedLanguage, !showTranslation {
                                 Text(verbatim: String(lang.prefix(2)).uppercased()).font(.caption2.weight(.bold))
                             }
+                            if style != .icons {
+                                Text(title(for: action))
+                                    .font(.system(size: style == .text ? 11 : 9, weight: .semibold))
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                                    .minimumScaleFactor(0.7)
+                            }
                         }
-                        .frame(width: 46, height: 46)
+                        .frame(width: floatingWidth, height: floatingHeight)
                         .contentShape(Rectangle())
                     } primaryAction: {
                         perform(action)
@@ -584,6 +596,9 @@ struct MessageDetailView: View {
         .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
     }
 
+    private var floatingWidth: CGFloat { settings.data.detailStyle == .icons ? 46 : 62 }
+    private var floatingHeight: CGFloat { settings.data.detailStyle == .text ? 38 : 46 }
+
     @ViewBuilder
     private var moreMenu: some View {
         Section {
@@ -598,6 +613,12 @@ struct MessageDetailView: View {
             }
             Button { composing = .forward(message, account: mail.account(message.accountID)) } label: {
                 Label("Forward", systemImage: "arrowshape.turn.up.right")
+            }
+            Button { replyWithAI(all: false) } label: {
+                Label("Reply with AI", systemImage: "wand.and.stars")
+            }
+            Button { replyWithAI(all: true) } label: {
+                Label("Reply all with AI", systemImage: "wand.and.stars.inverse")
             }
             Button { forwardWithAI() } label: {
                 Label("Forward with AI", systemImage: "arrowshape.turn.up.right.circle")
@@ -623,7 +644,7 @@ struct MessageDetailView: View {
             Button {
                 Task { await calendar.requestAccess(); showEventEditor = true }
             } label: { Label("Add to calendar", systemImage: "calendar.badge.plus") }
-            Button { showComments = true } label: { Label("Add comment", systemImage: "text.bubble") }
+            Button { showComments = true } label: { Label("Add comment", systemImage: "square.and.pencil") }
             Button { printMessage() } label: { Label("Print", systemImage: "printer") }
             Button { showTags = true } label: { Label("Tags", systemImage: "tag") }
         }
@@ -650,7 +671,7 @@ struct MessageDetailView: View {
                 Button { bodyMode = effectiveMode == .reading ? .original : .reading } label: {
                     effectiveMode == .reading
                         ? Label("Original layout", systemImage: "doc.richtext")
-                        : Label("Reading mode", systemImage: "text.alignright")
+                        : Label("Reading mode", systemImage: "text.magnifyingglass")
                 }
             }
         }
@@ -659,12 +680,18 @@ struct MessageDetailView: View {
             if let boxes = mail.mailboxes[message.accountID], !boxes.isEmpty {
                 Menu {
                     ForEach(boxes.filter { $0.id != message.mailbox }) { box in
-                        Button { mail.move(message, to: box.id); onClose() } label: { box.title }
+                        Button { leave { mail.move(message, to: box.id) } } label: { box.title }
                     }
                 } label: { Label("Move to…", systemImage: "folder") }
             }
-            Button { mail.archive(message); onClose() } label: { Label("Archive", systemImage: "archivebox") }
-            Button(role: .destructive) { mail.delete(message); onClose() } label: { Label("Delete", systemImage: "trash") }
+            Button { leave { mail.archive(message) } } label: { Label("Archive", systemImage: "archivebox") }
+            Button(role: .destructive) { leave { mail.delete(message) } } label: { Label("Delete", systemImage: "trash") }
+            Picker(selection: Binding(get: { settings.data.afterRemoval }, set: { settings.data.afterRemoval = $0 })) {
+                ForEach(AfterRemoval.allCases) { Text($0.title).tag($0) }
+            } label: {
+                Label("After deleting", systemImage: "arrow.turn.down.right")
+            }
+            .pickerStyle(.menu)
         }
     }
 
@@ -673,10 +700,10 @@ struct MessageDetailView: View {
     private func icon(for action: MessageAction) -> String {
         switch action {
         case .flag: message.isFlagged ? "flag.fill" : "flag"
-        case .comments: message.liveComments.isEmpty ? "text.bubble" : "text.bubble.fill"
+        case .comments: message.liveComments.isEmpty ? "square.and.pencil" : "square.and.pencil.circle.fill"
         case .readAloud: SpeechReader.shared.isActive ? "stop.circle" : "speaker.wave.2"
-        case .readingMode: effectiveMode == .reading ? "doc.richtext" : "text.alignright"
-        case .translate: showTranslation ? "translate" : "character.bubble"
+        case .readingMode: effectiveMode == .reading ? "doc.richtext" : "text.magnifyingglass"
+        case .translate: "translate"
         case .essence: bodyMode == .essence ? "scope" : action.icon
         default: action.icon
         }
@@ -696,9 +723,9 @@ struct MessageDetailView: View {
         case .flag: mail.toggleFlag(message)
         case .comments: showComments = true
         case .markUnread: mail.setRead(message, false); onClose()
-        case .archive: mail.archive(message); onClose()
-        case .delete: mail.delete(message); onClose()
-        case .move: showMove = true
+        case .archive: leave { mail.archive(message) }
+        case .delete: leave { mail.delete(message) }
+        case .move: moveTarget = removalTarget(); showMove = true
         case .task:
             taskDraft = TaskDraft(title: message.subject, notes: String(message.bodyText.prefix(500)),
                                   sourceUID: message.uid, sourceSubject: message.subject)
@@ -815,6 +842,35 @@ struct MessageDetailView: View {
             catch { errorText = error.localizedDescription }
             busy = nil
         }
+    }
+
+    /// Opens the composer as a reply (to the sender or to everyone) with the "Write with AI" sheet open.
+    private func replyWithAI(all: Bool) {
+        errorText = nil
+        guard aiAccess() else { return }
+        var ctx = ComposeContext.reply(to: message, all: all, account: mail.account(message.accountID))
+        ctx.startWithAI = true
+        composing = ctx
+    }
+
+    /// The e-mail to show once this one leaves the list (delete, archive, move), as chosen in the menu.
+    private func removalTarget() -> MailMessage? {
+        switch settings.data.afterRemoval {
+        case .previous: neighbor(-1) ?? neighbor(1)
+        case .next: neighbor(1) ?? neighbor(-1)
+        case .list: nil
+        }
+    }
+
+    private func go(to target: MailMessage?) {
+        if let target { onNavigate(target) } else { onClose() }
+    }
+
+    /// Removes the e-mail from the list and opens the previous / next one instead of going back to the list.
+    private func leave(_ remove: () -> Void) {
+        let target = removalTarget()
+        remove()
+        go(to: target)
     }
 
     /// Opens the composer as a forward; the AI writes the note once the recipients are entered.
