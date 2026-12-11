@@ -8,16 +8,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Store from before tags, then the tags list, then the fix
+      - name: What stops a message row
         run: |
           cd ci-migration
-          sw_vers
-          for v in v1 v2 v3; do xcrun swiftc -parse-as-library -O $v.swift -o $v || exit 1; done
-          S="$RUNNER_TEMP/store.sqlite"
-          ./v1 "$S"
-          ./v2 "$S"
-          echo "--- v2 reading all (the old e-mail is expected to crash here):"
-          ./v2 "$S" read; echo "v2 exit code: $?"
-          echo "--- v3 (fix):"
-          ./v3 "$S"; echo "v3 exit code: $?"
-          ./v3 "$S"; echo "v3 second run exit code: $?"
+          xcrun swiftc -parse-as-library -O row.swift -o row || exit 1
+          for s in baseline delete-save delete body upsert upsert-other other-delete refetch-after-save; do
+            rm -rf "$RUNNER_TEMP/s"; mkdir -p "$RUNNER_TEMP/s"
+            ./row "$RUNNER_TEMP/s/store.sqlite" $s 2>&1 | grep -v '^$' | head -20; echo "exit $s: ${PIPESTATUS[0]}"
+          done
