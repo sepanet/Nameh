@@ -1,5 +1,8 @@
 # Changelog
 
+## 9.2
+- Mac: fixed a crash. When an e-mail was removed (deleted on the server and gone after a sync, or deleted here once the undo time was over) while its row was still in the list, the app could quit. Removed e-mails are now skipped in the list, in the open message, in a selection and while bodies load.
+
 ## 9.1
 - Reports, new entry – Simple: instead of morning / noon / evening chips there is a timeline from 7:00 to 19:00 with a clock knob; drag it to when you started, the coloured band shows how long it took. The days are now "Today", "1 d ago", "2 d ago", "3 d ago".
 - Medium: the same day chips; "Finished at" moves in steps of 5 minutes; a description and links.
