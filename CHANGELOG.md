@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.0
+- Microphone in every text field: new tasks (quick field and full form, title and notes), reports (quick field, start work, every entry form, Describe my day), the e-mail subject and body, comments, notes and the AI memory. Several fields can each have their own microphone; only the one you tapped records.
+- Settings › Microphone: switch the microphone on or off, pick the spoken language and see, for every language, whether the device recognises it itself or the AI does it. "Use AI for other languages" is only for languages the iPhone, iPad or Mac cannot recognise (for example Persian); without an OpenAI or Groq key the microphone stays off for them, and Settings says so.
+- The keyboard no longer gets stuck: tapping anywhere outside the text you are typing (for example on empty space in New task or Reports) closes it, and lists close it when you scroll. The tab bar is reachable again without restarting the app.
+- Reports: Start work. Say what you are working on and a timer starts – several can run at once. It shows at the top of Reports, on the lock screen and in the Dynamic Island; End stamps the end time and logs the entry (with a quick Edit). Tapping the Live Activity opens Reports.
+- Tasks and Reports have a floating bar too. Choose its buttons in Settings › Tasks & Reports (or hold any of its buttons): new task / entry, start work, search, suggestions, select, recently deleted, describe my day, settings.
+- Search in Tasks and Reports (also in their floating bars), in titles, notes and descriptions; Persian ی/ک spellings are found either way.
+- Tasks: the completed list no longer grows forever – it shows the 15 most recent; older ones are on their own page, month by month, with search.
+- Settings › Reports (and Tasks & Reports): "Finished tasks go into Reports" logs every task you tick off as a report entry linked to the task.
+- Mail: "Add to tasks" and "Add to report" buttons (top bar on iPhone and iPad, the bar above the e-mail on the Mac, and the ••• menu). Add to report opens a new entry with the e-mail linked.
+- Settings › AI providers: AI on or off per section – Mail, Tasks, Reports, Calendar, Notes. Off means no AI buttons or suggestions there and the AI does not read it.
+- Settings › AI providers: summary language – e-mail summaries in a language of their own, e.g. an English app with Persian summaries.
+- Mac: the window toolbar and the bar above an open e-mail are edited in Settings › Toolbar & shortcuts – add, remove and move buttons with plain buttons (no dragging); changes show at once.
+- Mac: lists no longer turn grey and blurred while scrolling.
+- Mac: more protection against the crash when an e-mail disappears while it is shown (tags, comments, technical details, move and filter sheets now check that it still exists).
+- Builds use the newest Xcode on the build machines (iOS 27 SDK), as Apple requires from April 2027.
+
 ## 9.2
 - Mac: fixed a crash. When an e-mail was removed (deleted on the server and gone after a sync, or deleted here once the undo time was over) while its row was still in the list, the app could quit. Removed e-mails are now skipped in the list, in the open message, in a selection and while bodies load.
 
