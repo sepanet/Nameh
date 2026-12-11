@@ -151,6 +151,7 @@ struct ReportsScreen: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @Environment(\.calendar) private var cal
+    @Environment(CalendarService.self) private var calendarStore
     @Environment(\.modelContext) private var context
     @Query(sort: \JournalEntry.start) private var entries: [JournalEntry]
     @AppStorage("reports.period") private var periodRaw = ReportPeriod.week.rawValue
@@ -244,10 +245,10 @@ struct ReportsScreen: View {
             }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
             .sheet(item: $editing) { entry in
-                JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings)
+                JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings).environment(calendarStore)
             }
             .sheet(isPresented: $creating) {
-                ReportEntrySheet().environment(\.theme, theme).environment(settings)
+                ReportEntrySheet().environment(\.theme, theme).environment(settings).environment(calendarStore)
             }
             .alert("Time spent", isPresented: $askMinutes) {
                 TextField("Minutes, e.g. 45 or 1.5h", text: $customMinutes)
@@ -566,6 +567,10 @@ struct ReportsScreen: View {
                                     .font(.caption).foregroundStyle(theme.secondaryText)
                             }
                             Spacer(minLength: 0)
+                            if !entry.linksJSON.isEmpty || !entry.note.isEmpty {
+                                Image(systemName: entry.linksJSON.isEmpty ? "text.alignleft" : "link")
+                                    .font(.caption).foregroundStyle(theme.secondaryText)
+                            }
                         }
                         .contentShape(Rectangle())
                     }
@@ -656,14 +661,27 @@ struct JournalEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var note = ""
+    @State private var links: [ReportLink] = []
     @State private var category: UUID?
+    @State private var day: Date
     @State private var start: Date
     @State private var end: Date
 
     init(entry: JournalEntry?, start: Date) {
         self.entry = entry
-        _start = State(initialValue: entry?.start ?? start)
+        let s = entry?.start ?? start
+        _day = State(initialValue: s)
+        _start = State(initialValue: s)
         _end = State(initialValue: entry?.end ?? max(start.addingTimeInterval(1800), min(.now, start.addingTimeInterval(3600))))
+    }
+
+    /// The day with the start and end times; an end before the start is on the next day.
+    private var span: (start: Date, end: Date) {
+        let base = Calendar.current.startOfDay(for: day)
+        let s = base.addingTimeInterval(Double(ReportEntrySheet.minuteOfDay(start)) * 60)
+        var e = base.addingTimeInterval(Double(ReportEntrySheet.minuteOfDay(end)) * 60)
+        if e <= s { e = e.addingTimeInterval(86400) }
+        return (s, e)
     }
 
     var body: some View {
@@ -681,16 +699,23 @@ struct JournalEditor: View {
                 }
                 .listRowBackground(theme.surface)
                 Section {
-                    DatePicker("Starts", selection: $start)
-                    DatePicker("Ends", selection: $end, in: start...)
-                    Text(verbatim: settings.durationText(minutes: end.timeIntervalSince(start) / 60))
-                        .foregroundStyle(theme.secondaryText)
+                    StepDateRow(title: "Day", date: $day, mode: .date)
+                    StepDateRow(title: "Starts", date: $start)
+                    StepDateRow(title: "Ends", date: $end)
+                } footer: {
+                    Text(verbatim: settings.durationText(minutes: span.end.timeIntervalSince(span.start) / 60))
                 }
                 .listRowBackground(theme.surface)
-                Section("Note") {
-                    TextField("Optional", text: $note, axis: .vertical).lineLimit(2...6)
+                Section("Description") {
+                    TextField("Optional", text: $note, axis: .vertical)
+                        .lineLimit(2...8)
+                        .environment(\.layoutDirection, note.isRTL ? .rightToLeft : .leftToRight)
                 }
                 .listRowBackground(theme.surface)
+                ReportLinksSection(links: $links, around: span.start, open: entry == nil ? nil : { link in
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { link.open() }
+                })
                 if let entry {
                     Section {
                         Button("Delete entry", role: .destructive) {
@@ -715,18 +740,20 @@ struct JournalEditor: View {
                 guard let entry else { return }
                 title = entry.title
                 note = entry.note
+                links = entry.links
                 category = entry.categoryID
             }
-            .onChange(of: start) { _, new in if end <= new { end = new.addingTimeInterval(1800) } }
         }
     }
 
     private func save() {
-        let target = entry ?? JournalEntry(start: start, end: end, title: title.trimmed)
+        let span = span
+        let target = entry ?? JournalEntry(start: span.start, end: span.end, title: title.trimmed)
         target.title = title.trimmed
         target.note = note.trimmed
-        target.start = start
-        target.end = max(end, start)
+        target.links = links
+        target.start = span.start
+        target.end = span.end
         target.categoryID = category ?? settings.data.journalCategories.first?.id
         if entry == nil { context.insert(target) }
         try? context.save()

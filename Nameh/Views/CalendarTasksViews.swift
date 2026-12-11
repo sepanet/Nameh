@@ -656,6 +656,8 @@ struct TasksScreen: View {
     @State private var newTitle = ""
     @State private var editing: TaskDraft?
     @State private var showDone = false
+    @State private var showCancelled = false
+    @State private var reporting: ReportPrefill?
     @State private var filter: TaskFilter = .all
     @State private var selection = Set<UUID>()
     @State private var editMode: EditMode = .inactive
@@ -682,7 +684,13 @@ struct TasksScreen: View {
     private var open: [TaskItem] {
         live.filter { !$0.isDone && matches($0) }.sorted(by: Self.hotterFirst)
     }
-    private var done: [TaskItem] { live.filter { $0.isDone && matches($0) } }
+    /// Finished tasks, the last finished first; cancelled ones (double-tap) have their own list.
+    private var done: [TaskItem] { finished(live.filter { $0.isDone && !$0.isCancelled && matches($0) }) }
+    private var cancelled: [TaskItem] { finished(live.filter { $0.isCancelled && matches($0) }) }
+
+    private func finished(_ list: [TaskItem]) -> [TaskItem] {
+        list.sorted { ($0.completedAt ?? $0.createdAt) > ($1.completedAt ?? $1.createdAt) }
+    }
 
     private static func hotterFirst(_ a: TaskItem, _ b: TaskItem) -> Bool {
         if a.priority != b.priority { return a.priority > b.priority }
@@ -730,6 +738,17 @@ struct TasksScreen: View {
                             Label("Delete completed tasks", systemImage: "trash")
                         }
                     } header: { Text("Completed") }
+                    .listRowBackground(theme.surface)
+                }
+
+                if !cancelled.isEmpty {
+                    Section(isExpanded: $showCancelled) {
+                        ForEach(cancelled) { row($0).tag($0.id) }
+                            .onDelete { delete(cancelled, at: $0) }
+                        Button(role: .destructive) { remove(cancelled) } label: {
+                            Label("Delete cancelled tasks", systemImage: "trash")
+                        }
+                    } header: { Text("Cancelled") }
                     .listRowBackground(theme.surface)
                 }
             }
@@ -791,11 +810,17 @@ struct TasksScreen: View {
             }
             .toolbar(editMode.isEditing ? .hidden : .automatic, for: .tabBar)
             .sheet(item: $editing) { TaskEditorSheet(draft: $0) }
+            .sheet(item: $reporting) { prefill in
+                ReportEntrySheet(prefill: prefill)
+                    .environment(\.theme, theme)
+                    .environment(settings)
+                    .environment(calendar)
+            }
             .onChange(of: NotificationRouter.shared.taskID, initial: true) { _, id in
                 guard let id else { return }
                 NotificationRouter.shared.taskID = nil
                 if let task = tasks.first(where: { $0.id == id }) {
-                    if task.isDone { showDone = true }
+                    if task.isCancelled { showCancelled = true } else if task.isDone { showDone = true }
                     filter = .all
                     editing = TaskDraft(editing: task)
                 }
@@ -862,15 +887,25 @@ struct TasksScreen: View {
                     .italic(task.isCancelled)
                     .foregroundStyle(task.isDone || (sizeByImportance && task.heat < 0.15) ? theme.secondaryText : theme.text)
                 HStack(spacing: 10) {
-                    if task.isCancelled {
-                        Label("Cancelled", systemImage: "xmark").foregroundStyle(theme.secondaryText)
-                    }
-                    if let due = task.dueDate {
+                    if let due = task.dueDate, !task.isDone {
                         Label(settings.format(due), systemImage: "calendar")
-                            .foregroundStyle(due < .now && !task.isDone ? .red : theme.secondaryText)
+                            .foregroundStyle(due < .now ? .red : theme.secondaryText)
                     }
                 }
                 .font(.caption)
+                if task.isDone {
+                    // Finished tasks: when they were added and when they were done or cancelled.
+                    let short = settings.dateStyle.day().month(.abbreviated)
+                    HStack(spacing: 10) {
+                        Label(task.createdAt.formatted(short), systemImage: "plus.circle")
+                        if let at = task.completedAt {
+                            Label(at.formatted(short), systemImage: task.isCancelled ? "xmark.circle" : "checkmark.circle")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
+                    .accessibilityElement(children: .combine)
+                }
                 if let subject = task.sourceSubject {
                     if let uid = task.sourceMessageUID, let url = URL(string: DeepLink.mail(uid, subject: task.sourceSubject)) {
                         // Tapping the e-mail line opens the e-mail; the rest of the row opens the task.
@@ -911,6 +946,7 @@ struct TasksScreen: View {
                     }
                 }
             } label: { Label("Importance", systemImage: "flame") }
+            Button { reporting = Self.prefill(task) } label: { Label("Add to report", systemImage: "chart.pie") }
             Button(role: .destructive) { remove([task]) } label: { Label("Delete", systemImage: "trash") }
         }
     }
@@ -935,24 +971,36 @@ struct TasksScreen: View {
         }
     }
 
+    /// A task as a report entry: its title, its notes as the description, and links to it and its e-mail.
+    static func prefill(_ task: TaskItem) -> ReportPrefill {
+        var links = [ReportLink(kind: .task, ref: task.id.uuidString, title: task.title, date: task.completedAt ?? task.dueDate)]
+        if let uid = task.sourceMessageUID {
+            links.append(ReportLink(kind: .email, ref: uid, title: task.sourceSubject ?? String(localized: "E-mail")))
+        }
+        return ReportPrefill(title: task.title, note: task.notes, links: links, end: task.completedAt ?? .now)
+    }
+
     private func toggle(_ task: TaskItem) {
         withAnimation {
             if task.isDone || task.isCancelled {
                 task.isDone = false
                 task.isCancelled = false
+                task.completedAt = nil
             } else {
                 task.isDone = true
+                task.completedAt = .now
             }
         }
         if let id = task.reminderID { calendar.setReminder(id: id, completed: task.isDone) }
         try? context.save()
     }
 
-    /// Double-tap: the task will not be done, but stays in the list of finished tasks.
+    /// Double-tap: the task will not be done; it moves to the list of cancelled tasks.
     private func cancel(_ task: TaskItem) {
         withAnimation {
             task.isCancelled = true
             task.isDone = true
+            task.completedAt = .now
         }
         if let id = task.reminderID { calendar.setReminder(id: id, completed: true) }
         try? context.save()

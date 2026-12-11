@@ -50,6 +50,7 @@ struct BackupFile: Codable {
         var start, end: Date
         var title, note: String
         var categoryID: UUID?
+        var links: String? = nil
     }
 
     struct AccountRecord: Codable {
@@ -72,6 +73,7 @@ struct BackupFile: Codable {
         var category: String
         var isCancelled: Bool? = nil
         var importance: Double? = nil
+        var completedAt: Date? = nil
     }
 
     struct CommentRecord: Codable {
@@ -177,7 +179,7 @@ final class BackupService {
             tasks: tasks.map {
                 .init(id: $0.id, title: $0.title, notes: $0.notes, dueDate: $0.dueDate, isDone: $0.isDone, priority: $0.priority,
                       createdAt: $0.createdAt, sourceMessageUID: $0.sourceMessageUID, sourceSubject: $0.sourceSubject, category: $0.category,
-                      isCancelled: $0.isCancelled ? true : nil, importance: $0.importance)
+                      isCancelled: $0.isCancelled ? true : nil, importance: $0.importance, completedAt: $0.completedAt)
             },
             messages: messages.map { m in
                 let full = pop3.contains(m.accountID)
@@ -198,7 +200,8 @@ final class BackupService {
                   createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned, folder: $0.folder.isEmpty ? nil : $0.folder)
         }
         file.journal = ((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map {
-            .init(id: $0.id, start: $0.start, end: $0.end, title: $0.title, note: $0.note, categoryID: $0.categoryID)
+            .init(id: $0.id, start: $0.start, end: $0.end, title: $0.title, note: $0.note, categoryID: $0.categoryID,
+                  links: $0.linksJSON.isEmpty ? nil : $0.linksJSON)
         }
         return file
     }
@@ -316,6 +319,7 @@ final class BackupService {
                 t.title = r.title; t.notes = r.notes; t.dueDate = r.dueDate; t.isDone = r.isDone; t.priority = r.priority
                 t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category; t.isCancelled = r.isCancelled ?? false
                 if let v = r.importance { t.importance = v }
+                if let v = r.completedAt { t.completedAt = v }
             }
             let notes = Dictionary(((try? context.fetch(FetchDescriptor<Note>())) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for r in file.notes ?? [] {
@@ -334,6 +338,7 @@ final class BackupService {
             for r in file.journal ?? [] where !entries.contains(r.id) {
                 let e = JournalEntry(start: r.start, end: r.end, title: r.title, note: r.note, categoryID: r.categoryID)
                 e.id = r.id
+                e.linksJSON = r.links ?? ""
                 context.insert(e)
             }
         }

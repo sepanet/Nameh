@@ -422,8 +422,9 @@ struct RootView: View {
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
-            go(new, section: new == .tasks ? "tasks" : nil)
-            if new == .tasks && !Platform.isMac { router.openSuggestions = false }
+            go(new, section: router.tabSection ?? (new == .tasks ? "tasks" : nil))
+            if new == .tasks && !Platform.isMac && router.tabSection != "notes" { router.openSuggestions = false }
+            router.tabSection = nil
             if new == .mail && !router.keepMailbox { mail.selection = .allInboxes }
             router.keepMailbox = false
             router.tab = nil

@@ -274,6 +274,12 @@ struct NotesScreen: View {
                                onClose: { opened = nil })
                     .id(note.id)
             }
+            .onChange(of: NotificationRouter.shared.noteID, initial: true) { _, id in
+                // A link to a note (from a report entry) opens it.
+                guard let id else { return }
+                NotificationRouter.shared.noteID = nil
+                if let note = notes.first(where: { $0.id == id && $0.deletedAt == nil }) { opened = note }
+            }
             .onChange(of: opened) { old, _ in
                 // A note left empty is not kept.
                 if let old, old.plainText.trimmed.isEmpty, old.title.trimmed.isEmpty, old.content == nil || old.plainText.isEmpty {

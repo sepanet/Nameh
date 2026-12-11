@@ -76,18 +76,12 @@ enum DayPart: Int, CaseIterable, Identifiable {
     }
 }
 
-/// The days a simple entry can be on, as days before today.
+/// The days an entry can be on, as days before today: today, then "1 d ago" … "3 d ago".
 enum ReportDay {
-    static let simple = [0, 1, 2, 7]
-    static let medium = [0, 1, 2]
+    static let choices = [0, 1, 2, 3]
 
     static func title(_ offset: Int) -> String {
-        switch offset {
-        case 0: return String(localized: "Today")
-        case 1: return String(localized: "Yesterday")
-        case 2: return String(localized: "Day before yesterday")
-        default: return String(localized: "Last week")
-        }
+        offset == 0 ? String(localized: "Today") : String(localized: "\(offset) d ago")
     }
 }
 
@@ -258,8 +252,19 @@ enum ReportTextParser {
 
 // MARK: - New entry
 
-/// A new report entry in one of three modes: simple (day and part of the day), medium (day, end time, duration)
-/// or detailed (exact start and end, note). The floating button switches the mode; the choice is kept.
+/// Values a new entry starts with (for example a task added to the report).
+struct ReportPrefill: Identifiable {
+    var id = UUID()
+    var title: String
+    var note = ""
+    var links: [ReportLink] = []
+    /// When it ended.
+    var end = Date()
+}
+
+/// A new report entry in one of three modes. Simple: the day and a timeline to drag the start on, plus how long.
+/// Medium: the day, when it finished (five-minute steps), how long, a description and links.
+/// Detailed: day, start and end, a description and links. The floating button switches the mode; the choice is kept.
 struct ReportEntrySheet: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
@@ -267,16 +272,24 @@ struct ReportEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query(ReportEntrySheet.recentDescriptor) private var recent: [JournalEntry]
     @AppStorage("reports.entryMode") private var modeRaw = ReportEntryMode.simple.rawValue
-    @AppStorage("reports.lastMinutes") private var minutes = 30
-    @State private var title = ""
-    @State private var note = ""
+    private let prefilled: Bool
+    @State private var minutes: Int
+    @State private var title: String
+    @State private var titleEdited = false
+    @State private var note: String
+    @State private var links: [ReportLink]
     @State private var category: UUID?
     @State private var categoryTouched = false
-    @State private var dayOffset = 0
-    @State private var part: DayPart = .now
-    @State private var endTime = Date()
-    @State private var start = Date().addingTimeInterval(-1800)
-    @State private var end = Date()
+    @State private var dayOffset: Int
+    /// Simple: when it started, in minutes after midnight.
+    @State private var startMinute: Int
+    @State private var sliderTouched = false
+    /// Medium: when it finished.
+    @State private var endTime: Date
+    /// Detailed: the day, start and end.
+    @State private var day: Date
+    @State private var startTime: Date
+    @State private var finishTime: Date
     @State private var understood = ReportTextParser.Result()
     @State private var customOpen = false
     @State private var customText = ""
@@ -288,8 +301,39 @@ struct ReportEntrySheet: View {
         return d
     }
 
+    init(prefill: ReportPrefill? = nil) {
+        let cal = Calendar.current
+        let now = Date.now
+        let end = StepDatePicker.rounded(min(prefill?.end ?? now, now))
+        let length = (UserDefaults.standard.object(forKey: "reports.lastMinutes") as? Int) ?? 30
+        let offset = max(0, cal.dateComponents([.day], from: cal.startOfDay(for: end), to: cal.startOfDay(for: now)).day ?? 0)
+        prefilled = prefill != nil
+        _minutes = State(initialValue: length)
+        _title = State(initialValue: prefill?.title ?? "")
+        _note = State(initialValue: prefill?.note ?? "")
+        _links = State(initialValue: prefill?.links ?? [])
+        _dayOffset = State(initialValue: offset)
+        _startMinute = State(initialValue: max(0, Self.minuteOfDay(end) - length))
+        _endTime = State(initialValue: end)
+        _day = State(initialValue: end)
+        _startTime = State(initialValue: max(cal.startOfDay(for: end), end.addingTimeInterval(-Double(length) * 60)))
+        _finishTime = State(initialValue: end)
+    }
+
     private var mode: ReportEntryMode { ReportEntryMode(rawValue: modeRaw) ?? .simple }
-    private var cleanTitle: String { ReportTextParser.parse(title).title }
+    /// The title without what the text parser took out of it ("2h", "yesterday" …); a given title stays as it is.
+    private var cleanTitle: String { titleEdited ? ReportTextParser.parse(title).title : title.trimmed }
+
+    static func minuteOfDay(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+
+    private func date(_ dayOffset: Int, minute: Int) -> Date {
+        let cal = Calendar.current
+        let base = cal.date(byAdding: .day, value: -dayOffset, to: cal.startOfDay(for: .now)) ?? .now
+        return base.addingTimeInterval(Double(minute) * 60)
+    }
 
     var body: some View {
         NavigationStack {
@@ -302,12 +346,15 @@ struct ReportEntrySheet: View {
                 } else {
                     detailedWhen
                 }
-                durationSection
-                if mode == .detailed {
-                    Section("Note") {
-                        TextField("Optional", text: $note, axis: .vertical).lineLimit(2...6)
+                if mode != .detailed { durationSection }
+                if mode != .simple {
+                    Section("Description") {
+                        TextField("Optional", text: $note, axis: .vertical)
+                            .lineLimit(2...8)
+                            .environment(\.layoutDirection, note.isRTL ? .rightToLeft : .leftToRight)
                     }
                     .listRowBackground(theme.surface)
+                    ReportLinksSection(links: $links, around: interval(for: mode).start)
                 }
                 Color.clear.frame(height: 50).listRowBackground(Color.clear)
             }
@@ -321,21 +368,17 @@ struct ReportEntrySheet: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) { modeButton.padding(18) }
-            .onChange(of: title) { _, new in understand(new) }
-            .onChange(of: modeRaw) { old, new in
-                // The detailed mode starts from the time the other mode would have logged.
-                if new == ReportEntryMode.detailed.rawValue {
-                    let span = interval(for: ReportEntryMode(rawValue: old) ?? .simple)
-                    start = span.start
-                    end = span.end
-                }
+            .onChange(of: title) { _, new in
+                titleEdited = true
+                understand(new)
+            }
+            .onChange(of: modeRaw) { old, _ in
+                // The new mode starts from the time the previous one would have logged.
+                adopt(interval(for: ReportEntryMode(rawValue: old) ?? .simple))
             }
             .onAppear {
-                if mode == .detailed {
-                    end = .now
-                    start = end.addingTimeInterval(-Double(minutes) * 60)
-                }
-                titleFocused = true
+                if category == nil, let guess = ReportTiming.guessCategory(title, in: Array(recent)) { category = guess }
+                if !prefilled { titleFocused = true }
             }
         }
     }
@@ -354,7 +397,7 @@ struct ReportEntrySheet: View {
                     .font(.caption)
                     .foregroundStyle(theme.accent)
             }
-            let often = habits
+            let often = prefilled ? [] : habits
             if !often.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -410,11 +453,11 @@ struct ReportEntrySheet: View {
     private var modeHint: String {
         switch mode {
         case .simple:
-            return String(localized: "Simple: what, which day, which part of the day. Tip: “gym 2h yesterday evening” fills everything in.")
+            return String(localized: "Simple: what, which day, and drag the clock to when it started. Tip: “gym 2h yesterday evening” fills everything in.")
         case .medium:
-            return String(localized: "Medium: the day, when you finished and how long it took.")
+            return String(localized: "Medium: the day, when you finished and how long it took, with a description and links.")
         case .detailed:
-            return String(localized: "Detailed: exact start and end, and a note.")
+            return String(localized: "Detailed: day, start and end, with a description and links.")
         }
     }
 
@@ -428,80 +471,101 @@ struct ReportEntrySheet: View {
 
     // MARK: When
 
+    private var dayChips: some View {
+        var days = ReportDay.choices
+        if !days.contains(dayOffset) { days.append(dayOffset) }
+        return chipRow(days.map { ChipItem(id: $0, text: ReportDay.title($0)) }, selected: dayOffset) { dayOffset = $0 }
+    }
+
+    /// Morning to evening; wider when the chosen time or now lies outside.
+    private var timelineRange: (lower: Int, upper: Int) {
+        var lower = 7 * 60, upper = 19 * 60
+        lower = min(lower, (startMinute / 60) * 60)
+        upper = max(upper, Int((Double(startMinute + minutes) / 60).rounded(.up)) * 60)
+        if dayOffset == 0 { upper = max(upper, Int((Double(Self.minuteOfDay(.now)) / 60).rounded(.up)) * 60) }
+        return (lower, min(upper, 24 * 60))
+    }
+
     private var simpleWhen: some View {
         Section {
-            chipRow(ReportDay.simple.map { ChipItem(id: $0, text: ReportDay.title($0)) }, selected: dayOffset) { dayOffset = $0 }
-            let parts = DayPart.allCases.filter { $0 != .now || dayOffset == 0 }
-            chipRow(parts.map { ChipItem(id: $0.rawValue, text: $0.title, icon: $0.icon) }, selected: shownPart.rawValue) {
-                part = DayPart(rawValue: $0) ?? .now
+            dayChips
+            let range = timelineRange
+            VStack(alignment: .leading, spacing: 8) {
+                Label {
+                    Text(verbatim: spanText(short: true)).font(.headline)
+                } icon: {
+                    Image(systemName: "clock")
+                }
+                .foregroundStyle(theme.text)
+                TimelineSlider(start: $startMinute, length: minutes, lower: range.lower, upper: range.upper,
+                               latestEnd: dayOffset == 0 ? Self.minuteOfDay(.now) : nil,
+                               hourLabel: { h in date(0, minute: h * 60).formatted(settings.dateStyle.hour()) },
+                               onTouch: { sliderTouched = true })
             }
+            .padding(.vertical, 4)
         } header: {
             Text("When")
-        } footer: {
-            Text(verbatim: spanText)
         }
         .listRowBackground(theme.surface)
     }
 
-    /// "Just now" only exists today; on other days the current part of the day stands in for it.
-    private var shownPart: DayPart { part == .now && dayOffset != 0 ? DayPart.current() : part }
-
     private var mediumWhen: some View {
         Section {
-            chipRow(ReportDay.medium.map { ChipItem(id: $0, text: ReportDay.title($0)) }, selected: dayOffset) { dayOffset = $0 }
-            DatePicker("Finished at", selection: $endTime, displayedComponents: .hourAndMinute)
+            dayChips
+            StepDateRow(title: "Finished at", date: $endTime)
         } header: {
             Text("When")
         } footer: {
-            Text(verbatim: spanText)
+            Text(verbatim: spanText(short: false))
         }
         .listRowBackground(theme.surface)
     }
 
     private var detailedWhen: some View {
         Section {
-            DatePicker("Starts", selection: $start)
-            DatePicker("Ends", selection: $end, in: start...)
+            StepDateRow(title: "Day", date: $day, mode: .date)
+            StepDateRow(title: "Starts", date: $startTime)
+            StepDateRow(title: "Ends", date: $finishTime)
         } header: {
             Text("When")
         } footer: {
-            Text(verbatim: settings.durationText(minutes: end.timeIntervalSince(start) / 60))
+            let span = interval(for: .detailed)
+            Text(verbatim: settings.durationText(minutes: span.end.timeIntervalSince(span.start) / 60))
         }
         .listRowBackground(theme.surface)
-        .onChange(of: start) { _, new in if end <= new { end = new.addingTimeInterval(1800) } }
     }
 
-    private var spanText: String {
+    private func spanText(short: Bool) -> String {
         let span = interval(for: mode)
         let time = settings.dateStyle.hour().minute()
+        let text = span.start.formatted(time) + " – " + span.end.formatted(time)
+        if short { return text }
         let day = Calendar.current.isDateInToday(span.start) ? "" : span.start.formatted(settings.dateStyle.weekday(.wide).day().month(.abbreviated)) + ", "
         return String(localized: "Logged as \(day + span.start.formatted(time)) – \(span.end.formatted(time)).")
     }
 
     // MARK: Duration
 
-    /// The time spent: presets, or a number the user types.
-    private var shownMinutes: Int {
-        mode == .detailed ? Int((end.timeIntervalSince(start) / 60).rounded()) : minutes
-    }
-
     private func setMinutes(_ m: Int) {
         minutes = m
-        if mode == .detailed { start = end.addingTimeInterval(-Double(m) * 60) }
+        // Untouched today: it still ends now.
+        if mode == .simple, !sliderTouched, dayOffset == 0 {
+            startMinute = max(0, Self.minuteOfDay(.now) - m)
+        }
     }
 
     private var durationSection: some View {
         Section {
-            let custom = !ReportTiming.presets.contains(shownMinutes)
+            let custom = !ReportTiming.presets.contains(minutes)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(ReportTiming.presets, id: \.self) { m in
-                        chip(settings.durationText(minutes: Double(m)), icon: nil, on: shownMinutes == m && !customOpen) {
+                        chip(settings.durationText(minutes: Double(m)), icon: nil, on: minutes == m && !customOpen) {
                             customOpen = false
                             setMinutes(m)
                         }
                     }
-                    chip(custom && !customOpen ? settings.durationText(minutes: Double(shownMinutes)) : String(localized: "Other…"),
+                    chip(custom && !customOpen ? settings.durationText(minutes: Double(minutes)) : String(localized: "Other…"),
                          icon: "pencil", on: custom || customOpen) {
                         customOpen.toggle()
                     }
@@ -512,7 +576,7 @@ struct ReportEntrySheet: View {
                     TextField("Minutes, e.g. 45 or 1.5h", text: $customText)
                         .keyboardType(.numbersAndPunctuation)
                         .onChange(of: customText) { _, new in if let m = ReportTextParser.minutes(in: new) { setMinutes(m) } }
-                    Text(verbatim: settings.durationText(minutes: Double(shownMinutes))).foregroundStyle(theme.secondaryText)
+                    Text(verbatim: settings.durationText(minutes: Double(minutes))).foregroundStyle(theme.secondaryText)
                 }
             }
         } header: {
@@ -626,12 +690,10 @@ struct ReportEntrySheet: View {
         understood = r
         if let m = r.minutes { setMinutes(m) }
         if let d = r.dayOffset { dayOffset = d }
-        if let p = r.part {
-            part = p
-            if mode == .medium, p != .now,
-               let e = Calendar.current.date(bySettingHour: p.hour, minute: 0, second: 0, of: .now) {
-                endTime = e.addingTimeInterval(Double(minutes) * 60)
-            }
+        if let p = r.part, p != .now {
+            startMinute = p.hour * 60
+            sliderTouched = true
+            endTime = date(dayOffset, minute: p.hour * 60 + minutes)
         }
         if !categoryTouched, let guess = ReportTiming.guessCategory(r.title, in: Array(recent)) { category = guess }
     }
@@ -639,29 +701,50 @@ struct ReportEntrySheet: View {
     // MARK: Saving
 
     private func interval(for mode: ReportEntryMode) -> (start: Date, end: Date) {
-        let now = Date.now
+        let cal = Calendar.current
         switch mode {
         case .detailed:
-            return (start, max(end, start))
+            let base = cal.startOfDay(for: day)
+            let s = base.addingTimeInterval(Double(Self.minuteOfDay(startTime)) * 60)
+            var e = base.addingTimeInterval(Double(Self.minuteOfDay(finishTime)) * 60)
+            // An end before the start is on the next day (work past midnight).
+            if e <= s { e = e.addingTimeInterval(86400) }
+            return (s, e)
         case .medium:
-            let cal = Calendar.current
-            let day = cal.date(byAdding: .day, value: -dayOffset, to: now) ?? now
-            let hm = cal.dateComponents([.hour, .minute], from: endTime)
-            let e = cal.date(bySettingHour: hm.hour ?? 0, minute: hm.minute ?? 0, second: 0, of: day) ?? now
+            let e = date(dayOffset, minute: Self.minuteOfDay(endTime))
             return (e.addingTimeInterval(-Double(max(minutes, 1)) * 60), e)
         case .simple:
-            return ReportTiming.simple(minutes: minutes, dayOffset: dayOffset, part: part, now: now)
+            let s = date(dayOffset, minute: startMinute)
+            return (s, s.addingTimeInterval(Double(max(minutes, 1)) * 60))
         }
+    }
+
+    /// Carries a time span over to the fields of the current mode.
+    private func adopt(_ span: (start: Date, end: Date)) {
+        let cal = Calendar.current
+        let offset = max(0, cal.dateComponents([.day], from: cal.startOfDay(for: span.start), to: cal.startOfDay(for: .now)).day ?? 0)
+        let length = max(5, Int((span.end.timeIntervalSince(span.start) / 60).rounded()))
+        dayOffset = offset
+        startMinute = Self.minuteOfDay(span.start)
+        sliderTouched = true
+        if length <= 24 * 60 { minutes = length }
+        endTime = span.end
+        day = span.start
+        startTime = span.start
+        finishTime = span.end
     }
 
     private func save() {
         let text = cleanTitle
         guard !text.isEmpty else { return }
         let span = interval(for: mode)
-        let entry = JournalEntry(start: span.start, end: span.end, title: text, note: mode == .detailed ? note.trimmed : "",
+        // Description and links are edited in Medium and Detailed; given ones (a task added to the report) are kept in Simple too.
+        let entry = JournalEntry(start: span.start, end: span.end, title: text, note: note.trimmed,
                                  categoryID: category ?? settings.data.journalCategories.first?.id)
+        entry.links = links
         context.insert(entry)
         try? context.save()
+        if mode != .detailed { UserDefaults.standard.set(minutes, forKey: "reports.lastMinutes") }
         dismiss()
     }
 }

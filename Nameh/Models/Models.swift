@@ -221,6 +221,8 @@ final class TaskItem {
     var isCancelled: Bool = false
     /// How important the task is, 0…1, set with the flame. Nil for tasks from before the flame: then `priority` counts.
     var importance: Double? = nil
+    /// When the task was done or cancelled (nil for tasks finished before this was kept).
+    var completedAt: Date? = nil
 
     init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
          sourceMessageUID: String? = nil, sourceSubject: String? = nil) {
@@ -299,6 +301,9 @@ final class JournalEntry {
     /// `JournalCategory.id` from settings; nil means the first (default) category.
     var categoryID: UUID?
     var createdAt: Date
+    /// Links to e-mails, tasks, events and notes (JSON of [ReportLink]). Each keeps its own title and date,
+    /// so the entry still reads well after the linked item was deleted.
+    var linksJSON: String = ""
 
     init(start: Date, end: Date, title: String, note: String = "", categoryID: UUID? = nil) {
         self.id = UUID()
@@ -311,4 +316,41 @@ final class JournalEntry {
     }
 
     var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
+
+    var links: [ReportLink] {
+        get { ReportLink.decode(linksJSON) }
+        set { linksJSON = ReportLink.encode(newValue) }
+    }
+}
+
+/// Something a report entry points to. Only a copy of what is needed to show it is kept.
+struct ReportLink: Codable, Hashable, Identifiable {
+    enum Kind: String, Codable, CaseIterable { case email, task, event, note }
+    var id = UUID()
+    var kind: Kind
+    /// E-mail uid, task or note id, or event identifier.
+    var ref: String
+    var title: String
+    var date: Date?
+    /// Sender, calendar name …
+    var detail: String = ""
+
+    var icon: String {
+        switch kind {
+        case .email: "envelope"
+        case .task: "checklist"
+        case .event: "calendar"
+        case .note: "note.text"
+        }
+    }
+
+    static func decode(_ json: String) -> [ReportLink] {
+        guard !json.isEmpty, let data = json.data(using: .utf8) else { return [] }
+        return (try? JSONDecoder().decode([ReportLink].self, from: data)) ?? []
+    }
+
+    static func encode(_ links: [ReportLink]) -> String {
+        guard !links.isEmpty, let data = try? JSONEncoder().encode(links) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
 }

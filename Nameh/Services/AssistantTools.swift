@@ -324,6 +324,7 @@ enum LocalTools {
                 }
                 if let done = args["done"] as? Bool {
                     t.isDone = done
+                    t.completedAt = done ? .now : nil
                     if let rid = t.reminderID { calendar.setReminder(id: rid, completed: done) }
                 }
                 if let title = args["title"] as? String, !title.isEmpty { t.title = title }

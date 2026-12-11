@@ -54,6 +54,9 @@ final class NotificationRouter {
     /// Set while a mail link opens, so switching tabs does not reset the mailbox.
     var keepMailbox = false
     var taskID: UUID?
+    var noteID: UUID?
+    /// With `tab`: which of Tasks, Notes and Reports to show.
+    var tabSection: String?
     var eventDate: Date?
     /// Account whose settings should open (e.g. to allow the AI to read its e-mails).
     var accountSettingsID: UUID?
@@ -74,7 +77,8 @@ final class NotificationRouter {
             messageSubject = comps.queryItems?.first { $0.name == "s" }?.value
             messageUID = value
             tab = .mail
-        case "task": taskID = UUID(uuidString: value); tab = .tasks
+        case "task": taskID = UUID(uuidString: value); tabSection = "tasks"; tab = .tasks
+        case "note": noteID = UUID(uuidString: value); tabSection = "notes"; tab = .tasks
         case "calendar": eventDate = FlexibleDate.parse(value) ?? .now; tab = .calendar
         case "account": accountSettingsID = UUID(uuidString: value)
         default: return false
@@ -95,6 +99,7 @@ enum DeepLink {
         return link
     }
     static func task(_ id: UUID) -> String { "\(scheme)://task?id=\(id.uuidString)" }
+    static func note(_ id: UUID) -> String { "\(scheme)://note?id=\(id.uuidString)" }
     static func account(_ id: UUID) -> String { "\(scheme)://account?id=\(id.uuidString)" }
     static func calendar(_ date: Date) -> String { "\(scheme)://calendar?date=\(encode(FlexibleDate.string(date)))" }
 }
