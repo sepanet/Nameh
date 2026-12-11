@@ -16,3 +16,10 @@
 10. Mac: the list turns blurred/greyed while scrolling (screenshot 2026-12-11).
 11. Apple ITMS-90725: build with the iOS 27 SDK (Xcode 27) before April 2027 – select Xcode 27 in the workflows.
 12. Settings › AI: language of e-mail summaries chosen separately from the app language (all app languages, e.g. English app with Persian summaries).
+13. Microphone (dictation) in every text field: tasks (quick-add + full sheet, title and notes), reports (all fields),
+    compose, notes, search, etc. – like the assistant chat. Settings: microphone on/off; if a language is not supported
+    by iOS speech recognition (e.g. Persian), say so in Settings and fall back to AI transcription (explain that the AI
+    option is for languages the iPhone itself does not support); if no AI API is configured, disable it with a short note.
+14. Keyboard gets stuck: in New task (and Reports, check everywhere) tapping empty space does not dismiss the keyboard,
+    the bottom tab bar is hidden and the only way out is restarting the app. Tap-outside / scroll / Done must dismiss it
+    on every screen.
