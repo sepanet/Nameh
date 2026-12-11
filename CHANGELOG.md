@@ -15,7 +15,7 @@
 - Mac: the window toolbar and the bar above an open e-mail are edited in Settings › Toolbar & shortcuts – add, remove and move buttons with plain buttons (no dragging); changes show at once.
 - Mac: lists no longer turn grey and blurred while scrolling.
 - Mac: more protection against the crash when an e-mail disappears while it is shown (tags, comments, technical details, move and filter sheets now check that it still exists).
-- Builds use the newest Xcode on the build machines (iOS 27 SDK), as Apple requires from April 2027.
+- Builds now pick the newest Xcode on the build machines, so the iOS 27 SDK that Apple requires from April 2027 is used as soon as GitHub installs Xcode 27 (today they still have Xcode 26.6).
 
 ## 9.2
 - Mac: fixed a crash. When an e-mail was removed (deleted on the server and gone after a sync, or deleted here once the undo time was over) while its row was still in the list, the app could quit. Removed e-mails are now skipped in the list, in the open message, in a selection and while bodies load.
