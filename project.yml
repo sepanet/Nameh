@@ -64,6 +64,10 @@ targets:
         UILaunchScreen: {}
         # Running report timers on the lock screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
+        # Links into the app (Live Activities, the assistant's links).
+        CFBundleURLTypes:
+          - CFBundleURLName: app.nameh.ios
+            CFBundleURLSchemes: [nameh]
         # Background mail check for notifications.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.nameh.refresh]

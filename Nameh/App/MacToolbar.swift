@@ -70,7 +70,7 @@ enum MacChrome {
     static let messageActions: [MessageAction] = [
         .reply, .replyAll, .forward, .archive, .delete, .move, .flag, .markUnread, .tags,
         .translate, .readAloud, .summarize, .readingMode, .readingStyle, .essence, .conversation, .defaultView,
-        .comments, .task, .calendar, .print, .previous, .next,
+        .comments, .task, .report, .calendar, .print, .previous, .next,
     ]
 
     /// Buttons that come with each toolbar.

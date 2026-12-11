@@ -38,6 +38,7 @@ struct MessageDetailView: View {
     @State private var showDetails = false
     @State private var showTechnical = false
     @State private var taskDraft: TaskDraft?
+    @State private var reportPrefill: ReportPrefill?
     @State private var showEventEditor = false
     @State private var webHeight: CGFloat = 300
     @State private var allowImagesOnce = false
@@ -286,6 +287,12 @@ struct MessageDetailView: View {
             .environment(\.theme, theme)
         }
         .sheet(item: $taskDraft) { TaskEditorSheet(draft: $0) }
+        .sheet(item: $reportPrefill) { prefill in
+            ReportEntrySheet(prefill: prefill)
+                .environment(\.theme, theme)
+                .environment(settings)
+                .environment(calendar)
+        }
         .sheet(isPresented: $showEventEditor) {
             EventEditView(store: calendar.store, title: message.subject, notes: message.bodyText) {
                 showEventEditor = false
@@ -839,7 +846,8 @@ struct MessageDetailView: View {
             Button {
                 taskDraft = TaskDraft(title: message.subject, notes: String(message.bodyText.prefix(500)),
                                       sourceUID: message.uid, sourceSubject: message.subject)
-            } label: { Label("Convert to task", systemImage: "checkmark.circle") }
+            } label: { Label("Add to tasks", systemImage: "checkmark.circle") }
+            Button { perform(.report) } label: { Label("Add to report", systemImage: "chart.pie") }
             Button {
                 Task { await calendar.requestAccess(); showEventEditor = true }
             } label: { Label("Add to calendar", systemImage: "calendar.badge.plus") }
@@ -952,6 +960,9 @@ struct MessageDetailView: View {
         case .previous: if let m = neighbor(-1) { onNavigate(m) }
         case .next: if let m = neighbor(1) { onNavigate(m) }
         case .ai: askAI()
+        case .report:
+            let link = ReportLink(kind: .email, ref: message.uid, title: message.subject, date: message.date, detail: message.fromName)
+            reportPrefill = ReportPrefill(title: message.subject, links: [link])
         }
     }
 

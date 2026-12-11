@@ -25,6 +25,7 @@ extension View {
         scrollContentBackground(.hidden)
             .background(theme.background.ignoresSafeArea())
             .modifier(MacReadableWidth())
+            .modifier(MacNoScrollBlur())
     }
 
     /// On a Mac: lets the user resize this split-view column between `min` and `max`.
@@ -539,6 +540,18 @@ struct GoneMessageView: View {
             Label("This e-mail is no longer here", systemImage: "envelope.badge.shield.half.filled")
         } actions: {
             Button("Close") { dismiss() }
+        }
+    }
+}
+
+/// On the Mac the system blurs and greys list content that scrolls under the toolbar (the scroll edge effect);
+/// in Catalyst that made the whole list look washed out while scrolling. Lists there scroll plainly.
+struct MacNoScrollBlur: ViewModifier {
+    func body(content: Content) -> some View {
+        if Platform.isMac, #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            content
         }
     }
 }

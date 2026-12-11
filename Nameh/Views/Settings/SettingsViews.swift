@@ -78,6 +78,7 @@ struct SettingsScreen: View {
                 .listRowBackground(theme.surface)
 
                 Section("Privacy & tasks") {
+                    NavigationLink { WorkSettingsView() } label: { Label("Tasks & Reports", systemImage: "checklist") }
                     Toggle(isOn: $s.data.loadRemoteImages) {
                         Label("Load remote images", systemImage: "photo")
                     }

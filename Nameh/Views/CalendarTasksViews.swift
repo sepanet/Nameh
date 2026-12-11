@@ -663,8 +663,14 @@ struct TasksScreen: View {
     @State private var editMode: EditMode = .inactive
     @State private var showTrash = false
     @State private var showAI = false
+    @State private var query = ""
+    @State private var searching = false
+    @State private var showBarSettings = false
+    /// Finished tasks shown in the list; older ones are on their own page, month by month.
+    private let recentDone = 15
 
     private func matches(_ t: TaskItem) -> Bool {
+        if !query.trimmed.isEmpty && !t.matches(query) { return false }
         let cal = Calendar.current
         switch filter {
         case .all: return true
@@ -732,9 +738,17 @@ struct TasksScreen: View {
                 .listRowBackground(theme.surface)
 
                 if !done.isEmpty {
-                    Section(isExpanded: $showDone) {
-                        ForEach(done) { row($0).tag($0.id) }
-                            .onDelete { delete(done, at: $0) }
+                    Section(isExpanded: searching || !query.isEmpty ? .constant(true) : $showDone) {
+                        let shownDone = query.isEmpty ? Array(done.prefix(recentDone)) : done
+                        ForEach(shownDone) { row($0).tag($0.id) }
+                            .onDelete { delete(shownDone, at: $0) }
+                        if shownDone.count < done.count {
+                            NavigationLink {
+                                FinishedTasksArchive(tasks: Array(done.dropFirst(recentDone))) { editing = TaskDraft(editing: $0) }
+                            } label: {
+                                Label("Older completed tasks (\(done.count - recentDone))", systemImage: "archivebox")
+                            }
+                        }
                         Button(role: .destructive) { remove(done) } label: {
                             Label("Delete completed tasks", systemImage: "trash")
                         }
@@ -755,6 +769,13 @@ struct TasksScreen: View {
             }
             .listStyle(.sidebar)
             .themedList(theme)
+            .scrollDismissesKeyboard(.interactively)
+            .searchable(text: $query, isPresented: $searching, prompt: Text("Search tasks"))
+            .workFloatingBar(show: settings.data.showTasksBar && !editMode.isEditing && !searching,
+                             items: settings.data.tasksBar.compactMap(TaskBarAction.init(rawValue:))
+                                .filter { $0 != .suggest || settings.data.aiInTasks }
+                                .map { WorkFloatingBar.Item(id: $0.rawValue, title: $0.title, icon: $0.icon) },
+                             action: barAction, customize: { showBarSettings = true })
             .environment(\.editMode, $editMode)
             .navigationTitle("Tasks")
             .navigationBarTitleDisplayMode(section == nil ? .automatic : .inline)
@@ -774,10 +795,13 @@ struct TasksScreen: View {
                         Button { editing = TaskDraft() } label: { Image(systemName: "plus") }
                             .accessibilityLabel(Text("New task"))
                         Menu {
-                            Button {
-                                Task { await MemoryService.shared.run(context: context, calendar: calendar, force: true) }
-                            } label: { Label("Suggest tasks", systemImage: "sparkles") }
-                            .disabled(MemoryService.shared.running)
+                            if settings.data.aiInTasks {
+                                Button {
+                                    Task { await MemoryService.shared.run(context: context, calendar: calendar, force: true) }
+                                } label: { Label("Suggest tasks", systemImage: "sparkles") }
+                                .disabled(MemoryService.shared.running)
+                            }
+                            Button { showBarSettings = true } label: { Label("Floating bar…", systemImage: "capsule") }
                             Button { withAnimation { editMode = .active; selection = [] } } label: {
                                 Label("Select tasks", systemImage: "checkmark.circle")
                             }
@@ -827,12 +851,25 @@ struct TasksScreen: View {
                 }
             }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(isPresented: $showBarSettings) { WorkSettingsSheet().environment(\.theme, theme).environment(settings) }
             .sheet(isPresented: $showTrash) {
                 TrashListView(items: trashed.map { TrashItem(id: $0.id, title: $0.title, deletedAt: $0.deletedAt ?? .now) },
                               restore: { id in tasks.first { $0.id == id }?.deletedAt = nil; try? context.save() },
                               purge: { id in if let t = tasks.first(where: { $0.id == id }) { context.delete(t) }; try? context.save() })
                     .environment(\.theme, theme)
             }
+        }
+    }
+
+    private func barAction(_ id: String) {
+        switch TaskBarAction(rawValue: id) {
+        case .add: editing = TaskDraft()
+        case .search: searching = true
+        case .suggest: Task { await MemoryService.shared.run(context: context, calendar: calendar, force: true) }
+        case .select: withAnimation { editMode = .active; selection = [] }
+        case .trash: showTrash = true
+        case .settings: showBarSettings = true
+        case nil: break
         }
     }
 
@@ -992,6 +1029,7 @@ struct TasksScreen: View {
                 task.completedAt = .now
             }
         }
+        TaskReportLog.logIfWanted(task, context: context)
         if let id = task.reminderID { calendar.setReminder(id: id, completed: task.isDone) }
         try? context.save()
     }

@@ -285,7 +285,7 @@ struct SettingsData: Codable, Equatable {
     /// Accounts and folders ("accountID|mailboxID") left out of lists, search and the assistant.
     var hiddenAccounts: [UUID] = []
     /// Buttons at the top of an open e-mail, in order.
-    var messageToolbar: [MessageAction] = [.readAloud, .readingMode, .flag, .comments]
+    var messageToolbar: [MessageAction] = [.readAloud, .readingMode, .flag, .comments, .task, .report]
     var hiddenMailboxes: [String] = []
     var loadRemoteImages = false
     var syncTasksToReminders = false
@@ -380,7 +380,9 @@ struct SettingsData: Codable, Equatable {
     var reportsBar: [String] = ["add", "timer", "search"]
     var showReportsBar = true
     /// Mail bars on the Mac (action bar above an open e-mail).
-    var macMessageBar: [MessageAction] = [.reply, .replyAll, .forward, .archive, .delete, .move, .flag, .summarize, .ai, .translate]
+    var macMessageBar: [MessageAction] = [.reply, .replyAll, .forward, .archive, .delete, .move, .flag, .summarize, .ai, .translate, .task, .report]
+    /// Version 10 put "Add to tasks" and "Add to report" into the e-mail bar once.
+    var addedTaskReportButtons = true
     /// Buttons in the Mac window toolbar per module (ids, see MacToolbar), empty = the default set.
     var macToolbars: [String: [String]] = [:]
     /// A finished task is logged in Reports as well.
@@ -493,6 +495,11 @@ extension SettingsData {
         d.showReportsBar = c.value(.showReportsBar) ?? d.showReportsBar
         d.macMessageBar = c.value(.macMessageBar) ?? d.macMessageBar
         d.macToolbars = c.value(.macToolbars) ?? d.macToolbars
+        d.addedTaskReportButtons = c.value(.addedTaskReportButtons) ?? false
+        if !d.addedTaskReportButtons {
+            for action in [MessageAction.task, .report] where !d.messageToolbar.contains(action) { d.messageToolbar.append(action) }
+            d.addedTaskReportButtons = true
+        }
         d.finishedTasksToReports = c.value(.finishedTasksToReports) ?? d.finishedTasksToReports
         d.aiInMail = c.value(.aiInMail) ?? d.aiInMail
         d.aiInTasks = c.value(.aiInTasks) ?? d.aiInTasks
@@ -693,7 +700,7 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
 enum MessageAction: String, Codable, CaseIterable, Identifiable {
     case readAloud, readingMode, translate, summarize, flag, comments, markUnread, archive, delete, move, task, replyAll, forward
     case reply, ai, previous, next, tags, calendar, print
-    case readingStyle, essence, conversation, defaultView
+    case readingStyle, essence, conversation, defaultView, report
     var id: String { rawValue }
 
     /// Tolerant: a button saved by a newer version is dropped instead of resetting the whole list.
@@ -714,7 +721,8 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .archive: "Archive"
         case .delete: "Delete"
         case .move: "Move to…"
-        case .task: "Convert to task"
+        case .task: "Add to tasks"
+        case .report: "Add to report"
         case .replyAll: "Reply all"
         case .forward: "Forward"
         case .reply: "Reply"
@@ -744,7 +752,8 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .archive: String(localized: "Archive")
         case .delete: String(localized: "Delete")
         case .move: String(localized: "Move to…")
-        case .task: String(localized: "Convert to task")
+        case .task: String(localized: "Add to tasks")
+        case .report: String(localized: "Add to report")
         case .replyAll: String(localized: "Reply all")
         case .forward: String(localized: "Forward")
         case .reply: String(localized: "Reply")
@@ -774,6 +783,7 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .delete: "trash"
         case .move: "folder"
         case .task: "checkmark.circle"
+        case .report: "chart.pie"
         case .replyAll: "arrowshape.turn.up.left.2"
         case .forward: "arrowshape.turn.up.right"
         case .reply: "arrowshape.turn.up.left"

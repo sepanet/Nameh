@@ -170,6 +170,11 @@ struct ReportsScreen: View {
     @State private var aiBusy = false
     @State private var aiError: String?
     @FocusState private var quickFocused: Bool
+    @State private var startingTimer = false
+    @State private var query = ""
+    @State private var searching = false
+    @State private var showBarSettings = false
+    @State private var ended: JournalEntry?
 
     private var period: ReportPeriod { ReportPeriod(rawValue: periodRaw) ?? .week }
     private var range: DateInterval {
@@ -180,6 +185,16 @@ struct ReportsScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                RunningTimersSection { entry in ended = entry; anchor = .now }
+                if !query.trimmed.isEmpty {
+                    let found = entries.filter { $0.isLive && $0.matches(query) }
+                    if found.isEmpty {
+                        Section { Text("No entries found").foregroundStyle(theme.secondaryText) }
+                            .listRowBackground(theme.surface)
+                    } else {
+                        entriesSection(found)
+                    }
+                } else {
                 quickLog
                 Section {
                     Picker("Period", selection: $periodRaw) {
@@ -216,9 +231,16 @@ struct ReportsScreen: View {
                     insightsSection(stats, list: list)
                     entriesSection(list)
                 }
+                }
             }
             .themedList(theme)
             .scrollDismissesKeyboard(.interactively)
+            .searchable(text: $query, isPresented: $searching, prompt: Text("Search reports"))
+            .workFloatingBar(show: settings.data.showReportsBar && !searching && !quickFocused,
+                             items: settings.data.reportsBar.compactMap(ReportBarAction.init(rawValue:))
+                                .filter { $0 != .describe || (settings.data.journalAIParse && settings.data.aiInReports) }
+                                .map { WorkFloatingBar.Item(id: $0.rawValue, title: $0.title, icon: $0.icon) },
+                             action: barAction, customize: { showBarSettings = true })
             .navigationTitle("Reports")
             .navigationBarTitleDisplayMode(.inline)
             .sectionSwitcher(section, hidden: quickFocused)
@@ -233,6 +255,8 @@ struct ReportsScreen: View {
                     Button { creating = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel(Text("New entry"))
                     Menu {
+                        Button { startingTimer = true } label: { Label("Start work", systemImage: "timer") }
+                        Button { showBarSettings = true } label: { Label("Floating bar…", systemImage: "capsule") }
                         if settings.data.journalAIParse && settings.data.aiInReports {
                             Button { describing = true } label: { Label("Describe my day", systemImage: "text.bubble") }
                         }
@@ -244,6 +268,19 @@ struct ReportsScreen: View {
                 }
             }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(isPresented: $showBarSettings) { WorkSettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(isPresented: $startingTimer) { StartTimerSheet().environment(\.theme, theme).environment(settings) }
+            .alert("Logged", isPresented: Binding(get: { ended != nil }, set: { if !$0 { ended = nil } })) {
+                Button("Edit") { editing = ended; ended = nil }
+                Button("OK", role: .cancel) { ended = nil }
+            } message: {
+                if let ended {
+                    Text(verbatim: "\(ended.title) · \(settings.durationText(minutes: ended.duration / 60))")
+                }
+            }
+            .onChange(of: NotificationRouter.shared.startTimer) { _, start in
+                if start { NotificationRouter.shared.startTimer = false; startingTimer = true }
+            }
             .sheet(item: $editing) { entry in
                 JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings).environment(calendarStore)
             }
@@ -271,6 +308,17 @@ struct ReportsScreen: View {
             }
             .onChange(of: periodRaw) { aiText = nil }
             .onChange(of: anchor) { aiText = nil }
+        }
+    }
+
+    private func barAction(_ id: String) {
+        switch ReportBarAction(rawValue: id) {
+        case .add: creating = true
+        case .timer: startingTimer = true
+        case .search: searching = true
+        case .describe: describing = true
+        case .settings: showSettings = true
+        case nil: break
         }
     }
 
@@ -893,6 +941,13 @@ struct ReportSettingsView: View {
                 Text("Categories")
             } footer: {
                 Text("The first category is the default. The kind tells the report what counts as work and what as life and fun.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Toggle("Finished tasks go into Reports", isOn: $s.data.finishedTasksToReports)
+            } footer: {
+                Text("A task you tick off is also logged in Reports, with a link to the task.")
             }
             .listRowBackground(theme.surface)
 

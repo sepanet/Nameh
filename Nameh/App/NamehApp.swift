@@ -60,10 +60,14 @@ struct NamehApp: App {
                 .environment(\.locale, settings.locale)
                 .modifier(LanguageDirectionModifier(language: settings.data.appLanguage))
                 .preferredColorScheme(settings.data.appearance.colorScheme)
+                .onOpenURL { url in NotificationRouter.shared.open(url) }
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                ReportTimers.shared.syncActivities { id in
+                    SettingsStore.shared.data.journalCategories.first { $0.id == id }?.colorHex ?? "#4C6EF5"
+                }
                 mail.attach(container.mainContext)
                 mail.startLiveUpdates()
                 Trash.purge(container.mainContext)

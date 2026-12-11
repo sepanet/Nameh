@@ -31,7 +31,7 @@ struct MacSettingsScreen: View {
 }
 
 enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
-    case general, accounts
+    case general, accounts, work
     case themes, reading, buttons, mailList
     case signatures, tags, undo
     case language, translation, speech, microphone, dictionaries
@@ -47,7 +47,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     }
 
     static let groups: [Group] = [
-        Group(title: "General", topics: [.general, .accounts]),
+        Group(title: "General", topics: [.general, .accounts, .work]),
         Group(title: "Appearance & reading", topics: [.themes, .reading, .buttons, .mailList]),
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
         Group(title: "Language", topics: [.language, .translation, .speech, .microphone, .dictionaries]),
@@ -59,6 +59,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: "General"
         case .accounts: "Accounts"
+        case .work: "Tasks & Reports"
         case .themes: "Themes"
         case .reading: "Reading & accessibility"
         case .buttons: "Toolbar & shortcuts"
@@ -86,6 +87,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: "gearshape"
         case .accounts: "person.crop.circle"
+        case .work: "checklist"
         case .themes: "paintpalette"
         case .reading: "textformat.size"
         case .buttons: "menubar.rectangle"
@@ -114,6 +116,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: MacGeneralSettingsView()
         case .accounts: AccountsSettingsView()
+        case .work: WorkSettingsView()
         case .themes: ThemeSettingsView()
         case .reading: ReadingSettingsView()
         case .buttons: MacToolbarSettingsView()

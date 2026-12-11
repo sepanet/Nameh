@@ -64,6 +64,8 @@ final class NotificationRouter {
     var openSuggestions = false
     /// An e-mail to talk about in the assistant (its chat opens, or a new one starts).
     var assistantMessageUID: String?
+    /// Open Reports with the Start work sheet.
+    var startTimer = false
 
     /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
     /// Returns false for any other URL.
@@ -81,6 +83,10 @@ final class NotificationRouter {
         case "note": noteID = UUID(uuidString: value); tabSection = "notes"; tab = .tasks
         case "calendar": eventDate = FlexibleDate.parse(value) ?? .now; tab = .calendar
         case "account": accountSettingsID = UUID(uuidString: value)
+        case "reports":
+            tabSection = "reports"
+            tab = .tasks
+            if comps.queryItems?.contains(where: { $0.name == "start" }) == true { startTimer = true }
         default: return false
         }
         return true
