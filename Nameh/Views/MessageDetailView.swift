@@ -175,6 +175,15 @@ struct MessageDetailView: View {
     }
 
     var body: some View {
+        // The e-mail can be removed while it is open (deleted elsewhere, or on the server).
+        if message.isLive {
+            page
+        } else {
+            ContentUnavailableView("No message selected", systemImage: "envelope.open")
+        }
+    }
+
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }

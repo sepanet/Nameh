@@ -79,7 +79,7 @@ struct MailRootView: View {
                     }
                 }
         } detail: {
-            if let message = selectedMessage {
+            if let message = selectedMessage, message.isLive {
                 MessageDetailView(message: message, onClose: { selectedMessage = nil },
                                   neighbor: { step in neighbor(of: message, step: step) },
                                   canStep: { step in
@@ -352,6 +352,7 @@ struct MessageListView: View {
                     && (hiddenBoxes.isEmpty || !hiddenBoxes.contains("\(m.accountID.uuidString)|\(m.mailbox)"))
             }
         }
+        base = base.filter(\.isLive)
         let undoable = mail.hiddenUIDs
         if !undoable.isEmpty { base = base.filter { !undoable.contains($0.uid) } }
         if case .tag(let id) = selection {
@@ -658,7 +659,7 @@ struct MessageListView: View {
     }
 
     private var bulkBar: some View {
-        let items = Array(picked)
+        let items = Array(picked).filter(\.isLive)
         let allRead = !items.isEmpty && items.allSatisfy(\.isRead)
         return VStack(spacing: 6) {
             HStack {
@@ -822,6 +823,11 @@ struct MessageRow: View {
     @Environment(SettingsStore.self) private var settings
 
     var body: some View {
+        // A row can be drawn once more after its e-mail was removed (sync, end of the undo time).
+        if message.isLive { content } else { Color.clear.frame(height: 1) }
+    }
+
+    private var content: some View {
         HStack(alignment: .top, spacing: 12) {
             Avatar(name: message.senderDisplay, email: message.fromAddress, size: compact ? 30 : 42)
                 .overlay(alignment: .topLeading) {

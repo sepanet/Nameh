@@ -354,3 +354,9 @@ struct ReportLink: Codable, Hashable, Identifiable {
         return String(data: data, encoding: .utf8) ?? ""
     }
 }
+
+extension PersistentModel {
+    /// False once the object was deleted (for example by a mail sync while it is still on screen).
+    /// Its stored values must not be read any more: SwiftData stops the app when they are.
+    var isLive: Bool { !isDeleted && modelContext != nil }
+}

@@ -351,7 +351,7 @@ final class MailStore {
     /// Quietly downloads e-mails that are likely to be opened next (small ones only; files come when opened).
     func prefetch(_ messages: [MailMessage]) async {
         var loaded = false
-        for m in messages where !m.hasBody && !m.hasAttachments && !prefetching.contains(m.uid) {
+        for m in messages where m.isLive && !m.hasBody && !m.hasAttachments && !prefetching.contains(m.uid) {
             prefetching.insert(m.uid)
             await loadBody(m, quiet: true)
             prefetching.remove(m.uid)
@@ -364,9 +364,12 @@ final class MailStore {
     /// Downloads an e-mail. `quiet` (prefetch, background reading): files and headers are kept only when there are any,
     /// nothing is saved yet and errors are not shown, so open screens are not redrawn for it.
     func loadBody(_ m: MailMessage, quiet: Bool = false) async {
-        guard let provider = provider(for: m.accountID) else { return }
+        guard m.isLive, let provider = provider(for: m.accountID) else { return }
+        let accountID = m.accountID
         do {
             var body = try await provider.body(of: m.remoteID, in: m.mailbox)
+            // A sync may have removed the e-mail while its body was loading.
+            guard m.isLive else { return }
             // Unchanged text is not written again, so an open e-mail does not reload its page.
             if m.plainBody != body.plain { m.plainBody = body.plain }
             if m.htmlBody != body.html { m.htmlBody = body.html }
@@ -380,7 +383,7 @@ final class MailStore {
             }
             if !quiet { try? context?.save() }
         } catch {
-            if !quiet { errors[m.accountID] = error.localizedDescription }
+            if !quiet { errors[accountID] = error.localizedDescription }
         }
     }
 
@@ -511,7 +514,7 @@ final class MailStore {
         guard !list.isEmpty else { return }
         let finish: () -> Void = { [weak self] in
             guard let self else { return }
-            for m in list where !m.isDeleted {
+            for m in list where m.isLive {
                 commit(self, m)
                 self.hiddenUIDs.remove(m.uid)
                 self.context?.delete(m)

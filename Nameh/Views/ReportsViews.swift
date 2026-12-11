@@ -553,7 +553,7 @@ struct ReportsScreen: View {
     }
 
     private func entriesSection(_ list: [JournalEntry]) -> some View {
-        let grouped = Dictionary(grouping: list) { cal.startOfDay(for: $0.start) }
+        let grouped = Dictionary(grouping: list.filter(\.isLive)) { cal.startOfDay(for: $0.start) }
         return ForEach(grouped.keys.sorted(by: >), id: \.self) { day in
             Section {
                 ForEach(grouped[day, default: []].sorted { $0.start > $1.start }) { entry in
