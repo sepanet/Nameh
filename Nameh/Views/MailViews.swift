@@ -592,13 +592,23 @@ struct MessageListView: View {
         // Filtering and grouping run once per redraw (they touch every e-mail in the folder).
         let groups = self.groups
         let isEmpty = groups.allSatisfy { $0.threads.isEmpty }
-        Group {
-            if selecting {
-                List(selection: $picked) { listContent(groups) }
-                    .environment(\.editMode, .constant(.active))
-            } else {
-                List(selection: $selectedMessage) { listContent(groups) }
+        ScrollViewReader { proxy in
+            Group {
+                if selecting {
+                    List(selection: $picked) { listContent(groups) }
+                        .environment(\.editMode, .constant(.active))
+                } else {
+                    List(selection: $selectedMessage) { listContent(groups) }
+                }
             }
+            #if NAMEH_DEMO
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectFirst)) { _ in
+                selectedMessage = groups.first?.threads.first?.latest
+            }
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
+                if let last = groups.last?.threads.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
+            #endif
         }
         .listStyle(.plain)
         .themedList(theme)

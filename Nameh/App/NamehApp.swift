@@ -17,6 +17,9 @@ struct NamehApp: App {
         } catch {
             fatalError("Could not open the database: \(error)")
         }
+        #if NAMEH_DEMO
+        if DemoRun.isOn { DemoRun.seed(container) }
+        #endif
         NotificationService.shared.start()
         CrashReports.shared.start()
         Self.styleNavigationTitles(language: SettingsStore.shared.uiLanguageCode)
@@ -64,6 +67,8 @@ struct NamehApp: App {
         }
         .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
+            // The scripted CI run works offline with sample data.
+            if DemoRun.isOn { mail.attach(container.mainContext); return }
             if phase == .active {
                 ReportTimers.shared.syncActivities { id in
                     SettingsStore.shared.data.journalCategories.first { $0.id == id }?.colorHex ?? "#4C6EF5"
@@ -435,6 +440,9 @@ struct RootView: View {
         }
         .task {
             mail.attach(context); AIService.shared.mail = mail
+            #if NAMEH_DEMO
+            if DemoRun.isOn { await DemoRun.run(mail: mail); return }
+            #endif
             BackupService.shared.removeDuplicateAccounts(context: context, mail: mail)
             await mail.refreshAll()
             NotificationService.shared.updateBadge(context: context)

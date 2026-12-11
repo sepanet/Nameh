@@ -309,6 +309,9 @@ struct MessageDetailView: View {
             }
         }
         .toast($toast)
+        #if NAMEH_DEMO
+        .onReceive(NotificationCenter.default.publisher(for: DemoRun.expandDetails)) { _ in showDetails = true }
+        #endif
     }
 
     // MARK: Header

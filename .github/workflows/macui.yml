@@ -1,0 +1,95 @@
+name: Mac UI check
+
+# Builds the Mac app with sample data (NAMEH_DEMO), runs a scripted walk through its screens on a GitHub Mac,
+# and keeps a screenshot of each step (and any crash report) on the branch "macui-shots".
+on:
+  push:
+    branches: ['macui*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ui:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
+          xcodebuild -version
+          sw_vers
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (Mac Catalyst, sample data)
+        run: |
+          xcodebuild build \
+            -project Nameh.xcodeproj \
+            -scheme Nameh \
+            -configuration Release \
+            -destination 'platform=macOS,variant=Mac Catalyst' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=NAMEH_DEMO \
+            > build.log 2>&1 || true
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)' build.log | sort -u | head -100
+          grep -q 'BUILD SUCCEEDED' build.log
+      - name: Sign to run here
+        run: |
+          APP=$(ls -d build/Build/Products/Release-maccatalyst/Nameh.app)
+          codesign --force --deep --sign - "$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Walk through the screens
+        run: |
+          mkdir -p /tmp/namehdemo shots
+          system_profiler SPDisplaysDataType | grep -i -E 'resolution|display' || true
+          rm -f ~/Library/Logs/DiagnosticReports/Nameh* 2>/dev/null || true
+          "$APP/Contents/MacOS/Nameh" -NamehDemo > app.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 180); do
+            sleep 1
+            if ! kill -0 $PID 2>/dev/null; then echo "The app ended after $i s"; break; fi
+            s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)
+            if [ -n "$s" ]; then screencapture -x "shots/$s.png" 2>/dev/null || true; fi
+            if [ "$s" = done ]; then break; fi
+          done
+          wait $PID; echo "Exit code: $?"
+          sleep 12
+          echo "----- app log"; tail -150 app.log
+          echo "----- crash reports"
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i nameh || echo "none"
+          for f in ~/Library/Logs/DiagnosticReports/Nameh*; do
+            [ -f "$f" ] || continue
+            cp "$f" shots/
+            python3 - "$f" <<'PY' || head -c 20000 "$f"
+          import json, sys
+          raw = open(sys.argv[1]).read()
+          head, _, body = raw.partition("\n")
+          d = json.loads(body)
+          print("exception:", d.get("exception"), "termination:", d.get("termination"))
+          print("asi:", d.get("asi"))
+          images = d.get("usedImages", [])
+          for t in d.get("threads", []):
+              if not t.get("triggered"):
+                  continue
+              for fr in t.get("frames", [])[:60]:
+                  img = images[fr["imageIndex"]].get("name", "?") if fr.get("imageIndex", -1) < len(images) else "?"
+                  print(f'  {img:28} {fr.get("symbol", "?")} +{fr.get("symbolLocation", "")}')
+          PY
+          done
+          cp /tmp/namehdemo/*.png shots/ 2>/dev/null || true
+          cp app.log shots/ || true
+          ls shots
+      - name: Keep the screenshots on the branch macui-shots
+        if: always()
+        run: |
+          cd shots || exit 0
+          git init -q -b macui-shots
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "Screenshots of run ${{ github.run_id }} (${{ github.sha }})" || exit 0
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" macui-shots
