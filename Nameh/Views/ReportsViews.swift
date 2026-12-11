@@ -159,7 +159,9 @@ struct ReportsScreen: View {
     @State private var creating = false
     @State private var quickText = ""
     @State private var quickCategory: UUID?
-    @State private var quickMinutes = 0
+    @AppStorage("reports.lastMinutes") private var quickMinutes = 30
+    @State private var askMinutes = false
+    @State private var customMinutes = ""
     @State private var describing = false
     @State private var showSettings = false
     @State private var showAI = false
@@ -245,7 +247,15 @@ struct ReportsScreen: View {
                 JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings)
             }
             .sheet(isPresented: $creating) {
-                JournalEditor(entry: nil, start: suggestedStart(minutes: 60)).environment(\.theme, theme).environment(settings)
+                ReportEntrySheet().environment(\.theme, theme).environment(settings)
+            }
+            .alert("Time spent", isPresented: $askMinutes) {
+                TextField("Minutes, e.g. 45 or 1.5h", text: $customMinutes)
+                Button("OK") {
+                    if let m = ReportTextParser.minutes(in: customMinutes) { quickMinutes = m }
+                    customMinutes = ""
+                }
+                Button("Cancel", role: .cancel) { customMinutes = "" }
             }
             .sheet(isPresented: $describing) {
                 DescribeDayView(day: cal.isDate(anchor, equalTo: .now, toGranularity: period.component) ? .now : anchor)
@@ -282,7 +292,7 @@ struct ReportsScreen: View {
            now.timeIntervalSince(last.end) < 4 * 3600 {
             return last.end
         }
-        return now.addingTimeInterval(-Double(max(minutes, 30)) * 60)
+        return now.addingTimeInterval(-Double(minutes == 0 ? 30 : minutes) * 60)
     }
 
     private var quickLog: some View {
@@ -293,12 +303,16 @@ struct ReportsScreen: View {
                     .submitLabel(.done)
                     .onSubmit(addQuick)
                 Menu {
-                    Picker("Duration", selection: $quickMinutes) {
-                        Text("Since the last entry").tag(0)
-                        ForEach([15, 30, 45, 60, 90, 120, 180], id: \.self) { m in
+                    Picker("Time spent", selection: $quickMinutes) {
+                        ForEach(ReportTiming.presets, id: \.self) { m in
                             Text(verbatim: settings.durationText(minutes: Double(m))).tag(m)
                         }
+                        if quickMinutes != 0 && !ReportTiming.presets.contains(quickMinutes) {
+                            Text(verbatim: settings.durationText(minutes: Double(quickMinutes))).tag(quickMinutes)
+                        }
+                        Text("Since the last entry").tag(0)
                     }
+                    Button { askMinutes = true } label: { Label("Other…", systemImage: "pencil") }
                 } label: {
                     Text(verbatim: quickMinutes == 0 ? "⟲" : settings.durationText(minutes: Double(quickMinutes)))
                         .font(.footnote.weight(.semibold))
@@ -328,7 +342,8 @@ struct ReportsScreen: View {
                 }
             }
         } footer: {
-            Text("Logged as \(timeSpan(suggestedStart(minutes: quickMinutes), .now)).")
+            let span = quickSpan
+            Text("Logged as \(timeSpan(span.start, span.end)).")
         }
         .listRowBackground(theme.surface)
     }
@@ -337,11 +352,20 @@ struct ReportsScreen: View {
         "\(a.formatted(settings.dateStyle.hour().minute())) – \(b.formatted(settings.dateStyle.hour().minute()))"
     }
 
+    /// Time spent ends now; words in the text ("2h", "yesterday evening") change it.
+    private var quickSpan: (start: Date, end: Date) {
+        let r = ReportTextParser.parse(quickText)
+        guard !r.isEmpty else { return (suggestedStart(minutes: quickMinutes), .now) }
+        return ReportTiming.simple(minutes: r.minutes ?? (quickMinutes == 0 ? 30 : quickMinutes),
+                                   dayOffset: r.dayOffset ?? 0, part: r.part ?? .now)
+    }
+
     private func addQuick() {
-        let title = quickText.trimmed
+        let title = ReportTextParser.parse(quickText).title
         guard !title.isEmpty else { return }
-        let entry = JournalEntry(start: suggestedStart(minutes: quickMinutes), end: .now, title: title,
-                                 categoryID: quickCategory ?? settings.data.journalCategories.first?.id)
+        let span = quickSpan
+        let category = quickCategory ?? ReportTiming.guessCategory(title, in: Array(entries.reversed())) ?? settings.data.journalCategories.first?.id
+        let entry = JournalEntry(start: span.start, end: span.end, title: title, categoryID: category)
         context.insert(entry)
         try? context.save()
         quickText = ""
