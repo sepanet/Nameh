@@ -692,6 +692,7 @@ struct TasksScreen: View {
     }
 
     var body: some View {
+        @Bindable var s = settings
         NavigationStack {
             List(selection: $selection) {
                 Section {
@@ -763,6 +764,14 @@ struct TasksScreen: View {
                             Button { showTrash = true } label: {
                                 Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
                             }
+                            Picker(selection: $s.data.tasksSizeByImportance) {
+                                Text("Off").tag(0)
+                                Text("Long lists").tag(1)
+                                Text("Always").tag(2)
+                            } label: {
+                                Label("Size tasks by importance", systemImage: "textformat.size")
+                            }
+                            .pickerStyle(.menu)
                             Divider()
                             Button { showAI = true } label: { Label("AI settings", systemImage: "gearshape") }
                         } label: { Image(systemName: "ellipsis") }
@@ -848,9 +857,10 @@ struct TasksScreen: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 BidiText(task.title)
+                    .font(titleFont(task))
                     .strikethrough(task.isDone)
                     .italic(task.isCancelled)
-                    .foregroundStyle(task.isDone ? theme.secondaryText : theme.text)
+                    .foregroundStyle(task.isDone || (sizeByImportance && task.heat < 0.15) ? theme.secondaryText : theme.text)
                 HStack(spacing: 10) {
                     if task.isCancelled {
                         Label("Cancelled", systemImage: "xmark").foregroundStyle(theme.secondaryText)
@@ -902,6 +912,26 @@ struct TasksScreen: View {
                 }
             } label: { Label("Importance", systemImage: "flame") }
             Button(role: .destructive) { remove([task]) } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+
+    /// The setting "Size tasks by importance": on always, or once the open list is long.
+    private var sizeByImportance: Bool {
+        switch settings.data.tasksSizeByImportance {
+        case 2: return true
+        case 1: return open.count >= 8
+        default: return false
+        }
+    }
+
+    /// Burning tasks large and bold, tasks that can wait small – one look shows what matters.
+    private func titleFont(_ task: TaskItem) -> Font? {
+        guard sizeByImportance, !task.isDone else { return nil }
+        switch task.heat {
+        case 0.75...: return .title3.weight(.bold)
+        case 0.45..<0.75: return .body.weight(.semibold)
+        case 0.15..<0.45: return .body
+        default: return .subheadline
         }
     }
 
@@ -985,7 +1015,7 @@ struct TaskEditorSheet: View {
                     FlameSlider(heat: $draft.heat)
                         .padding(.vertical, 4)
                 } footer: {
-                    Text("The AI uses the flame to suggest what to do first and what can be left out.")
+                    Text("Hotter tasks come first in the list.")
                 }
                 .listRowBackground(theme.surface)
                 if let task = draft.existing {

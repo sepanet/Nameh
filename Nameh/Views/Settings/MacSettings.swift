@@ -215,6 +215,13 @@ struct MacGeneralSettingsView: View {
             Section("Privacy & tasks") {
                 Toggle(isOn: $s.data.loadRemoteImages) { Label("Load remote images", systemImage: "photo") }
                 Toggle(isOn: $s.data.syncTasksToReminders) { Label("Sync tasks with Reminders", systemImage: "checklist") }
+                Picker(selection: $s.data.tasksSizeByImportance) {
+                    Text("Off").tag(0)
+                    Text("Long lists").tag(1)
+                    Text("Always").tag(2)
+                } label: {
+                    Label("Size tasks by importance", systemImage: "textformat.size")
+                }
             }
             .listRowBackground(theme.surface)
 

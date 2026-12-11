@@ -366,6 +366,8 @@ struct SettingsData: Codable, Equatable {
     var memoryUseCalendar = true
     var memoryUseNotes = true
     var memoryUseTasks = true
+    /// Task list: more important tasks larger and bold, less important ones smaller. 0 off, 1 long lists, 2 always.
+    var tasksSizeByImportance = 0
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -452,6 +454,7 @@ extension SettingsData {
         d.memoryUseCalendar = c.value(.memoryUseCalendar) ?? d.memoryUseCalendar
         d.memoryUseNotes = c.value(.memoryUseNotes) ?? d.memoryUseNotes
         d.memoryUseTasks = c.value(.memoryUseTasks) ?? d.memoryUseTasks
+        d.tasksSizeByImportance = c.value(.tasksSizeByImportance) ?? d.tasksSizeByImportance
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
