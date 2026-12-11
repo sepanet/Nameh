@@ -376,7 +376,7 @@ struct FinishedTasksArchive: View {
         let grouped = Dictionary(grouping: list) { t in
             cal.dateInterval(of: .month, for: t.completedAt ?? t.createdAt)?.start ?? .distantPast
         }
-        return grouped.keys.sorted(by: >).map { ($0, grouped[$0] ?? []) }
+        return grouped.keys.sorted(by: >).map { (month: $0, items: grouped[$0] ?? []) }
     }
 
     var body: some View {
