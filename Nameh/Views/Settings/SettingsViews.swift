@@ -25,11 +25,7 @@ struct SettingsScreen: View {
 
                 Section {
                     NavigationLink { ThemeSettingsView() } label: { Label("Themes", systemImage: "paintpalette") }
-                    Picker(selection: Binding(get: { settings.data.detailStyle }, set: { settings.data.detailStyle = $0 })) {
-                        ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
-                    } label: {
-                        Label("Buttons show", systemImage: "square.grid.2x2")
-                    }
+                    NavigationLink { TabBarSettingsView() } label: { Label("Tab bar & start", systemImage: "dock.rectangle") }
                     NavigationLink { ReadingSettingsView() } label: {
                         Label("Reading & accessibility", systemImage: "textformat.size")
                     }
@@ -41,8 +37,6 @@ struct SettingsScreen: View {
                     }
                 } header: {
                     Text("Appearance & reading")
-                } footer: {
-                    Text("Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection).")
                 }
                 .listRowBackground(theme.surface)
 
@@ -237,6 +231,16 @@ struct MessageToolbarSettingsView: View {
         @Bindable var s = settings
         List {
             Section {
+                Picker(selection: $s.data.detailStyle) {
+                    ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Label("Buttons show", systemImage: "square.grid.2x2")
+                }
+            } footer: {
+                Text("Buttons show: icons only, titles only, or an icon with a small title wherever there is room (e-mail bars, writing, notes, multiple selection).")
+            }
+            .listRowBackground(theme.surface)
+            Section {
                 Picker("Bar", selection: $selected) {
                     ForEach(MessageBar.allCases) { Text($0.title).tag($0) }
                 }
@@ -393,5 +397,66 @@ struct AIProfileView: View {
             Label(title, systemImage: icon)
         }
         .listRowBackground(theme.surface)
+    }
+}
+
+/// Which modules sit in the tab bar, in which order, and which one the app opens with.
+struct TabBarSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        @Bindable var s = settings
+        let order = PhoneTab.ordered(settings.data)
+        List {
+            Section {
+                Picker(selection: $s.data.startModule) {
+                    ForEach(PhoneTab.startChoices) { item in
+                        Label(item.title, systemImage: item.icon).tag(item.rawValue)
+                    }
+                } label: {
+                    Label("Open with", systemImage: "arrow.right.circle")
+                }
+            } footer: {
+                Text("The module the app shows when it starts.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                ForEach(order) { item in
+                    Toggle(isOn: shown(item)) {
+                        Label(item.title, systemImage: item.icon)
+                    }
+                }
+                .onMove { from, to in
+                    var list = order.map(\.rawValue)
+                    list.move(fromOffsets: from, toOffset: to)
+                    settings.data.tabBarOrder = list
+                }
+            } header: {
+                Text("Tab bar")
+            } footer: {
+                Text("Drag to change the order. On iPhone five items fit; the rest, and what is switched off, is under More.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Button("Restore default") {
+                    settings.data.tabBarOrder = PhoneTab.modules.map(\.rawValue)
+                    settings.data.tabBarHidden = []
+                }
+            }
+            .listRowBackground(theme.surface)
+        }
+        .environment(\.editMode, .constant(.active))
+        .themedList(theme)
+        .navigationTitle("Tab bar & start")
+    }
+
+    private func shown(_ item: PhoneTab) -> Binding<Bool> {
+        Binding(get: { !settings.data.tabBarHidden.contains(item.rawValue) }, set: { on in
+            settings.data.tabBarHidden.removeAll { $0 == item.rawValue }
+            if !on { settings.data.tabBarHidden.append(item.rawValue) }
+        })
     }
 }

@@ -147,7 +147,7 @@ struct AISettingsSheet: View {
 // MARK: - List
 
 struct NotesScreen: View {
-    @Binding var section: String
+    var section: Binding<String>? = nil
     @Query(sort: \Note.updatedAt, order: .reverse) private var notes: [Note]
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
@@ -225,7 +225,7 @@ struct NotesScreen: View {
             .searchable(text: $search, prompt: Text("Search notes"))
             .navigationTitle(folder.isEmpty ? String(localized: "Notes") : folder)
             .navigationBarTitleDisplayMode(.inline)
-            .sectionSwitcher($section)
+            .sectionSwitcher(section)
             .onAppCommand(pending: [.newNote]) { if $0 == .newNote { newNote() } }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

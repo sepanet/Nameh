@@ -368,6 +368,11 @@ struct SettingsData: Codable, Equatable {
     var memoryUseTasks = true
     /// Task list: more important tasks larger and bold, less important ones smaller. 0 off, 1 long lists, 2 always.
     var tasksSizeByImportance = 0
+    /// Tab bar (iPhone and iPad): the modules in their order, and those taken out of the bar (they stay under More).
+    var tabBarOrder: [String] = PhoneTab.modules.map(\.rawValue)
+    var tabBarHidden: [String] = []
+    /// The module the app opens with (a PhoneTab raw value).
+    var startModule = "mail"
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -455,6 +460,9 @@ extension SettingsData {
         d.memoryUseNotes = c.value(.memoryUseNotes) ?? d.memoryUseNotes
         d.memoryUseTasks = c.value(.memoryUseTasks) ?? d.memoryUseTasks
         d.tasksSizeByImportance = c.value(.tasksSizeByImportance) ?? d.tasksSizeByImportance
+        d.tabBarOrder = c.value(.tabBarOrder) ?? d.tabBarOrder
+        d.tabBarHidden = c.value(.tabBarHidden) ?? d.tabBarHidden
+        d.startModule = c.value(.startModule) ?? d.startModule
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

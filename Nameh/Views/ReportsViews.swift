@@ -147,7 +147,7 @@ struct ReportStats {
 // MARK: - Screen
 
 struct ReportsScreen: View {
-    @Binding var section: String
+    var section: Binding<String>? = nil
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @Environment(\.calendar) private var cal
@@ -220,7 +220,7 @@ struct ReportsScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Reports")
             .navigationBarTitleDisplayMode(.inline)
-            .sectionSwitcher($section, hidden: quickFocused)
+            .sectionSwitcher(section, hidden: quickFocused)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if settings.data.journalAIParse {

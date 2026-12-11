@@ -209,6 +209,13 @@ struct MacGeneralSettingsView: View {
                 } label: {
                     Label("Appearance", systemImage: "circle.lefthalf.filled")
                 }
+                Picker(selection: $s.data.startModule) {
+                    ForEach(PhoneTab.startChoices) { item in
+                        Label(item.title, systemImage: item.icon).tag(item.rawValue)
+                    }
+                } label: {
+                    Label("Open with", systemImage: "arrow.right.circle")
+                }
             }
             .listRowBackground(theme.surface)
 

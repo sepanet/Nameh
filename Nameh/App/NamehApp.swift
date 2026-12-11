@@ -115,14 +115,210 @@ struct LanguageDirectionModifier: ViewModifier {
 
 enum AppTab: Hashable { case mail, calendar, tasks, assistant, settings }
 
+/// A tab of the tab bar on iPhone and iPad. Tasks, notes and reports each have their own; the Mac shows them
+/// together in one module (AppTab.tasks) with a sidebar.
+enum PhoneTab: String, CaseIterable, Identifiable {
+    case mail, calendar, tasks, notes, reports, assistant, settings, more
+    var id: String { rawValue }
+
+    static let modules: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant, .settings]
+    /// What the app can open with.
+    static let startChoices: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant]
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .mail: "Mail"
+        case .calendar: "Calendar"
+        case .tasks: "Tasks"
+        case .notes: "Notes"
+        case .reports: "Reports"
+        case .assistant: "Assistant"
+        case .settings: "Settings"
+        case .more: "More"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .mail: "envelope"
+        case .calendar: "calendar"
+        case .tasks: "checklist"
+        case .notes: "note.text"
+        case .reports: "chart.pie"
+        case .assistant: "sparkles"
+        case .settings: "gearshape"
+        case .more: "ellipsis"
+        }
+    }
+
+    /// The module behind the tab (menu commands and the Mac know five).
+    var module: AppTab {
+        switch self {
+        case .mail, .more: .mail
+        case .calendar: .calendar
+        case .tasks, .notes, .reports: .tasks
+        case .assistant: .assistant
+        case .settings: .settings
+        }
+    }
+
+    /// The section of "Tasks & notes" on the Mac.
+    var section: String? {
+        switch self {
+        case .tasks: "tasks"
+        case .notes: "notes"
+        case .reports: "reports"
+        default: nil
+        }
+    }
+
+    static func target(_ module: AppTab, section: String?) -> PhoneTab {
+        switch module {
+        case .mail: return .mail
+        case .calendar: return .calendar
+        case .assistant: return .assistant
+        case .settings: return .settings
+        case .tasks: return section.flatMap(PhoneTab.init(rawValue:)).flatMap { $0.module == .tasks ? $0 : nil } ?? .tasks
+        }
+    }
+
+    /// The modules in the order the user chose (modules added in later versions at the end).
+    static func ordered(_ d: SettingsData) -> [PhoneTab] {
+        var order = d.tabBarOrder.compactMap(PhoneTab.init(rawValue:)).filter { $0 != .more }
+        for m in modules where !order.contains(m) { order.append(m) }
+        return order
+    }
+
+    /// The tab bar from the settings: what sits in the bar, and what is under More.
+    /// A compact width holds five items; when more are wanted the fifth becomes More.
+    static func layout(_ d: SettingsData, compact: Bool) -> (bar: [PhoneTab], more: [PhoneTab]) {
+        let order = ordered(d)
+        let hidden = Set(d.tabBarHidden)
+        var bar = order.filter { !hidden.contains($0.rawValue) }
+        var more = order.filter { hidden.contains($0.rawValue) }
+        if bar.isEmpty {
+            bar = [.mail]
+            more.removeAll { $0 == .mail }
+        }
+        let limit = compact ? 5 : 8
+        if bar.count + (more.isEmpty ? 0 : 1) > limit {
+            let keep = limit - 1
+            more = Array(bar[keep...]) + more
+            bar = Array(bar[..<keep])
+        }
+        return (bar, more)
+    }
+}
+
+/// One module as the content of a tab.
+struct PhoneModuleView: View {
+    let tab: PhoneTab
+
+    var body: some View {
+        switch tab {
+        case .mail: MailRootView()
+        case .calendar: CalendarScreen()
+        case .tasks: TasksScreen()
+        case .notes: NotesScreen()
+        case .reports: ReportsScreen()
+        case .assistant: AssistantScreen()
+        case .settings: SettingsScreen()
+        case .more: EmptyView()
+        }
+    }
+}
+
+/// The "More" tab: the modules that do not fit in the tab bar or were taken out of it.
+/// The chosen module takes the tab's place; tapping the tab again shows the list.
+struct MoreTabView: View {
+    let items: [PhoneTab]
+    @Binding var current: PhoneTab?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let current, items.contains(current) {
+            PhoneModuleView(tab: current)
+        } else {
+            NavigationStack {
+                List {
+                    Section {
+                        ForEach(items) { item in
+                            Button { current = item } label: {
+                                Label { Text(item.title).foregroundStyle(theme.text) } icon: {
+                                    Image(systemName: item.icon).foregroundStyle(theme.accent)
+                                }
+                            }
+                        }
+                    } footer: {
+                        Text("Tap the tab again to come back to this list. Settings › Tab bar & start chooses what sits in the tab bar.")
+                    }
+                    .listRowBackground(theme.surface)
+                }
+                .themedList(theme)
+                .navigationTitle("More")
+            }
+        }
+    }
+}
+
 struct RootView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(MailStore.self) private var mail
     @Environment(\.modelContext) private var context
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var lookup = LookupCoordinator()
-    @State private var tab: AppTab = .mail
+    /// Mac: the module on screen. iPhone and iPad: follows the tab (for menu commands and routing).
+    @State private var tab: AppTab
+    @State private var phoneTab: PhoneTab
+    /// The module shown in the More tab, if one was picked there.
+    @State private var moreCurrent: PhoneTab?
+    @State private var started = false
     private var router: NotificationRouter { .shared }
+
+    init() {
+        let start = PhoneTab(rawValue: SettingsStore.shared.data.startModule) ?? .mail
+        _tab = State(initialValue: start.module)
+        _phoneTab = State(initialValue: start)
+        if Platform.isMac, let section = start.section {
+            UserDefaults.standard.set(section, forKey: "tasksTab.section")
+        }
+    }
+
+    private var layout: (bar: [PhoneTab], more: [PhoneTab]) {
+        PhoneTab.layout(settings.data, compact: sizeClass != .regular)
+    }
+
+    /// The tab on screen, with More resolved to the module picked there.
+    private var shownTab: PhoneTab { phoneTab == .more ? (moreCurrent ?? .more) : phoneTab }
+
+    /// Shows a module: in the tab bar, or under More.
+    private func show(_ target: PhoneTab) {
+        if layout.bar.contains(target) {
+            phoneTab = target
+        } else {
+            moreCurrent = target
+            phoneTab = .more
+        }
+    }
+
+    /// Goes to a module from a notification, a link or a menu command.
+    private func go(_ module: AppTab, section: String? = nil) {
+        if Platform.isMac {
+            if let section { UserDefaults.standard.set(section, forKey: "tasksTab.section") }
+            tab = module
+        } else {
+            show(PhoneTab.target(module, section: section))
+        }
+    }
+
+    /// The tab bar's selection; tapping the More tab while it is shown goes back to its list.
+    private var phoneSelection: Binding<PhoneTab> {
+        Binding(get: { phoneTab }, set: { new in
+            if new == .more && phoneTab == .more { moreCurrent = nil }
+            phoneTab = new
+        })
+    }
 
     /// iPhone and iPad: a tab bar. Mac: one module fills the window; the module switch sits under each sidebar
     /// (like desktop mail programs) and the window toolbar holds the module's buttons.
@@ -140,23 +336,28 @@ struct RootView: View {
             }
             .background(WindowSceneReader { scene in MacChrome.show(tab, in: scene) })
         } else {
-            TabView(selection: $tab) {
-                MailRootView()
-                    .tag(AppTab.mail)
-                    .tabItem { Label("Mail", systemImage: "envelope") }
-                CalendarScreen()
-                    .tag(AppTab.calendar)
-                    .tabItem { Label("Calendar", systemImage: "calendar") }
-                TasksAndNotesScreen()
-                    .tag(AppTab.tasks)
-                    .tabItem { Label("Tasks & notes", systemImage: "checklist") }
-                AssistantScreen()
-                    .tag(AppTab.assistant)
-                    .tabItem { Label("Assistant", systemImage: "sparkles") }
-                SettingsScreen()
-                    .tag(AppTab.settings)
-                    .tabItem { Label("Settings", systemImage: "gearshape") }
+            let tabs = layout
+            TabView(selection: phoneSelection) {
+                ForEach(tabs.bar) { item in
+                    PhoneModuleView(tab: item)
+                        .tag(item)
+                        .tabItem { Label(item.title, systemImage: item.icon) }
+                }
+                if !tabs.more.isEmpty {
+                    MoreTabView(items: tabs.more, current: $moreCurrent)
+                        .tag(PhoneTab.more)
+                        .tabItem {
+                            Label(moreCurrent?.title ?? PhoneTab.more.title, systemImage: moreCurrent?.icon ?? PhoneTab.more.icon)
+                        }
+                }
             }
+            .onAppear {
+                // The start module may be under More.
+                guard !started else { return }
+                started = true
+                show(phoneTab)
+            }
+            .onChange(of: shownTab) { _, new in tab = new.module }
         }
     }
 
@@ -199,10 +400,18 @@ struct RootView: View {
         }
         .onAppCommand { command in
             // Commands for another module switch to it first; that module picks the command up when it appears.
-            guard let module = command.module, module != tab else { return }
-            // On iPhone and iPad every tab stays alive and gets the command itself.
-            if Platform.isMac { CommandCenter.shared.handOver(command) }
-            tab = module
+            guard let module = command.module else { return }
+            if Platform.isMac {
+                guard module != tab else { return }
+                CommandCenter.shared.handOver(command)
+                tab = module
+                return
+            }
+            let target = PhoneTab.target(module, section: Self.section(for: command))
+            guard target != shownTab else { return }
+            // Tabs in the bar stay alive and get the command themselves; a module under More is made anew.
+            if !layout.bar.contains(target) { CommandCenter.shared.handOver(command) }
+            show(target)
         }
         .onChange(of: tab, initial: true) { _, new in
             CommandCenter.shared.currentTab = new
@@ -213,7 +422,8 @@ struct RootView: View {
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
-            tab = new
+            go(new, section: new == .tasks ? "tasks" : nil)
+            if new == .tasks && !Platform.isMac { router.openSuggestions = false }
             if new == .mail && !router.keepMailbox { mail.selection = .allInboxes }
             router.keepMailbox = false
             router.tab = nil
@@ -227,6 +437,16 @@ struct RootView: View {
                 await DavStore.shared.refreshContacts()
                 ContactBook.shared.reload(context: context)
             }
+        }
+    }
+}
+
+extension RootView {
+    fileprivate static func section(for command: AppCommand) -> String? {
+        switch command {
+        case .newNote: "notes"
+        case .newTask, .goTasks: "tasks"
+        default: nil
         }
     }
 }
