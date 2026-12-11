@@ -15,3 +15,4 @@
 9. Settings › AI: AI on/off per section (mail, tasks, reports, calendar, notes).
 10. Mac: the list turns blurred/greyed while scrolling (screenshot 2026-12-11).
 11. Apple ITMS-90725: build with the iOS 27 SDK (Xcode 27) before April 2027 – select Xcode 27 in the workflows.
+12. Settings › AI: language of e-mail summaries chosen separately from the app language (all app languages, e.g. English app with Persian summaries).
