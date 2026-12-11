@@ -4,40 +4,7 @@ import UIKit
 
 // MARK: - Time picker in five-minute steps
 
-/// The system's compact date/time picker with minutes in steps of five (SwiftUI's DatePicker cannot do that).
-struct StepDatePicker: UIViewRepresentable {
-    @Binding var date: Date
-    var mode: UIDatePicker.Mode = .time
-    var minuteInterval = 5
-    @Environment(\.locale) private var locale
-    @Environment(\.calendar) private var calendar
-
-    func makeUIView(context: Context) -> UIDatePicker {
-        let picker = UIDatePicker()
-        picker.datePickerMode = mode
-        picker.preferredDatePickerStyle = .compact
-        picker.minuteInterval = minuteInterval
-        picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
-        picker.setContentHuggingPriority(.required, for: .horizontal)
-        picker.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return picker
-    }
-
-    func updateUIView(_ picker: UIDatePicker, context: Context) {
-        context.coordinator.parent = self
-        if picker.locale != locale { picker.locale = locale }
-        if picker.calendar != calendar { picker.calendar = calendar }
-        if picker.date != date { picker.setDate(date, animated: false) }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject {
-        var parent: StepDatePicker
-        init(_ parent: StepDatePicker) { self.parent = parent }
-        @objc func changed(_ sender: UIDatePicker) { parent.date = sender.date }
-    }
-
+enum TimeStep {
     /// `date` with the minutes rounded down to the step.
     static func rounded(_ date: Date, step: Int = 5) -> Date {
         let cal = Calendar.current
@@ -49,18 +16,78 @@ struct StepDatePicker: UIViewRepresentable {
     }
 }
 
-/// A row with a title and the five-minute picker on the other side.
+/// A row with a title and, on the other side, the day or the time – hours and minutes in five-minute steps.
+/// Plain SwiftUI menus, so it shows the same on the iPhone, the iPad and the Mac.
 struct StepDateRow: View {
     let title: LocalizedStringKey
     @Binding var date: Date
-    var mode: UIDatePicker.Mode = .time
+    var mode: Mode = .time
+    var step = 5
+    @Environment(\.calendar) private var calendar
+    @Environment(\.locale) private var locale
+
+    enum Mode { case date, time }
 
     var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            StepDatePicker(date: $date, mode: mode).fixedSize()
+        switch mode {
+        case .date:
+            DatePicker(title, selection: $date, displayedComponents: .date)
+        case .time:
+            HStack {
+                Text(title)
+                Spacer(minLength: 8)
+                HStack(spacing: 2) {
+                    Picker(selection: hour) {
+                        ForEach(0..<24, id: \.self) { Text(verbatim: number($0)).tag($0) }
+                    } label: { Text(title) }
+                    Text(verbatim: ":").foregroundStyle(.secondary)
+                    Picker(selection: minute) {
+                        ForEach(minutes, id: \.self) { Text(verbatim: number($0)).tag($0) }
+                    } label: { Text(title) }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                // Hours stay on the left of the minutes in right-to-left languages too.
+                .environment(\.layoutDirection, .leftToRight)
+                .fixedSize()
+            }
         }
+    }
+
+    private var hour: Binding<Int> {
+        Binding(
+            get: { calendar.component(.hour, from: date) },
+            set: { set(hour: $0, minute: calendar.component(.minute, from: date)) }
+        )
+    }
+
+    private var minute: Binding<Int> {
+        Binding(
+            get: { calendar.component(.minute, from: date) },
+            set: { set(hour: calendar.component(.hour, from: date), minute: $0) }
+        )
+    }
+
+    /// The steps, plus the minute already set when it is between them (an older entry), so it still shows.
+    private var minutes: [Int] {
+        var list = Array(stride(from: 0, to: 60, by: step))
+        let current = calendar.component(.minute, from: date)
+        if !list.contains(current) {
+            list.append(current)
+            list.sort()
+        }
+        return list
+    }
+
+    private func set(hour: Int, minute: Int) {
+        if let d = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) { date = d }
+    }
+
+    private func number(_ value: Int) -> String {
+        let f = NumberFormatter()
+        f.locale = locale
+        f.minimumIntegerDigits = 2
+        return f.string(from: NSNumber(value: value)) ?? String(value)
     }
 }
 

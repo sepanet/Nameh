@@ -304,7 +304,7 @@ struct ReportEntrySheet: View {
     init(prefill: ReportPrefill? = nil) {
         let cal = Calendar.current
         let now = Date.now
-        let end = StepDatePicker.rounded(min(prefill?.end ?? now, now))
+        let end = TimeStep.rounded(min(prefill?.end ?? now, now))
         let length = (UserDefaults.standard.object(forKey: "reports.lastMinutes") as? Int) ?? 30
         let offset = max(0, cal.dateComponents([.day], from: cal.startOfDay(for: end), to: cal.startOfDay(for: now)).day ?? 0)
         prefilled = prefill != nil
