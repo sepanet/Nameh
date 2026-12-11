@@ -10,6 +10,8 @@ import SwiftData
     var plainBody: String?
     var isRead: Bool
     var tags: [String] = []
+    var toAddresses: [String] = ["x@y.z"]
+    var htmlBody: String? = nil
     init(uid: String, subject: String) {
         self.uid = uid; fromAddress = "a@b.c"; fromName = "A"; self.subject = subject; preview = "p"; isRead = false
     }
@@ -23,7 +25,11 @@ func row(_ m: MailMessage) {
     step("subject") { m.subject }
     step("tags") { m.tags }
     step("preview") { m.preview }
+    step("toAddresses") { m.toAddresses }
+    step("plainBody") { m.plainBody ?? "nil" }
+    step("htmlBody") { m.htmlBody ?? "nil" }
 }
+func touch(_ m: MailMessage) { _ = (m.tags, m.toAddresses, m.plainBody, m.htmlBody, m.rawSource, m.fromName, m.subject, m.preview, m.isRead) }
 @main struct Main {
     @MainActor static func main() throws {
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -56,6 +62,14 @@ func row(_ m: MailMessage) {
             let other = ModelContext(c)
             let o = try other.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == "m0" }))[0]
             other.delete(o); try other.save()
+        case "touch-delete-save":
+            touch(m); list.delete(m); try list.save()
+        case "render-refetch-delete":
+            _ = m.tags; m.isRead = true; try list.save(); _ = try list.fetch(d)
+            list.delete(m); try list.save()
+        case "render-refetch-touch-delete":
+            _ = m.tags; m.isRead = true; try list.save(); _ = try list.fetch(d)
+            touch(m); list.delete(m); try list.save()
         case "refetch-after-save":
             m.isRead = true; try list.save()
             _ = try list.fetch(d)

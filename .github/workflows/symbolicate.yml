@@ -12,7 +12,7 @@ jobs:
         run: |
           cd ci-migration
           xcrun swiftc -parse-as-library -O row.swift -o row || exit 1
-          for s in baseline delete-save delete body upsert upsert-other other-delete refetch-after-save; do
+          for s in baseline delete-save touch-delete-save render-refetch-delete render-refetch-touch-delete; do
             rm -rf "$RUNNER_TEMP/s"; mkdir -p "$RUNNER_TEMP/s"
             ./row "$RUNNER_TEMP/s/store.sqlite" $s 2>&1 | grep -v '^$' | head -20; echo "exit $s: ${PIPESTATUS[0]}"
           done
