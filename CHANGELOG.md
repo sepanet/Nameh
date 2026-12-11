@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.1
+- Reports, new entry – Simple: instead of morning / noon / evening chips there is a timeline from 7:00 to 19:00 with a clock knob; drag it to when you started, the coloured band shows how long it took. The days are now "Today", "1 d ago", "2 d ago", "3 d ago".
+- Medium: the same day chips; "Finished at" moves in steps of 5 minutes; a description and links.
+- Detailed: day, start and end (5-minute steps) – the time spent comes from them, no separate "Time spent" any more; with a description and links.
+- Links: a report entry can point to e-mails, tasks, calendar events and notes, and opens them with a tap. It keeps their title and date, so the entry still works when the e-mail or task was deleted later.
+- Tasks: cancelled tasks (double tap) have their own "Cancelled" section instead of sitting among the done ones. Finished and cancelled tasks show when they were created and when they were done or cancelled.
+- Tasks: long-press › "Add to report" opens a new report entry filled in from the task – title, end time, a link to the task (and its e-mail) and the task's notes as the description; you only add the time spent.
+
 ## 9.0
 - Tab bar on iPhone and iPad: Tasks, Notes and Reports each have their own tab. Settings › Tab bar & start: switch items on or off and drag them into your order; what does not fit (on iPhone five items) or is switched off is under "More", where the module you pick takes the tab's place (tap the tab again for the list).
 - Choose the module the app opens with: Mail, Calendar, Tasks, Notes, Reports or Assistant (Settings › Tab bar & start; on the Mac under General).
