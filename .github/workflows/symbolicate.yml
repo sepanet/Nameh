@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cc57566
+          ref: cc5756609d45efecc42d6b0ed90c142333220199
           fetch-depth: 0
       - name: Build like TestFlight (Mac, Release, unsigned)
         run: |
