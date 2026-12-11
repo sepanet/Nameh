@@ -46,6 +46,14 @@ struct MailContent {
     private static let dateLabels = ["sent:", "date:", "gesendet:", "datum:", "envoyé :", "envoyé:", "enviado:", "fecha:", "تاریخ:"]
 
     private static func quoteStart(_ lines: [String]) -> Int {
+        let own = simpleQuoteStart(lines)
+        // The thread parser knows more markers (all languages, wrapped attributions, header blocks after rules).
+        // Bare "> " blocks stay with the rule below, which keeps answers written between quotes.
+        if let b = QuoteMarkers.firstBoundary(lines), b.author != nil || !b.quoted { return min(own, b.start) }
+        return own
+    }
+
+    private static func simpleQuoteStart(_ lines: [String]) -> Int {
         for (i, raw) in lines.enumerated() {
             let line = raw.trimmed.lowercased()
             guard !line.isEmpty else { continue }

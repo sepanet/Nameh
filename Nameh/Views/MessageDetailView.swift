@@ -442,7 +442,7 @@ struct MessageDetailView: View {
             ReadingView(text: MailEssence.extract(sourceText), reading: reading)
         } else if effectiveMode == .conversation {
             focusNotice("Conversation view: every message of the chain in its own box.")
-            ConversationView(parts: MailThread.parse(sourceText, firstAuthor: message.senderDisplay,
+            ConversationView(parts: MailThread.parse(conversationSource, firstAuthor: message.senderDisplay,
                                                      firstDate: settings.format(message.date)),
                              myNames: myNames, reading: reading)
         } else if effectiveMode == .reading {
@@ -475,6 +475,14 @@ struct MessageDetailView: View {
     private var isTranslated: Bool { showTranslation || showLayoutTranslation }
 
     private var sourceText: String { isTranslated ? (message.translatedText ?? "") : message.bodyText }
+    /// The HTML keeps the chain's structure (quote levels, rules, header blocks), so the conversation view reads it first.
+    private var conversationSource: String {
+        if !isTranslated, let html = message.htmlBody {
+            let text = MailThread.text(fromHTML: html)
+            if !text.isEmpty { return text }
+        }
+        return sourceText
+    }
 
     /// The account's own name and address, so my messages sit on the other side in the conversation view.
     private var myNames: [String] {
