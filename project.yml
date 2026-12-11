@@ -25,6 +25,11 @@ targets:
     platform: iOS
     sources:
       - path: Nameh
+      - path: Shared
+    # The Live Activity for report timers exists only on iPhone and iPad.
+    dependencies:
+      - target: NamehLive
+        platformFilter: iOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nameh.ios
@@ -57,6 +62,8 @@ targets:
         CFBundleDevelopmentRegion: fa
         CFBundleLocalizations: [fa, en, de, fr, es]
         UILaunchScreen: {}
+        # Running report timers on the lock screen and in the Dynamic Island.
+        NSSupportsLiveActivities: true
         # Background mail check for notifications.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.nameh.refresh]
@@ -86,3 +93,38 @@ targets:
           - AtkinsonHyperlegible-Bold.ttf
           - OpenDyslexic-Regular.otf
           - OpenDyslexic-Bold.otf
+  # Lock screen and Dynamic Island for running report timers (iPhone and iPad only).
+  NamehLive:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NamehLive
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.nameh.ios.live
+        CODE_SIGN_STYLE: Automatic
+        SUPPORTS_MACCATALYST: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: NO
+        # No push or sandbox entitlements: the extension only draws the timer.
+        CODE_SIGN_ENTITLEMENTS: ""
+    configFiles:
+      Debug: Config/Base.xcconfig
+      Release: Config/Base.xcconfig
+    postBuildScripts:
+      - name: Build number from git
+        basedOnDependencyAnalysis: false
+        script: |
+          # The same build number as the app, which App Store Connect requires.
+          n=$(git -C "$SRCROOT" rev-list --count HEAD 2>/dev/null || echo 1)
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $n" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+    info:
+      path: NamehLive/Info.plist
+      properties:
+        CFBundleDisplayName: Nameh
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
