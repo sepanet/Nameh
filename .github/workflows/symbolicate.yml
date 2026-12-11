@@ -1,0 +1,33 @@
+name: Symbolicate
+on:
+  push:
+    branches: [symbolicate-88]
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cc57566
+          fetch-depth: 0
+      - name: Build like TestFlight (Mac, Release, unsigned)
+        run: |
+          set -o pipefail
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+          xcodebuild archive -project Nameh.xcodeproj -scheme Nameh -configuration Release \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' -archivePath build/Nameh.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" | tail -5
+      - name: Symbolicate
+        run: |
+          D=$(find build/Nameh.xcarchive/dSYMs -name 'Nameh.app.dSYM' | head -1)
+          B="$D/Contents/Resources/DWARF/Nameh"
+          echo "crash UUID: E983FB5E-B198-3830-A769-67F9EAFE81C0"
+          dwarfdump --uuid "$B"
+          for off in 4490908 3705124 3690844 3692628 3696472 1761584; do
+            printf '%s: ' "$off"
+            atos -i -arch arm64 -o "$B" -l 0x100000000 $(printf '0x%x' $((0x100000000 + off)))
+          done
