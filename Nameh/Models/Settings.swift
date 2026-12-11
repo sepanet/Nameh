@@ -374,6 +374,30 @@ struct SettingsData: Codable, Equatable {
     /// The module the app opens with (a PhoneTab raw value).
     var startModule = "mail"
 
+    /// Floating bars in Tasks and Reports (ids of TaskBarAction / ReportBarAction).
+    var tasksBar: [String] = ["add", "search", "suggest"]
+    var showTasksBar = true
+    var reportsBar: [String] = ["add", "timer", "search"]
+    var showReportsBar = true
+    /// Mail bars on the Mac (action bar above an open e-mail).
+    var macMessageBar: [MessageAction] = [.reply, .replyAll, .forward, .archive, .delete, .move, .flag, .summarize, .ai, .translate]
+    /// Buttons in the Mac window toolbar per module (ids, see MacToolbar), empty = the default set.
+    var macToolbars: [String: [String]] = [:]
+    /// A finished task is logged in Reports as well.
+    var finishedTasksToReports = false
+    /// AI per section.
+    var aiInMail = true
+    var aiInTasks = true
+    var aiInReports = true
+    var aiInCalendar = true
+    var aiInNotes = true
+    /// Language of AI summaries ("" = the app's language).
+    var summaryLanguage = ""
+    /// Microphone in text fields.
+    var dictationEnabled = true
+    /// Languages the iPhone cannot recognise are sent to an AI speech service.
+    var dictationUseAI = true
+
     var googleClientID = ""
     var microsoftClientID = ""
     var microsoftRedirectURI = "nameh://oauth"
@@ -463,6 +487,21 @@ extension SettingsData {
         d.tabBarOrder = c.value(.tabBarOrder) ?? d.tabBarOrder
         d.tabBarHidden = c.value(.tabBarHidden) ?? d.tabBarHidden
         d.startModule = c.value(.startModule) ?? d.startModule
+        d.tasksBar = c.value(.tasksBar) ?? d.tasksBar
+        d.showTasksBar = c.value(.showTasksBar) ?? d.showTasksBar
+        d.reportsBar = c.value(.reportsBar) ?? d.reportsBar
+        d.showReportsBar = c.value(.showReportsBar) ?? d.showReportsBar
+        d.macMessageBar = c.value(.macMessageBar) ?? d.macMessageBar
+        d.macToolbars = c.value(.macToolbars) ?? d.macToolbars
+        d.finishedTasksToReports = c.value(.finishedTasksToReports) ?? d.finishedTasksToReports
+        d.aiInMail = c.value(.aiInMail) ?? d.aiInMail
+        d.aiInTasks = c.value(.aiInTasks) ?? d.aiInTasks
+        d.aiInReports = c.value(.aiInReports) ?? d.aiInReports
+        d.aiInCalendar = c.value(.aiInCalendar) ?? d.aiInCalendar
+        d.aiInNotes = c.value(.aiInNotes) ?? d.aiInNotes
+        d.summaryLanguage = c.value(.summaryLanguage) ?? d.summaryLanguage
+        d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
+        d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI
@@ -582,6 +621,9 @@ final class SettingsStore {
         if data.appLanguage != .system { return data.appLanguage.rawValue }
         return String((Locale.preferredLanguages.first ?? "en").prefix(2))
     }
+
+    /// Language AI summaries are written in.
+    var summaryLanguageCode: String { data.summaryLanguage.isEmpty ? uiLanguageCode : data.summaryLanguage }
 
     var defaultAIProvider: AIProviderConfig? {
         data.aiProviders.first { $0.id == data.defaultAIProviderID } ?? data.aiProviders.first

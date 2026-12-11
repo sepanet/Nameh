@@ -37,9 +37,96 @@ enum MacChrome {
 
     /// Puts the buttons of every module back to how they came.
     static func resetToolbars() {
+        SettingsStore.shared.data.macToolbars = [:]
+        rebuildToolbars()
+    }
+
+    /// Draws the toolbars again after their buttons were changed in Settings.
+    static func rebuildToolbars() {
         #if targetEnvironment(macCatalyst)
         MacToolbar.shared.reset()
         #endif
+    }
+
+    /// One button the Mac toolbar of a module can hold.
+    struct Item: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let icon: String
+    }
+
+    static let modules: [AppTab] = [.mail, .calendar, .tasks, .assistant]
+
+    static func key(_ module: AppTab) -> String {
+        switch module {
+        case .mail: "mail"
+        case .calendar: "calendar"
+        case .tasks: "tasks"
+        case .assistant: "assistant"
+        case .settings: "settings"
+        }
+    }
+
+    static let messageActions: [MessageAction] = [
+        .reply, .replyAll, .forward, .archive, .delete, .move, .flag, .markUnread, .tags,
+        .translate, .readAloud, .summarize, .readingMode, .readingStyle, .essence, .conversation, .defaultView,
+        .comments, .task, .calendar, .print, .previous, .next,
+    ]
+
+    /// Buttons that come with each toolbar.
+    static func defaultItems(_ module: AppTab) -> [String] {
+        switch module {
+        case .mail:
+            ["newMessage", "refresh", "space", "message.reply", "message.replyAll", "message.forward", "space",
+             "message.archive", "message.delete", "message.move", "message.flag", "flexibleSpace",
+             "message.translate", "aiMenu", "message.readAloud", "message.comments", "space",
+             "message.previous", "message.next"]
+        case .calendar: ["newEvent", "space", "today", "calendarBack", "calendarForward", "flexibleSpace", "calendarMode", "flexibleSpace"]
+        case .tasks: ["newTask", "newNote", "flexibleSpace"]
+        case .assistant: ["newChat", "chatHistory", "flexibleSpace"]
+        case .settings: ["flexibleSpace"]
+        }
+    }
+
+    /// The buttons chosen in Settings (or the default set).
+    static func items(_ module: AppTab) -> [String] {
+        SettingsStore.shared.data.macToolbars[key(module)] ?? defaultItems(module)
+    }
+
+    /// Everything a module's toolbar may hold.
+    static func allowedItems(_ module: AppTab) -> [String] {
+        let spaces = ["space", "flexibleSpace"]
+        switch module {
+        case .mail: return ["newMessage", "newWithAI", "refresh", "aiMenu"] + messageActions.map { "message." + $0.rawValue } + spaces
+        case .calendar: return ["newEvent", "today", "calendarBack", "calendarForward", "calendarMode"] + spaces
+        case .tasks: return ["newTask", "newNote"] + spaces
+        case .assistant: return ["newChat", "chatHistory"] + spaces
+        case .settings: return spaces
+        }
+    }
+
+    static func info(_ id: String) -> Item {
+        if id.hasPrefix("message."), let action = MessageAction(rawValue: String(id.dropFirst(8))) {
+            return Item(id: id, title: action.titleText, icon: action.icon)
+        }
+        let (title, icon): (String, String) = switch id {
+        case "newMessage": (String(localized: "New message"), "square.and.pencil")
+        case "newWithAI": (String(localized: "New with AI"), "wand.and.stars")
+        case "refresh": (String(localized: "Check for new mail"), "arrow.clockwise")
+        case "aiMenu": (String(localized: "Ask AI about this e-mail"), "sparkles")
+        case "newEvent": (String(localized: "New event"), "calendar.badge.plus")
+        case "today": (String(localized: "Today"), "calendar.circle")
+        case "calendarBack": (String(localized: "Previous"), "chevron.backward")
+        case "calendarForward": (String(localized: "Next"), "chevron.forward")
+        case "calendarMode": (String(localized: "View"), "rectangle.split.3x1")
+        case "newTask": (String(localized: "New task"), "checklist")
+        case "newNote": (String(localized: "New note"), "note.text.badge.plus")
+        case "newChat": (String(localized: "New chat"), "square.and.pencil")
+        case "chatHistory": (String(localized: "Chat history"), "clock.arrow.circlepath")
+        case "space": (String(localized: "Space"), "space")
+        default: (String(localized: "Flexible space"), "arrow.left.and.right")
+        }
+        return Item(id: id, title: title, icon: icon)
     }
 }
 
@@ -94,46 +181,20 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     private static let newChat = id("newChat")
     private static let chatHistory = id("chatHistory")
 
-    /// Buttons for the open e-mail that the toolbar can hold (AI has its own button: it opens a chat about the e-mail).
-    private static let messageActions: [MessageAction] = [
-        .reply, .replyAll, .forward, .archive, .delete, .move, .flag, .markUnread, .tags,
-        .translate, .readAloud, .summarize, .readingMode, .readingStyle, .essence, .conversation, .defaultView,
-        .comments, .task, .calendar, .print, .previous, .next,
-    ]
-
-    private func defaults(_ module: AppTab) -> [NSToolbarItem.Identifier] {
-        switch module {
-        case .mail:
-            [Self.newMessage, Self.refreshMail, .space,
-             Self.id(.reply), Self.id(.replyAll), Self.id(.forward), .space,
-             Self.id(.archive), Self.id(.delete), Self.id(.move), Self.id(.flag), .flexibleSpace,
-             Self.id(.translate), Self.aiMenu, Self.id(.readAloud), Self.id(.comments), .space,
-             Self.id(.previous), Self.id(.next)]
-        case .calendar:
-            [Self.newEvent, .space, Self.today, Self.calendarBack, Self.calendarForward, .flexibleSpace, Self.calendarMode, .flexibleSpace]
-        case .tasks:
-            [Self.newTask, Self.newNote, .flexibleSpace]
-        case .assistant:
-            [Self.newChat, Self.chatHistory, .flexibleSpace]
-        case .settings:
-            [.flexibleSpace]
+    private static func identifier(_ item: String) -> NSToolbarItem.Identifier {
+        switch item {
+        case "space": .space
+        case "flexibleSpace": .flexibleSpace
+        default: id(item)
         }
     }
 
+    private func defaults(_ module: AppTab) -> [NSToolbarItem.Identifier] {
+        MacChrome.items(module).map(Self.identifier)
+    }
+
     private func allowed(_ module: AppTab) -> [NSToolbarItem.Identifier] {
-        let spaces: [NSToolbarItem.Identifier] = [.space, .flexibleSpace]
-        switch module {
-        case .mail:
-            return [Self.newMessage, Self.newWithAI, Self.refreshMail, Self.aiMenu] + Self.messageActions.map { Self.id($0) } + spaces
-        case .calendar:
-            return [Self.newEvent, Self.today, Self.calendarBack, Self.calendarForward, Self.calendarMode] + spaces
-        case .tasks:
-            return [Self.newTask, Self.newNote] + spaces
-        case .assistant:
-            return [Self.newChat, Self.chatHistory] + spaces
-        case .settings:
-            return spaces
-        }
+        MacChrome.allowedItems(module).map(Self.identifier)
     }
 
     // MARK: Showing
@@ -155,8 +216,9 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         let bar = NSToolbar(identifier: NSToolbar.Identifier("nameh.toolbar." + name(of: module)))
         bar.delegate = self
         bar.displayMode = .iconAndLabel
-        bar.allowsUserCustomization = module != .settings
-        bar.autosavesConfiguration = true
+        // The buttons are chosen in Settings › Toolbar & shortcuts (Customize Toolbar did not work in Catalyst).
+        bar.allowsUserCustomization = false
+        bar.autosavesConfiguration = false
         toolbars[module] = bar
         return bar
     }

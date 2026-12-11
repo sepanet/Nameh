@@ -985,8 +985,15 @@ struct SenderMessagesView: View {
 
 /// Lists the account's folders as a tree; picking one moves the messages there.
 struct MoveToFolderSheet: View {
-    let messages: [MailMessage]
+    private let source: [MailMessage]
     var onDone: () -> Void = {}
+    /// Only e-mails that still exist (one removed meanwhile must never be read).
+    private var messages: [MailMessage] { source.filter(\.isLive) }
+
+    init(messages: [MailMessage], onDone: @escaping () -> Void = {}) {
+        source = messages
+        self.onDone = onDone
+    }
     @Environment(MailStore.self) private var mail
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss

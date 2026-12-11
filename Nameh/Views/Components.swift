@@ -231,7 +231,9 @@ extension Image {
 
 /// Toggles for every tag, for context menus.
 struct TagMenuItems: View {
-    let messages: [MailMessage]
+    private let source: [MailMessage]
+    private var messages: [MailMessage] { source.filter(\.isLive) }
+    init(messages: [MailMessage]) { source = messages }
     @Environment(MailStore.self) private var mail
     @Environment(SettingsStore.self) private var settings
 
@@ -256,6 +258,10 @@ struct TagPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        if message.isLive { content } else { GoneMessageView() }
+    }
+
+    private var content: some View {
         NavigationStack {
             List {
                 Section {
@@ -522,5 +528,17 @@ extension View {
     /// While `blocked`, swiping sideways does not go back to the previous screen (use the back button).
     func blocksSwipeBack(_ blocked: Bool) -> some View {
         background(PopGestureBlocker(blocked: blocked).frame(width: 0, height: 0).allowsHitTesting(false))
+    }
+}
+
+/// Shown in place of a sheet whose e-mail was removed meanwhile (reading it would crash).
+struct GoneMessageView: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        ContentUnavailableView {
+            Label("This e-mail is no longer here", systemImage: "envelope.badge.shield.half.filled")
+        } actions: {
+            Button("Close") { dismiss() }
+        }
     }
 }

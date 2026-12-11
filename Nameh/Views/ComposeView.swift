@@ -214,8 +214,13 @@ struct ComposeView: View {
                     Divider()
                     if editor.isFocused {
                         FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showFiles = true }) {
-                            aiMenu
+                            if settings.data.aiInMail { aiMenu }
                             signatureMenu
+                            if settings.data.dictationEnabled {
+                                DictationInsertButton(size: 17) { spoken in
+                                    editor.insertAtCursor((editor.plainText.isEmpty || editor.plainText.hasSuffix("\n") || editor.plainText.hasSuffix(" ") ? "" : " ") + spoken)
+                                }
+                            }
                         }
                     } else {
                         bottomBar
@@ -349,6 +354,7 @@ struct ComposeView: View {
                 TextField("", text: $draft.subject)
                     .focused($focus, equals: .subject)
                     .environment(\.layoutDirection, draft.subject.isEmpty ? layoutDirection : (draft.subject.isRTL ? .rightToLeft : .leftToRight))
+                    .dictation($draft.subject)
             }
         }
     }
@@ -505,7 +511,7 @@ struct ComposeView: View {
 
     private var bottomBar: some View {
         HStack(spacing: settings.data.detailStyle == .icons ? 18 : 10) {
-            aiMenu
+            if settings.data.aiInMail { aiMenu }
             signatureMenu
             Button { showPhotos = true } label: { Label("Picture", systemImage: "photo") }
                 .accessibilityLabel(Text("Insert picture"))

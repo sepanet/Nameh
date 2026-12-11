@@ -222,8 +222,15 @@ struct SenderCount: Identifiable {
 struct MailFilterSheet: View {
     @Binding var filter: MailFilter
     /// The e-mails in the current list (for suggestions, the month chart and the live count).
-    let messages: [MailMessage]
+    private let source: [MailMessage]
+    private var messages: [MailMessage] { source.filter(\.isLive) }
     let calendar: Calendar
+
+    init(filter: Binding<MailFilter>, messages: [MailMessage], calendar: Calendar) {
+        _filter = filter
+        source = messages
+        self.calendar = calendar
+    }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
     @State private var senderText = ""

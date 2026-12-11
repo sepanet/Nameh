@@ -224,7 +224,7 @@ struct ReportsScreen: View {
             .sectionSwitcher(section, hidden: quickFocused)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    if settings.data.journalAIParse {
+                    if settings.data.journalAIParse && settings.data.aiInReports {
                         Button { describing = true } label: { Label("Describe my day", systemImage: "text.bubble").labelStyle(.detail) }
                             .accessibilityLabel(Text("Describe my day"))
                     }
@@ -233,7 +233,7 @@ struct ReportsScreen: View {
                     Button { creating = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel(Text("New entry"))
                     Menu {
-                        if settings.data.journalAIParse {
+                        if settings.data.journalAIParse && settings.data.aiInReports {
                             Button { describing = true } label: { Label("Describe my day", systemImage: "text.bubble") }
                         }
                         Button { showSettings = true } label: { Label("Categories & settings", systemImage: "slider.horizontal.3") }
@@ -303,6 +303,7 @@ struct ReportsScreen: View {
                     .focused($quickFocused)
                     .submitLabel(.done)
                     .onSubmit(addQuick)
+                    .dictation($quickText)
                 Menu {
                     Picker("Time spent", selection: $quickMinutes) {
                         ForEach(ReportTiming.presets, id: \.self) { m in
@@ -502,7 +503,7 @@ struct ReportsScreen: View {
                     insight("tornado", .orange, String(localized: "Scattered: \(settings.format(s.interval.start, date: .abbreviated, time: .shortened)) – \(s.interval.end.formatted(settings.dateStyle.hour().minute())), \(s.switches) switches between categories."))
                 }
             }
-            if settings.data.journalAIInsights {
+            if settings.data.journalAIInsights && settings.data.aiInReports {
                 if let aiText {
                     Text(LocalizedStringKey(aiText))
                         .font(.callout)
@@ -688,7 +689,7 @@ struct JournalEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What did you do?", text: $title)
+                    TextField("What did you do?", text: $title).dictation($title)
                     Picker("Category", selection: Binding(get: { category ?? settings.data.journalCategories.first?.id },
                                                           set: { category = $0 })) {
                         ForEach(settings.data.journalCategories) { c in
@@ -710,6 +711,7 @@ struct JournalEditor: View {
                     TextField("Optional", text: $note, axis: .vertical)
                         .lineLimit(2...8)
                         .environment(\.layoutDirection, note.isRTL ? .rightToLeft : .leftToRight)
+                        .dictation($note)
                 }
                 .listRowBackground(theme.surface)
                 ReportLinksSection(links: $links, around: span.start, open: entry == nil ? nil : { link in
@@ -785,6 +787,7 @@ struct DescribeDayView: View {
                     TextField("e.g. Worked on the report from 9 to 12, lunch with Sara, then e-mails until 3, gym at 6…",
                               text: $text, axis: .vertical)
                         .lineLimit(6...14)
+                        .dictation($text)
                 } footer: {
                     Text("The AI turns this into entries with times and categories. You can edit them afterwards.")
                 }

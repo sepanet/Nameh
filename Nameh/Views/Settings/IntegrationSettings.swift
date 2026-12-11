@@ -65,6 +65,31 @@ struct AIProvidersView: View {
                 }
                 .listRowBackground(theme.surface)
             }
+
+            Section {
+                Toggle(isOn: $s.data.aiInMail) { Label("Mail", systemImage: "envelope") }
+                Toggle(isOn: $s.data.aiInTasks) { Label("Tasks", systemImage: "checklist") }
+                Toggle(isOn: $s.data.aiInReports) { Label("Reports", systemImage: "chart.bar.xaxis") }
+                Toggle(isOn: $s.data.aiInCalendar) { Label("Calendar", systemImage: "calendar") }
+                Toggle(isOn: $s.data.aiInNotes) { Label("Notes", systemImage: "note.text") }
+            } header: {
+                Text("Use AI in")
+            } footer: {
+                Text("Turned off, a section shows no AI buttons or suggestions and the AI does not read it. The assistant chat stays available.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker(selection: $s.data.summaryLanguage) {
+                    Text("Same as the app").tag("")
+                    ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                } label: {
+                    Label("Summary language", systemImage: "text.badge.star")
+                }
+            } footer: {
+                Text("E-mail summaries are written in this language, whatever the app's language is – for example an English app with Persian summaries.")
+            }
+            .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .navigationTitle("AI providers")

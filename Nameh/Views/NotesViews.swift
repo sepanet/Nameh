@@ -453,6 +453,7 @@ struct NoteEditorView: View {
                     .padding(.top, 8)
                     .environment(\.layoutDirection, note.title.isEmpty ? layoutDirection : (note.title.isRTL ? .rightToLeft : .leftToRight))
                     .onChange(of: note.title) { scheduleSave() }
+                    .dictation($note.title)
                 Text(settings.format(note.updatedAt))
                     .font(.caption2).foregroundStyle(theme.secondaryText)
                     .padding(.horizontal, 16).padding(.top, 2)
@@ -492,8 +493,8 @@ struct NoteEditorView: View {
                 Divider()
                 if editor.isFocused {
                     FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showPhotos = true }) {
-                        aiMenu
-                        DictationButton(text: $dictated, size: 18)
+                        if settings.data.aiInNotes { aiMenu }
+                        if settings.data.dictationEnabled { DictationButton(text: $dictated, size: 18) }
                     }
                 } else {
                     bottomBar
@@ -597,8 +598,8 @@ struct NoteEditorView: View {
                 translate(to: settings.data.translationTarget)
             }
             .accessibilityLabel(Text("Translate"))
-            aiMenu
-            DictationButton(text: $dictated, size: 21)
+            if settings.data.aiInNotes { aiMenu }
+            if settings.data.dictationEnabled { DictationButton(text: $dictated, size: 21) }
             Spacer()
             Button { editor.textView?.becomeFirstResponder() } label: { Label("Format", systemImage: "textformat") }
                 .accessibilityLabel(Text("Formatting"))

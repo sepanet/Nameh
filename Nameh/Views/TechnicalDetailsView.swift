@@ -51,6 +51,10 @@ struct TechnicalDetailsSheet: View {
     private var headers: [(name: String, value: String)] { Self.parse(info?.headerText ?? "") }
 
     var body: some View {
+        if message.isLive { content } else { GoneMessageView() }
+    }
+
+    private var content: some View {
         NavigationStack {
             List {
                 if let signature = info?.signature { signatureSection(signature) }

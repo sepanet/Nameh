@@ -34,7 +34,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     case general, accounts
     case themes, reading, buttons, mailList
     case signatures, tags, undo
-    case language, translation, speech, dictionaries
+    case language, translation, speech, microphone, dictionaries
     case aiProviders, aboutMe, memory, reports, mcp
     case notifications, backup, crashReports
 
@@ -50,7 +50,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         Group(title: "General", topics: [.general, .accounts]),
         Group(title: "Appearance & reading", topics: [.themes, .reading, .buttons, .mailList]),
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
-        Group(title: "Language", topics: [.language, .translation, .speech, .dictionaries]),
+        Group(title: "Language", topics: [.language, .translation, .speech, .microphone, .dictionaries]),
         Group(title: "Intelligence", topics: [.aiProviders, .aboutMe, .memory, .reports, .mcp]),
         Group(title: "Notifications & backup", topics: [.notifications, .backup, .crashReports]),
     ]
@@ -69,6 +69,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .language: "Language & region"
         case .translation: "Translation"
         case .speech: "Read aloud"
+        case .microphone: "Microphone"
         case .dictionaries: "Dictionaries"
         case .aiProviders: "AI providers"
         case .aboutMe: "About me (for the AI)"
@@ -95,6 +96,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .language: "globe"
         case .translation: "translate"
         case .speech: "speaker.wave.2"
+        case .microphone: "mic"
         case .dictionaries: "character.book.closed"
         case .aiProviders: "sparkles"
         case .aboutMe: "person.text.rectangle"
@@ -122,6 +124,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .language: LanguageSettingsView()
         case .translation: TranslationSettingsView()
         case .speech: SpeechSettingsView()
+        case .microphone: DictationSettingsView()
         case .dictionaries: DictionarySettingsView()
         case .aiProviders: AIProvidersView()
         case .aboutMe: AIProfileView()
@@ -135,11 +138,14 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// The Mac toolbar and the keyboard shortcuts. (The floating and bottom e-mail bars exist only on iPhone and iPad.)
+/// The Mac toolbar, the bar above an open e-mail and the keyboard shortcuts.
+/// Buttons are added, removed and moved with plain buttons (no dragging or swiping needed).
 struct MacToolbarSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @State private var style: DetailStyle = .both
     @State private var confirmReset = false
+    @State private var module: AppTab = .mail
 
     private let shortcuts: [(LocalizedStringKey, String)] = [
         ("New message", "⌘N"), ("New with AI", "⌥⌘N"), ("Check for new mail", "⇧⌘N"),
@@ -151,6 +157,29 @@ struct MacToolbarSettingsView: View {
         ("Today", "⇧⌘T"), ("New event", "⇧⌘E"), ("New task", "⇧⌘K"), ("New note", "⇧⌘J"),
     ]
 
+    private func moduleTitle(_ m: AppTab) -> LocalizedStringKey {
+        switch m {
+        case .mail: "Mail"
+        case .calendar: "Calendar"
+        case .tasks: "Tasks & notes"
+        case .assistant: "Assistant"
+        case .settings: "Settings"
+        }
+    }
+
+    private var toolbarItems: Binding<[String]> {
+        Binding(get: { MacChrome.items(module) }, set: { new in
+            settings.data.macToolbars[MacChrome.key(module)] = new
+            MacChrome.rebuildToolbars()
+        })
+    }
+
+    private var messageBar: Binding<[String]> {
+        @Bindable var s = settings
+        return Binding(get: { s.data.macMessageBar.map(\.rawValue) },
+                       set: { s.data.macMessageBar = $0.compactMap(MessageAction.init(rawValue:)) })
+    }
+
     var body: some View {
         Form {
             Section {
@@ -160,8 +189,35 @@ struct MacToolbarSettingsView: View {
                     Label("Toolbar shows", systemImage: "menubar.rectangle")
                 }
                 .onChange(of: style) { _, new in MacChrome.style = new }
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker("Toolbar of", selection: $module) {
+                    ForEach(MacChrome.modules, id: \.self) { Text(moduleTitle($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                ButtonListEditor(items: toolbarItems, allowed: MacChrome.allowedItems(module),
+                                 repeatable: ["space", "flexibleSpace"]) { id in
+                    let info = MacChrome.info(id)
+                    return (info.title, info.icon)
+                }
+            } header: {
+                Text("Window toolbar")
             } footer: {
-                Text("To add, remove or arrange buttons, right-click the toolbar at the top of the window and choose Customize Toolbar…, then drag buttons in or out. Mail, Calendar, Tasks & notes and the Assistant each have their own toolbar.")
+                Text("Use the arrows to move a button, the minus to remove it and the plus to add one. Changes show at once.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                ButtonListEditor(items: messageBar,
+                                 allowed: MessageAction.allCases.filter { $0 != .previous && $0 != .next }.map(\.rawValue),
+                                 repeatable: []) { id in
+                    let action = MessageAction(rawValue: id) ?? .reply
+                    return (action.titleText, action.icon)
+                }
+            } header: {
+                Text("Bar above an open e-mail")
             }
             .listRowBackground(theme.surface)
 
@@ -185,8 +241,58 @@ struct MacToolbarSettingsView: View {
         .navigationTitle("Toolbar & shortcuts")
         .onAppear { style = MacChrome.style }
         .confirmationDialog("Restore default toolbars?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Restore") { MacChrome.resetToolbars() }
+            Button("Restore") {
+                MacChrome.resetToolbars()
+                settings.data.macMessageBar = SettingsData().macMessageBar
+            }
         }
+    }
+}
+
+/// An ordered list of buttons with move up / move down / remove, plus the buttons that can still be added.
+/// Works with a mouse, a trackpad or touch alike – no dragging or swiping.
+struct ButtonListEditor: View {
+    @Binding var items: [String]
+    let allowed: [String]
+    /// Ids that may appear more than once (spaces).
+    var repeatable: Set<String> = []
+    let info: (String) -> (title: String, icon: String)
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { index, id in
+            let item = info(id)
+            HStack(spacing: 10) {
+                Label { Text(verbatim: item.title) } icon: { Image(systemName: item.icon).foregroundStyle(theme.accent) }
+                Spacer()
+                Button { move(index, by: -1) } label: { Image(systemName: "chevron.up") }
+                    .disabled(index == 0)
+                    .accessibilityLabel(Text("Move up"))
+                Button { move(index, by: 1) } label: { Image(systemName: "chevron.down") }
+                    .disabled(index == items.count - 1)
+                    .accessibilityLabel(Text("Move down"))
+                Button { items.remove(at: index) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.red) }
+                    .accessibilityLabel(Text("Remove"))
+            }
+            .buttonStyle(.borderless)
+        }
+        let unused = allowed.filter { repeatable.contains($0) || !items.contains($0) }
+        if !unused.isEmpty {
+            Menu {
+                ForEach(unused, id: \.self) { id in
+                    let item = info(id)
+                    Button { items.append(id) } label: { Label(item.title, systemImage: item.icon) }
+                }
+            } label: {
+                Label("Add a button", systemImage: "plus.circle.fill")
+            }
+        }
+    }
+
+    private func move(_ index: Int, by step: Int) {
+        let target = index + step
+        guard items.indices.contains(index), items.indices.contains(target) else { return }
+        items.swapAt(index, target)
     }
 }
 

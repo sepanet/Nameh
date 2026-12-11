@@ -11,6 +11,8 @@ final class Dictation {
 
     private(set) var isRecording = false
     private(set) var isTranscribing = false
+    /// The microphone button that started the current recording (several fields can show one).
+    private(set) var owner: UUID?
     var errorMessage: String?
 
     private var engine: AVAudioEngine?
@@ -21,8 +23,9 @@ final class Dictation {
     private var language = "en"
 
     /// Starts listening. `onText` receives the full transcript so far (live recogniser) or once at the end (Whisper).
-    func start(language: String, settings: SettingsStore, onText: @escaping (String) -> Void) async {
+    func start(language: String, settings: SettingsStore, owner: UUID? = nil, onText: @escaping (String) -> Void) async {
         stop()
+        self.owner = owner
         errorMessage = nil
         self.onText = onText
         self.language = language
@@ -37,8 +40,11 @@ final class Dictation {
             if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: Self.localeID(language))),
                recognizer.isAvailable, await Self.speechAuthorized() {
                 try startLive(recognizer)
-            } else if Self.whisperEndpoint(settings) != nil {
+            } else if settings.data.dictationUseAI, Self.whisperEndpoint(settings) != nil {
                 try startRecording()
+            } else if !settings.data.dictationUseAI {
+                errorMessage = String(localized: "This language is not recognised by the device. Turn on “Use AI for other languages” in Settings › Microphone.")
+                return
             } else {
                 errorMessage = String(localized: "Voice input for this language needs an OpenAI or Groq key (Settings › AI or Read aloud).")
                 return
@@ -115,6 +121,20 @@ final class Dictation {
         }
     }
 
+    /// How speech in a language is turned into text on this device.
+    enum Support { case device, ai, none }
+
+    static func support(for language: String, settings: SettingsStore) -> Support {
+        let id = localeID(language)
+        let onDevice = SFSpeechRecognizer.supportedLocales().contains { $0.identifier.replacingOccurrences(of: "_", with: "-") == id }
+        if onDevice { return .device }
+        if settings.data.dictationUseAI, whisperEndpoint(settings) != nil { return .ai }
+        return .none
+    }
+
+    /// Whether an AI speech service (OpenAI or Groq key) is set up.
+    static func hasAIService(_ settings: SettingsStore) -> Bool { whisperEndpoint(settings) != nil }
+
     private static func speechAuthorized() async -> Bool {
         await withCheckedContinuation { c in
             SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) }
@@ -183,12 +203,16 @@ struct DictationButton: View {
     @Binding var text: String
     var size: CGFloat = 22
     @State private var base = ""
+    @State private var token = UUID()
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @AppStorage("dictation.language") private var language = ""
     private var dictation: Dictation { .shared }
 
     private var code: String { language.isEmpty ? settings.uiLanguageCode : language }
+    /// Only the button that started the recording shows it.
+    private var mine: Bool { dictation.owner == token }
+    private var recording: Bool { mine && dictation.isRecording }
 
     var body: some View {
         Menu {
@@ -197,36 +221,83 @@ struct DictationButton: View {
             }
         } label: {
             Group {
-                if dictation.isTranscribing {
+                if mine && dictation.isTranscribing {
                     ProgressView()
                 } else {
-                    Image(systemName: dictation.isRecording ? "stop.circle.fill" : "mic.fill")
+                    Image(systemName: recording ? "stop.circle.fill" : "mic.fill")
                         .font(.system(size: size))
-                        .foregroundStyle(dictation.isRecording ? .red : theme.accent)
-                        .symbolEffect(.pulse, isActive: dictation.isRecording)
+                        .foregroundStyle(recording ? .red : theme.accent)
+                        .symbolEffect(.pulse, isActive: recording)
                 }
             }
             .frame(minWidth: 32, minHeight: 32)
         } primaryAction: {
             Task {
-                if dictation.isRecording {
+                if recording {
                     await dictation.finish(settings: settings)
                 } else {
                     base = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    await dictation.start(language: code, settings: settings) { transcript in
+                    await dictation.start(language: code, settings: settings, owner: token) { transcript in
                         text = base.isEmpty ? transcript : base + " " + transcript
                     }
                 }
             }
         }
-        .accessibilityLabel(dictation.isRecording ? Text("Stop dictation") : Text("Dictate"))
+        .buttonStyle(.borderless)
+        .accessibilityLabel(recording ? Text("Stop dictation") : Text("Dictate"))
         .accessibilityHint(Text("Long-press to choose the spoken language"))
-        .alert("Voice input", isPresented: Binding(get: { dictation.errorMessage != nil },
+        .alert("Voice input", isPresented: Binding(get: { mine && dictation.errorMessage != nil },
                                                     set: { if !$0 { dictation.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: dictation.errorMessage ?? "")
         }
-        .onDisappear { dictation.stop() }
+        .onDisappear { if mine { dictation.stop() } }
+    }
+}
+
+/// A small microphone next to a text field: spoken text is added to the field.
+/// Hidden when the microphone is turned off in Settings.
+struct DictationAccessory: ViewModifier {
+    @Binding var text: String
+    var size: CGFloat = 17
+    @Environment(SettingsStore.self) private var settings
+
+    func body(content: Content) -> some View {
+        if settings.data.dictationEnabled {
+            HStack(alignment: .center, spacing: 6) {
+                content
+                DictationButton(text: $text, size: size)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Adds a microphone button for this field (see Settings › Microphone).
+    func dictation(_ text: Binding<String>, size: CGFloat = 17) -> some View {
+        modifier(DictationAccessory(text: text, size: size))
+    }
+}
+
+/// A microphone that hands over the spoken text once, when the recording ends (for rich text editors).
+struct DictationInsertButton: View {
+    var size: CGFloat = 17
+    let onText: (String) -> Void
+    @State private var buffer = ""
+    private var dictation: Dictation { .shared }
+
+    var body: some View {
+        DictationButton(text: $buffer, size: size)
+            .onChange(of: dictation.isRecording) { _, now in if !now, !dictation.isTranscribing { commit() } }
+            .onChange(of: dictation.isTranscribing) { _, busy in if !busy { commit() } }
+    }
+
+    private func commit() {
+        let text = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        buffer = ""
+        if !text.isEmpty { onText(text) }
     }
 }

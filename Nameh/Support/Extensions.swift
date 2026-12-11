@@ -324,3 +324,64 @@ enum HTTP {
 extension Substring {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
+
+// MARK: - Keyboard
+
+/// Hides the keyboard when the user taps anywhere outside the text being edited, on every screen.
+/// (A screen without its own way out could leave the keyboard covering the tab bar for good.)
+/// The rich text editors of notes and e-mails keep the keyboard: they have their own "hide keyboard" button
+/// and taps on their formatting buttons must not end editing.
+@MainActor
+final class KeyboardDismisser: NSObject, UIGestureRecognizerDelegate {
+    static let shared = KeyboardDismisser()
+    private var installed = Set<ObjectIdentifier>()
+
+    func start() {
+        guard !Platform.isMac else { return }
+        NotificationCenter.default.addObserver(forName: UIWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+            guard let window = note.object as? UIWindow else { return }
+            MainActor.assumeIsolated { KeyboardDismisser.shared.install(in: window) }
+        }
+    }
+
+    private func install(in window: UIWindow) {
+        guard !installed.contains(ObjectIdentifier(window)) else { return }
+        installed.insert(ObjectIdentifier(window))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delaysTouchesEnded = false
+        tap.requiresExclusiveTouchType = false
+        tap.delegate = self
+        window.addGestureRecognizer(tap)
+    }
+
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        tap.view?.endEditing(true)
+    }
+
+    nonisolated func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        MainActor.assumeIsolated {
+            guard let window = gestureRecognizer.view, let editing = Self.firstResponder(in: window) else { return false }
+            if let tv = editing as? UITextView, tv.allowsEditingTextAttributes { return false }
+            // A tap on a text field or text view itself moves the cursor; it never closes the keyboard.
+            var view: UIView? = touch.view
+            while let v = view {
+                if v is UITextField || v is UITextView { return false }
+                view = v.superview
+            }
+            return true
+        }
+    }
+
+    nonisolated func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                       shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    private static func firstResponder(in view: UIView) -> UIView? {
+        if view.isFirstResponder { return view }
+        for sub in view.subviews {
+            if let found = firstResponder(in: sub) { return found }
+        }
+        return nil
+    }
+}

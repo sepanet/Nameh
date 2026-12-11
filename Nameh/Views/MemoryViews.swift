@@ -64,6 +64,7 @@ struct AIMemoryView: View {
             Section {
                 HStack {
                     TextField("Add something the AI should know", text: $newItem, axis: .vertical)
+                        .dictation($newItem)
                     Button { memory.add(newItem); newItem = "" } label: { Image(systemName: "plus.circle.fill") }
                         .disabled(newItem.trimmed.isEmpty)
                         .buttonStyle(.borderless)

@@ -220,7 +220,7 @@ final class MemoryService {
         // E-mail: headers and previews of new mail in accounts the AI may read. Personal e-mails (from people, not
         // newsletters or robots) are read in full; their text is fetched without marking them as read.
         var mailByID: [String: MailMessage] = [:]
-        if d.memoryUseMail {
+        if d.memoryUseMail && d.aiInMail {
             var descriptor = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.date > since },
                                                           sortBy: [SortDescriptor(\.date, order: .reverse)])
             descriptor.fetchLimit = 300
@@ -252,7 +252,7 @@ final class MemoryService {
 
         var hasNews = !sections.isEmpty
 
-        if d.memoryUseNotes {
+        if d.memoryUseNotes && d.aiInNotes {
             let notes = ((try? context.fetch(FetchDescriptor<Note>(predicate: #Predicate { $0.updatedAt > since })))) ?? []
             let live = notes.filter { $0.deletedAt == nil }.prefix(20)
             if !live.isEmpty {
@@ -287,7 +287,7 @@ final class MemoryService {
         // Calendar: everything the user sees in the Calendar tab – iOS calendars and the ones added in Nameh (CalDAV).
         // Yesterday for follow-ups, the next two weeks for preparation. A new appointment counts as news.
         var eventKeys: [String] = []
-        if d.memoryUseCalendar {
+        if d.memoryUseCalendar && d.aiInCalendar {
             calendar.refreshStatus()
             let from = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: .now)) ?? .now
             let to = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now

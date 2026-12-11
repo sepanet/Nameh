@@ -656,6 +656,7 @@ struct MessageDetailView: View {
         switch action {
         case .readingMode: message.htmlBody != nil
         case .tags: !settings.data.mailTags.isEmpty
+        case .summarize, .ai: settings.data.aiInMail
         default: true
         }
     }
@@ -698,18 +699,9 @@ struct MessageDetailView: View {
 
     private func macActionRow(titles: Bool) -> some View {
         HStack(spacing: 2) {
-            macButton(.reply, titles: titles)
-            macButton(.replyAll, titles: titles)
-            macButton(.forward, titles: titles)
-            macSeparator
-            macButton(.archive, titles: titles)
-            macButton(.delete, titles: titles)
-            macButton(.move, titles: titles)
-            macButton(.flag, titles: titles)
-            macSeparator
-            macButton(.summarize, titles: titles)
-            macButton(.ai, titles: titles)
-            macButton(.translate, titles: titles)
+            ForEach(settings.data.macMessageBar.filter { $0 != .previous && $0 != .next && isAvailable($0) }) { action in
+                macButton(action, titles: titles)
+            }
             Spacer(minLength: 8)
             if canStep(-1) || canStep(1) {
                 macButton(.previous, titles: false)
@@ -1144,7 +1136,7 @@ struct MessageDetailView: View {
         guard aiAccess() else { return }
         busy = "Summarizing…"
         Task {
-            do { message.aiSummary = try await AIService.shared.summarize(message, language: settings.uiLanguageCode) }
+            do { message.aiSummary = try await AIService.shared.summarize(message, language: settings.summaryLanguageCode) }
             catch { errorText = error.localizedDescription }
             busy = nil
         }
@@ -1205,6 +1197,10 @@ struct CommentsSheet: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if message.isLive { content } else { GoneMessageView() }
+    }
+
+    private var content: some View {
         NavigationStack {
             List {
                 if message.liveComments.isEmpty {
@@ -1268,6 +1264,7 @@ struct CommentsSheet: View {
                         .padding(10)
                         .background(theme.surface, in: RoundedRectangle(cornerRadius: 12))
                         .environment(\.layoutDirection, draft.isRTL ? .rightToLeft : .leftToRight)
+                    if settings.data.dictationEnabled { DictationButton(text: $draft, size: 20) }
                     Button { add() } label: { Image(systemName: "arrow.up.circle.fill").font(.title) }
                         .disabled(draft.trimmed.isEmpty)
                         .accessibilityLabel(Text("Add comment"))

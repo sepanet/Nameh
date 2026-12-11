@@ -51,6 +51,7 @@ struct SettingsScreen: View {
                     NavigationLink { LanguageSettingsView() } label: { Label("Language & region", systemImage: "globe") }
                     NavigationLink { TranslationSettingsView() } label: { Label("Translation", systemImage: "translate") }
                     NavigationLink { SpeechSettingsView() } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
+                    NavigationLink { DictationSettingsView() } label: { Label("Microphone", systemImage: "mic") }
                     NavigationLink { DictionarySettingsView() } label: {
                         Label("Dictionaries", systemImage: "character.book.closed")
                     }
@@ -458,5 +459,88 @@ struct TabBarSettingsView: View {
             settings.data.tabBarHidden.removeAll { $0 == item.rawValue }
             if !on { settings.data.tabBarHidden.append(item.rawValue) }
         })
+    }
+}
+
+// MARK: - Microphone
+
+/// Turns the microphone in text fields on or off and explains, per language, how speech becomes text.
+struct DictationSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @AppStorage("dictation.language") private var language = ""
+
+    private var code: String { language.isEmpty ? settings.uiLanguageCode : language }
+
+    var body: some View {
+        @Bindable var s = settings
+        Form {
+            Section {
+                Toggle(isOn: $s.data.dictationEnabled) {
+                    Label("Microphone in text fields", systemImage: "mic")
+                }
+            } footer: {
+                Text("A small microphone next to every field you can type in: new tasks, reports, notes, e-mails, comments and the assistant. Hold it to choose the spoken language.")
+            }
+            .listRowBackground(theme.surface)
+
+            if settings.data.dictationEnabled {
+                Section {
+                    Picker("Spoken language", selection: Binding(get: { code }, set: { language = $0 })) {
+                        ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                    }
+                    status(for: code)
+                }
+                .listRowBackground(theme.surface)
+
+                Section {
+                    Toggle(isOn: $s.data.dictationUseAI) {
+                        Label("Use AI for other languages", systemImage: "sparkles")
+                    }
+                    if !Dictation.hasAIService(settings) {
+                        Label("No OpenAI or Groq key is set up, so the microphone stays off for languages the device does not recognise. Add a key under AI providers or Read aloud.", systemImage: "key.slash")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                } footer: {
+                    Text("This option is only for languages the iPhone, iPad or Mac does not recognise itself (for example Persian). The recording is then sent to an AI speech service (OpenAI or Groq Whisper) with your own key. Languages the device knows are always recognised on the device.")
+                }
+                .listRowBackground(theme.surface)
+
+                Section("All languages") {
+                    ForEach(translationLanguages, id: \.self) { lang in
+                        LabeledContent {
+                            badge(Dictation.support(for: lang, settings: settings))
+                        } label: {
+                            Text(verbatim: settings.languageName(lang))
+                        }
+                    }
+                }
+                .listRowBackground(theme.surface)
+            }
+        }
+        .themedList(theme)
+        .navigationTitle("Microphone")
+    }
+
+    @ViewBuilder
+    private func status(for lang: String) -> some View {
+        switch Dictation.support(for: lang, settings: settings) {
+        case .device:
+            Label("Recognised by the device itself", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .ai:
+            Label("The device does not support this language – the AI turns speech into text", systemImage: "sparkles").foregroundStyle(theme.accent)
+        case .none:
+            Label("The device does not support this language and no AI speech service is available, so the microphone is off for it", systemImage: "mic.slash").foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private func badge(_ support: Dictation.Support) -> some View {
+        switch support {
+        case .device: Text("Device").foregroundStyle(.green)
+        case .ai: Text("AI").foregroundStyle(theme.accent)
+        case .none: Text("Off").foregroundStyle(.orange)
+        }
     }
 }

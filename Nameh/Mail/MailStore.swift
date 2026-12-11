@@ -82,7 +82,7 @@ final class MailStore {
         let id = account.id
         Keychain.delete(account.secretKey)
         if let messages = try? context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.accountID == id })) {
-            messages.forEach(context.delete)
+            messages.forEach { $0.resolveFaults(); context.delete($0) }
         }
         context.delete(account)
         try? context.save()
@@ -229,6 +229,7 @@ final class MailStore {
         let local = try context.fetch(FetchDescriptor<MailMessage>(
             predicate: #Predicate { $0.accountID == accountID && $0.mailbox == boxID }))
         for m in local where !keep.contains(m.uid) && m.date >= oldest {
+            m.resolveFaults()
             context.delete(m)
         }
         try context.save()

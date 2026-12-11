@@ -360,3 +360,11 @@ extension PersistentModel {
     /// Its stored values must not be read any more: SwiftData stops the app when they are.
     var isLive: Bool { !isDeleted && modelContext != nil }
 }
+
+extension MailMessage {
+    /// Reads the list attributes once before the e-mail is deleted, so a view still holding it
+    /// finds values instead of an unresolved fault (which traps once the context let go of it).
+    func resolveFaults() {
+        _ = (tags, toAddresses, ccAddresses, subject, preview)
+    }
+}

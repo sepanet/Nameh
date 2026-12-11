@@ -550,8 +550,8 @@ struct DavEventEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Title", text: $title)
-                    TextField("Location", text: $location)
+                    TextField("Title", text: $title).dictation($title)
+                    TextField("Location", text: $location).dictation($location)
                 }
                 .listRowBackground(theme.surface)
                 Section {
@@ -561,7 +561,7 @@ struct DavEventEditor: View {
                 }
                 .listRowBackground(theme.surface)
                 Section("Notes") {
-                    TextEditor(text: $notes).frame(minHeight: 80)
+                    TextEditor(text: $notes).frame(minHeight: 80).dictation($notes)
                 }
                 .listRowBackground(theme.surface)
                 if let errorText {
@@ -709,7 +709,7 @@ struct TasksScreen: View {
                         .listRowBackground(Color.clear)
                 }
 
-                if filter == .all && !editMode.isEditing { TaskSuggestionsSection() }
+                if filter == .all && !editMode.isEditing && settings.data.aiInTasks { TaskSuggestionsSection() }
 
                 Section {
                     HStack {
@@ -717,6 +717,7 @@ struct TasksScreen: View {
                         TextField("New task", text: $newTitle)
                             .onSubmit(addQuick)
                             .submitLabel(.done)
+                            .dictation($newTitle)
                     }
                 }
                 .listRowBackground(theme.surface)
@@ -1047,9 +1048,11 @@ struct TaskEditorSheet: View {
                 Section {
                     TextField("Title", text: $draft.title, axis: .vertical)
                         .environment(\.layoutDirection, draft.title.isRTL ? .rightToLeft : .leftToRight)
+                        .dictation($draft.title)
                     TextField("Notes", text: $draft.notes, axis: .vertical)
                         .lineLimit(3...8)
                         .environment(\.layoutDirection, draft.notes.isRTL ? .rightToLeft : .leftToRight)
+                        .dictation($draft.notes)
                 }
                 .listRowBackground(theme.surface)
                 Section {

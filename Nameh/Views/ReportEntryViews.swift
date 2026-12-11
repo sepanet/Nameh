@@ -352,6 +352,7 @@ struct ReportEntrySheet: View {
                         TextField("Optional", text: $note, axis: .vertical)
                             .lineLimit(2...8)
                             .environment(\.layoutDirection, note.isRTL ? .rightToLeft : .leftToRight)
+                            .dictation($note)
                     }
                     .listRowBackground(theme.surface)
                     ReportLinksSection(links: $links, around: interval(for: mode).start)
@@ -392,6 +393,7 @@ struct ReportEntrySheet: View {
                 .submitLabel(.done)
                 .onSubmit { if !cleanTitle.isEmpty { save() } }
                 .environment(\.layoutDirection, title.isRTL ? .rightToLeft : .leftToRight)
+                .dictation($title)
             if !understood.isEmpty {
                 Label(understoodText, systemImage: "wand.and.stars")
                     .font(.caption)
