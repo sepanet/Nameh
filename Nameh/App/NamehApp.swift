@@ -231,7 +231,7 @@ struct RootView: View {
     }
 }
 
-/// When the app opens and the AI has task suggestions or advice waiting, a small note offers them.
+/// When the app opens and the AI has task suggestions waiting, a small note offers them.
 /// A modifier of its own, so a change here does not redraw the whole app.
 @MainActor
 private struct SuggestionsNoteModifier: ViewModifier {

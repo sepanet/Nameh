@@ -22,28 +22,15 @@ struct TaskSuggestion: Codable, Identifiable, Hashable {
     var createdAt = Date()
 }
 
-/// The AI's view on an open task: do it first, or better leave it out for something more important.
-struct TaskAdvice: Codable, Identifiable, Hashable {
-    enum Kind: String, Codable { case focus, skip }
-    var id = UUID()
-    var kind: Kind
-    var taskID: UUID
-    var title: String
-    var reason: String
-    /// For `skip`: the more important task to do instead.
-    var insteadID: UUID?
-    var insteadTitle: String?
-    var createdAt = Date()
-}
-
 struct MemoryState: Codable {
     var items: [MemoryItem] = []
     var suggestions: [TaskSuggestion] = []
-    var advice: [TaskAdvice] = []
-    /// When the open tasks were last weighed against each other.
-    var lastAdvice: Date?
     /// Lowercased titles of dismissed or accepted suggestions, so they are not suggested again.
     var handled: [String] = []
+    /// E-mails whose suggestion the user dismissed: nothing more is suggested from them.
+    var dismissedEmails: [String] = []
+    /// Upcoming events seen by the last review ("title|start"), so a new appointment counts as news.
+    var seenEvents: [String] = []
     var lastScan: Date?
     var lastError: String?
 
@@ -52,12 +39,21 @@ struct MemoryState: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         items = c.value(.items) ?? []
         suggestions = c.value(.suggestions) ?? []
-        advice = c.value(.advice) ?? []
-        lastAdvice = c.value(.lastAdvice)
         handled = c.value(.handled) ?? []
+        dismissedEmails = c.value(.dismissedEmails) ?? []
+        seenEvents = c.value(.seenEvents) ?? []
         lastScan = c.value(.lastScan)
         lastError = c.value(.lastError)
     }
+}
+
+/// One appointment, from iOS calendars or a CalDAV calendar added in Nameh.
+private struct EventLine {
+    var start: Date
+    var end: Date
+    var title: String
+    var place: String
+    var calendar: String
 }
 
 /// Builds a memory about the user from mail, calendar, notes, tasks and reports, and suggests tasks.
@@ -95,39 +91,10 @@ final class MemoryService {
 
     var items: [MemoryItem] { state.items }
     var suggestions: [TaskSuggestion] { state.suggestions }
-    var advice: [TaskAdvice] { state.advice }
-
-    /// Advice that still fits: the task is open and was not set aside by the user.
-    func currentAdvice(openTasks: [TaskItem]) -> [TaskAdvice] {
-        let open = Set(openTasks.map(\.id))
-        return state.advice.filter { open.contains($0.taskID) }
-    }
-
-    /// Suggestions and advice the user has not looked at yet (for the note shown when the app opens).
+    /// Suggestions the user has not looked at yet (for the note shown when the app opens).
     func pendingCount(context: ModelContext) -> Int {
         guard settings.data.memoryEnabled else { return 0 }
-        let open = ((try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isDone }))) ?? []).filter { $0.deletedAt == nil }
-        return state.suggestions.count + currentAdvice(openTasks: open).count
-    }
-
-    /// "Keep it": the advice goes away and is not given again for this task.
-    func dismiss(_ advice: TaskAdvice) {
-        state.advice.removeAll { $0.id == advice.id }
-        remember("\(advice.kind.rawValue):\(advice.taskID.uuidString)")
-        save()
-    }
-
-    /// "Skip it": the task is cancelled (kept under Completed, struck through).
-    func skip(_ advice: TaskAdvice, context: ModelContext, calendar: CalendarService) {
-        let id = advice.taskID
-        if let task = try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { $0.id == id })).first {
-            task.isCancelled = true
-            task.isDone = true
-            if let id = task.reminderID { calendar.setReminder(id: id, completed: true) }
-            try? context.save()
-        }
-        state.advice.removeAll { $0.taskID == advice.taskID }
-        save()
+        return state.suggestions.count
     }
 
     func update(_ item: MemoryItem) {
@@ -159,6 +126,10 @@ final class MemoryService {
     func dismiss(_ suggestion: TaskSuggestion) {
         state.suggestions.removeAll { $0.id == suggestion.id }
         remember(suggestion.title)
+        if let uid = suggestion.emailUID {
+            state.dismissedEmails.append(uid)
+            if state.dismissedEmails.count > 300 { state.dismissedEmails.removeFirst(state.dismissedEmails.count - 300) }
+        }
         save()
     }
 
@@ -167,12 +138,43 @@ final class MemoryService {
                             sourceMessageUID: suggestion.emailUID, sourceSubject: suggestion.emailSubject)
         context.insert(task)
         try? context.save()
-        dismiss(suggestion)
+        state.suggestions.removeAll { $0.id == suggestion.id }
+        remember(suggestion.title)
+        save()
     }
 
     private func remember(_ title: String) {
         state.handled.append(title.lowercased().trimmed)
         if state.handled.count > 300 { state.handled.removeFirst(state.handled.count - 300) }
+    }
+
+    /// Titles handled before (advice keys from older versions left out).
+    private var handledTitles: [String] {
+        state.handled.filter { !$0.hasPrefix("focus:") && !$0.hasPrefix("skip:") }
+    }
+
+    private static let stopWords: Set<String> = [
+        "the", "a", "an", "to", "for", "and", "of", "with", "on", "in", "at", "about", "your", "my", "re", "fw", "aw", "wg",
+        "der", "die", "das", "und", "für", "mit", "zu", "den", "dem", "ein", "eine", "von", "im", "am", "an", "auf",
+        "le", "la", "les", "de", "des", "du", "et", "pour", "el", "los", "las", "del", "y", "para", "con",
+        "را", "به", "با", "از", "و", "در", "برای", "که", "این", "آن", "یک", "تا",
+    ]
+
+    /// The words of a title, for noticing a suggestion that says the same thing in other words.
+    static func words(_ title: String) -> Set<String> {
+        let folded = title.lowercased()
+            .replacingOccurrences(of: "ي", with: "ی").replacingOccurrences(of: "ك", with: "ک")
+            .replacingOccurrences(of: "\u{200C}", with: " ")
+        let parts = folded.components(separatedBy: CharacterSet.alphanumerics.inverted)
+        return Set(parts.filter { $0.count > 1 && !stopWords.contains($0) })
+    }
+
+    /// Mostly the same words, or all the words of the shorter one.
+    static func similar(_ a: Set<String>, _ b: Set<String>) -> Bool {
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        let common = a.intersection(b).count
+        if Double(common) / Double(a.union(b).count) >= 0.6 { return true }
+        return min(a.count, b.count) >= 2 && common == min(a.count, b.count)
     }
 
     /// Memory items for prompts (Prompts.profile).
@@ -282,36 +284,55 @@ final class MemoryService {
             }.joined(separator: "\n"))
         }
 
-        let allOpen = allTasks.filter { !$0.isDone }
-        let adviceDue = d.memoryUseTasks && allOpen.count >= 3 && Date.now.timeIntervalSince(state.lastAdvice ?? .distantPast) > 20 * 3600
+        // Calendar: everything the user sees in the Calendar tab – iOS calendars and the ones added in Nameh (CalDAV).
+        // Yesterday for follow-ups, the next two weeks for preparation. A new appointment counts as news.
+        var eventKeys: [String] = []
+        if d.memoryUseCalendar {
+            calendar.refreshStatus()
+            let from = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: .now)) ?? .now
+            let to = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now
+            var events: [EventLine] = calendar.events(from: from, to: to).map { e in
+                EventLine(start: e.startDate, end: e.endDate, title: e.title ?? "", place: e.location ?? "", calendar: e.calendar?.title ?? "")
+            }
+            events += await DavStore.shared.events(from: from, to: to).map { e in
+                EventLine(start: e.start, end: e.end, title: e.title, place: e.location ?? "", calendar: e.calendarName)
+            }
+            events.sort { $0.start < $1.start }
+            let list = events.filter { !$0.title.trimmed.isEmpty }.prefix(50)
+            eventKeys = list.map { "\($0.title)|\(Int($0.start.timeIntervalSince1970))" }
+            if eventKeys.contains(where: { !state.seenEvents.contains($0) }) { hasNews = true }
+            if !list.isEmpty {
+                sections.append("CALENDAR, YESTERDAY TO 14 DAYS AHEAD (appointments to prepare or follow up):\n" + list.map { e in
+                    var line = "• \(FlexibleDate.string(e.start)) – \(FlexibleDate.string(e.end)) \(e.title)"
+                    if !e.place.isEmpty { line += " @ \(e.place)" }
+                    if !e.calendar.isEmpty { line += " [\(e.calendar)]" }
+                    return line
+                }.joined(separator: "\n"))
+            }
+        }
 
-        guard hasNews || first || adviceDue else {
+        guard hasNews || first else {
             state.lastScan = started
             state.lastError = nil
             save()
             return
         }
 
-        // Open tasks with short keys, their flame (importance 0–10), due date and age, so the AI can weigh them.
-        var taskKeys: [String: TaskItem] = [:]
         if d.memoryUseTasks, !openTasks.isEmpty {
             let ranked = openTasks.sorted { ($0.heat, $1.createdAt) > ($1.heat, $0.createdAt) }.prefix(40)
-            sections.append("OPEN TASKS (do not suggest these again; importance is the user's own 0–10 rating):\n" + ranked.enumerated().map { i, t in
-                let key = "t\(i + 1)"
-                taskKeys[key] = t
-                var line = "• \(key) \(t.title) | importance \(Int((t.heat * 10).rounded()))"
+            sections.append("OPEN TASKS (already planned; importance is the user's own 0–10 rating):\n" + ranked.map { t in
+                var line = "• \(t.title) | importance \(Int((t.heat * 10).rounded()))"
                 if let due = t.dueDate { line += " | due \(FlexibleDate.string(due))" }
-                line += " | added \(FlexibleDate.string(t.createdAt))"
-                if t.sourceMessageUID != nil { line += " | from an e-mail" }
                 return line
             }.joined(separator: "\n"))
         }
-        if d.memoryUseCalendar {
-            let end = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
-            let events = calendar.events(from: Calendar.current.startOfDay(for: .now), to: end).prefix(30)
-            if !events.isEmpty {
-                sections.append("CALENDAR, NEXT 7 DAYS:\n" + events.map { "• \(FlexibleDate.string($0.startDate)) \($0.title ?? "")" }.joined(separator: "\n"))
-            }
+        // What the user has already seen, done or turned down: never again, not even in other words.
+        let monthAgoDone = Calendar.current.date(byAdding: .day, value: -30, to: .now) ?? .now
+        let done = allTasks.filter { $0.isDone && $0.createdAt > monthAgoDone }.suffix(40).map(\.title)
+        let seen = Array(handledTitles.suffix(80)) + state.suggestions.map(\.title) + done
+        if !seen.isEmpty {
+            sections.append("ALREADY SUGGESTED, DONE OR REJECTED – NEVER SUGGEST THESE OR ANYTHING SIMILAR AGAIN:\n"
+                + seen.map { "• \($0)" }.joined(separator: "\n"))
         }
 
         let memory = state.items.map { "[\($0.id.uuidString)]\($0.pinned ? " (written by user, keep)" : "") \($0.text)" }.joined(separator: "\n")
@@ -323,17 +344,15 @@ final class MemoryService {
         Never change or remove items marked "written by user".
         Habits: from REPORTS learn the user's routines (what they do on which days and times, how long) and keep them in memory.
         Task suggestions: real, concrete actions the USER has to do: from the new data (replies they owe, promises they made,
-        deadlines, appointments to prepare; read PERSONAL e-mails closely), and upcoming things their habits call for
-        (a routine that is due again, preparation before something regular). Say briefly in notes why.
-        Not newsletters, ads, webinars, notifications or work for others; nothing already in OPEN TASKS. At most 5; none is fine.
-        Advice on OPEN TASKS: "focus" for at most 2 tasks that matter most right now; "skip" for at most 3 tasks the user had better
-        leave out or drop because they matter less (low importance, no deadline, old, or crowding out more important tasks),
-        each with the more important task to do instead. Short, kind, concrete reasons. No advice is fine.
+        deadlines; read PERSONAL e-mails closely), from the CALENDAR (preparing for an appointment: documents, travel, questions;
+        following up one that was yesterday), and upcoming things their habits call for (a routine that is due again).
+        Say briefly in notes why. Not newsletters, ads, webinars, notifications or work for others.
+        Nothing that is in OPEN TASKS or in ALREADY SUGGESTED, DONE OR REJECTED, not even in other words or for the same e-mail:
+        the user has seen those. Look for other, new things instead. At most 5; none is fine.
         Write everything in \(Prompts.languageName(settings.uiLanguageCode)). For Persian use correct ی/ک and zero-width non-joiners.
         Respond ONLY with JSON:
         {"add": [{"topic": string, "text": string}], "update": [{"id": string, "text": string}], "remove": [string],
-         "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": string or null}],
-         "advice": [{"task": "t1", "kind": "focus" or "skip", "reason": string, "instead": "t2" or null}]}\(Prompts.profile(.tasks))
+         "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": string or null}]}\(Prompts.profile(.tasks))
         """
         let prompt = "CURRENT MEMORY:\n\(memory.isEmpty ? "(empty)" : memory)\n\n" + sections.joined(separator: "\n\n")
 
@@ -346,8 +365,8 @@ final class MemoryService {
                 save()
                 return
             }
-            apply(json, mail: mailByID, openTasks: openTasks)
-            if !taskKeys.isEmpty { applyAdvice(json["advice"] as? [[String: Any]] ?? [], tasks: taskKeys) }
+            apply(json, mail: mailByID, tasks: allTasks)
+            if !eventKeys.isEmpty { state.seenEvents = eventKeys }
             state.lastScan = started
             state.lastError = nil
             save()
@@ -370,24 +389,7 @@ final class MemoryService {
         return !text.contains("unsubscribe") && !text.contains("view in browser") && !text.contains("view this email")
     }
 
-    /// Replaces the advice with the new one; advice the user already set aside is not given again.
-    private func applyAdvice(_ list: [[String: Any]], tasks: [String: TaskItem]) {
-        let handled = Set(state.handled)
-        var out: [TaskAdvice] = []
-        for a in list.prefix(5) {
-            guard let key = a.str("task"), let task = tasks[key],
-                  let kind = a.str("kind").flatMap(TaskAdvice.Kind.init(rawValue:)),
-                  !handled.contains("\(kind.rawValue):\(task.id.uuidString)"),
-                  !out.contains(where: { $0.taskID == task.id }) else { continue }
-            let instead = a.str("instead").flatMap { tasks[$0] }
-            out.append(TaskAdvice(kind: kind, taskID: task.id, title: task.title, reason: a.str("reason")?.trimmed ?? "",
-                                  insteadID: kind == .skip ? instead?.id : nil, insteadTitle: kind == .skip ? instead?.title : nil))
-        }
-        state.advice = out
-        state.lastAdvice = .now
-    }
-
-    private func apply(_ json: [String: Any], mail: [String: MailMessage], openTasks: [TaskItem]) {
+    private func apply(_ json: [String: Any], mail: [String: MailMessage], tasks: [TaskItem]) {
         let pinned = Set(state.items.filter(\.pinned).map(\.id))
         if let remove = json["remove"] as? [String] {
             let ids = Set(remove.compactMap(UUID.init(uuidString:))).subtracting(pinned)
@@ -410,16 +412,23 @@ final class MemoryService {
             state.items.removeAll { extra.contains($0.id) }
         }
 
-        var known = Set(state.handled)
-        known.formUnion(openTasks.map { $0.title.lowercased().trimmed })
-        known.formUnion(state.suggestions.map { $0.title.lowercased().trimmed })
+        // Titles the user has seen: handled suggestions, open and recently finished tasks, suggestions still waiting.
+        let monthAgo = Calendar.current.date(byAdding: .day, value: -60, to: .now) ?? .now
+        var known: [Set<String>] = handledTitles.map(Self.words)
+        known += tasks.filter { !$0.isDone || $0.createdAt > monthAgo }.map { Self.words($0.title) }
+        known += state.suggestions.map { Self.words($0.title) }
+        let exact = Set(handledTitles + tasks.map { $0.title.lowercased().trimmed } + state.suggestions.map { $0.title.lowercased().trimmed })
+        let dismissedEmails = Set(state.dismissedEmails)
         var fresh: [TaskSuggestion] = []
         for s in (json["suggestions"] as? [[String: Any]] ?? []).prefix(5) {
-            guard let title = s.str("title")?.trimmed, !title.isEmpty, !known.contains(title.lowercased()) else { continue }
+            guard let title = s.str("title")?.trimmed, !title.isEmpty, !exact.contains(title.lowercased()) else { continue }
+            let words = Self.words(title)
+            guard !known.contains(where: { Self.similar($0, words) }) else { continue }
             let m = s.str("email_id").flatMap { mail[$0] }
+            if let uid = m?.uid, dismissedEmails.contains(uid) { continue }
             fresh.append(TaskSuggestion(title: title, notes: s.str("notes") ?? "", due: FlexibleDate.parse(s.str("due")),
                                         emailUID: m?.uid, emailSubject: m?.subject))
-            known.insert(title.lowercased())
+            known.append(words)
         }
         state.suggestions = Array((fresh + state.suggestions).prefix(15))
         lastFound = fresh.count

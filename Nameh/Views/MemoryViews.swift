@@ -135,16 +135,13 @@ private struct MemoryItemEditor: View {
     }
 }
 
-/// The AI's task suggestions and its advice on the open tasks, at the top of the task list.
+/// The AI's task suggestions, at the top of the task list.
 struct TaskSuggestionsSection: View {
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
     @Environment(CalendarService.self) private var calendar
-    @Query(filter: #Predicate<TaskItem> { !$0.isDone }) private var openTasks: [TaskItem]
     private var memory: MemoryService { .shared }
-
-    private var advice: [TaskAdvice] { memory.currentAdvice(openTasks: openTasks.filter { $0.deletedAt == nil }) }
 
     var body: some View {
         if !settings.data.memoryEnabled && !memory.running {
@@ -153,7 +150,7 @@ struct TaskSuggestionsSection: View {
                     FlameView(heat: 0.8, size: 22)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Smart suggestions").appFont(.body, weight: .semibold)
-                        Text("The AI learns your habits from your reports, reads your personal e-mails without marking them as read, and suggests tasks – and which ones you can skip.")
+                        Text("The AI learns your habits from your reports, reads your personal e-mails and your calendar without marking anything as read, and suggests tasks.")
                             .font(.caption).foregroundStyle(theme.secondaryText)
                         Button {
                             settings.data.memoryEnabled = true
@@ -175,7 +172,7 @@ struct TaskSuggestionsSection: View {
                 }
             }
             .listRowBackground(theme.surface)
-        } else if memory.suggestions.isEmpty && advice.isEmpty, let found = memory.lastFound {
+        } else if memory.suggestions.isEmpty, let found = memory.lastFound {
             Section {
                 HStack {
                     Label(found == 0 ? "No new task suggestions." : "Done.", systemImage: "sparkles")
@@ -187,80 +184,6 @@ struct TaskSuggestionsSection: View {
                 if let error = memory.state.lastError {
                     Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
                 }
-            }
-            .listRowBackground(theme.surface)
-        }
-        let focus = advice.filter { $0.kind == .focus }
-        let skip = advice.filter { $0.kind == .skip }
-        if !focus.isEmpty {
-            Section {
-                ForEach(focus) { a in
-                    HStack(alignment: .top, spacing: 10) {
-                        FlameView(heat: liveTask(a.taskID)?.heat ?? 1, size: 18)
-                        VStack(alignment: .leading, spacing: 3) {
-                            BidiText(a.title).appFont(.body, weight: .medium)
-                            if !a.reason.isEmpty {
-                                BidiText(a.reason).font(.caption).foregroundStyle(theme.secondaryText)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        Button { withAnimation { memory.dismiss(a) } } label: {
-                            Image(systemName: "xmark.circle").font(.title3).foregroundStyle(theme.secondaryText)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(Text("Dismiss"))
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { NotificationRouter.shared.taskID = a.taskID }
-                    .selectionDisabled()
-                }
-            } header: {
-                Label("Do first", systemImage: "flame")
-            }
-            .listRowBackground(Color.orange.opacity(0.07))
-        }
-        if !skip.isEmpty {
-            Section {
-                ForEach(skip) { a in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .top, spacing: 10) {
-                            FlameView(heat: liveTask(a.taskID)?.heat ?? 0, size: 18)
-                            VStack(alignment: .leading, spacing: 3) {
-                                BidiText(a.title).appFont(.body, weight: .medium)
-                                if !a.reason.isEmpty {
-                                    BidiText(a.reason).font(.caption).foregroundStyle(theme.secondaryText)
-                                }
-                                if let instead = a.insteadTitle {
-                                    Label {
-                                        Text("Instead: \(instead)")
-                                    } icon: {
-                                        Image(systemName: "arrow.uturn.right")
-                                    }
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(theme.accent)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        HStack(spacing: 8) {
-                            Spacer()
-                            Button { withAnimation { memory.dismiss(a) } } label: {
-                                Text("Keep it").font(.subheadline)
-                            }
-                            .buttonStyle(.bordered)
-                            Button { withAnimation { memory.skip(a, context: context, calendar: calendar) } } label: {
-                                Label("Skip it", systemImage: "xmark").font(.subheadline)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(theme.secondaryText)
-                        }
-                    }
-                    .selectionDisabled()
-                }
-            } header: {
-                Label("Better skip", systemImage: "wind")
-            } footer: {
-                Text("Less important tasks the AI thinks you can leave out, so there is time for what matters more.")
             }
             .listRowBackground(theme.surface)
         }
@@ -305,11 +228,9 @@ struct TaskSuggestionsSection: View {
             .listRowBackground(theme.accent.opacity(0.07))
         }
     }
-
-    private func liveTask(_ id: UUID) -> TaskItem? { openTasks.first { $0.id == id } }
 }
 
-/// A small note that shows when the app opens and the AI has suggestions or advice waiting.
+/// A small note that shows when the app opens and the AI has suggestions waiting.
 struct SuggestionsNote: View {
     let count: Int
     var open: () -> Void
@@ -321,7 +242,7 @@ struct SuggestionsNote: View {
             FlameView(heat: 0.7, size: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Suggestions for your day").font(.subheadline.weight(.semibold)).foregroundStyle(theme.text)
-                Text("\(count) waiting – tasks to add, to do first or to skip").font(.caption).foregroundStyle(theme.secondaryText)
+                Text("\(count) task suggestions waiting").font(.caption).foregroundStyle(theme.secondaryText)
             }
             Spacer(minLength: 4)
             Button("Show", action: open)
@@ -339,7 +260,7 @@ struct SuggestionsNote: View {
     }
 }
 
-/// All suggestions and advice in a sheet (from the note shown when the app opens).
+/// All suggestions in a sheet (from the note shown when the app opens).
 struct SuggestionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
