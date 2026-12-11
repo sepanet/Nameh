@@ -1,5 +1,16 @@
 # Changelog
 
+## 9.0
+- Tab bar on iPhone and iPad: Tasks, Notes and Reports each have their own tab. Settings › Tab bar & start: switch items on or off and drag them into your order; what does not fit (on iPhone five items) or is switched off is under "More", where the module you pick takes the tab's place (tap the tab again for the list).
+- Choose the module the app opens with: Mail, Calendar, Tasks, Notes, Reports or Assistant (Settings › Tab bar & start; on the Mac under General).
+- "Buttons show" (icons, titles or both) moved to Settings › E-mail buttons.
+- Reports, new entry: "Time spent" with 5, 10 and 30 minutes, 1, 2, 3 and 5 hours or any number you type; it ends now and starts that long before (30 minutes at 7:00 → 6:30–7:00). A floating button switches between three ways of entering: Simple (what, today / yesterday / day before yesterday / last week, morning / noon / afternoon / evening / night), Medium (day, when you finished, how long) and Detailed (exact start and end, note); the choice is remembered.
+- Reports are smarter: what you log often appears as a one-tap chip with its usual length and category, the category is guessed from earlier entries, and the text is understood – "gym 2h yesterday evening", "۳۰ دقیقه پیاده‌روی دیشب" or "Einkaufen gestern nachmittag 45 min" fill in the time by themselves (also in the quick field at the top).
+- Task suggestions no longer repeat: anything you added or dismissed – or something that says the same in other words – is not suggested again, nothing more comes from an e-mail whose suggestion you dismissed, and finished tasks count too. The AI is told what you have already seen and looks for new things.
+- Task suggestions now read the calendar properly: the iOS calendars and the calendars added in Nameh (CalDAV), from yesterday to two weeks ahead – to prepare appointments and follow them up. A new appointment is enough for a new review.
+- Tasks: the "Better skip" / "Do first" advice is gone. Instead, Settings (or the ••• menu of Tasks) › Size tasks by importance: burning tasks large and bold, tasks that can wait small – always, or only when the list is long.
+- Conversation view of an e-mail: the chain is taken apart like nested brackets, from the innermost (oldest) message outwards. It understands "-------- Original-Nachricht --------", "Weitergeleitete Nachricht", "-----Ursprüngliche Nachricht-----", Outlook blocks (Von/Gesendet/An/Betreff, From/Sent/To/Subject and other languages, also after a line), "Am … schrieb …", "On … wrote:", "Le … a écrit :", "در … نوشت:" and more – also when the line is wrapped – and the quote levels of HTML e-mails. Each message gets its writer and date. Reading mode hides earlier messages with the same rules.
+
 ## 8.0
 - Reply and forward keep the original e-mail exactly as the sender made it (its own layout, pictures and fonts), however you were viewing it. The original sits under your text, can be folded away or removed, and a forward still carries its files.
 - Reply, Reply all and Forward are the only reply buttons (each can be put in the top bar, the bottom bar or the floating bar); the separate "… with AI" variants are gone. Instead the composer shows a small "Write the reply with AI" / "Write a note for the forward with AI" hint at the top, and the AI knows whether it is a reply or a forward.

@@ -156,11 +156,14 @@ enum ReportTextParser {
         ("هفته پیش", 7, nil), ("هفته قبل", 7, nil), ("هفته گذشته", 7, nil), ("la semaine dernière", 7, nil),
         ("la semana pasada", 7, nil),
         ("this morning", 0, .morning), ("heute morgen", 0, .morning), ("heute früh", 0, .morning), ("tonight", 0, .evening),
-        ("امشب", 0, .night), ("today", 0, nil), ("heute", 0, nil), ("امروز", 0, nil), ("aujourd'hui", 0, nil), ("hoy", 0, nil),
+        ("امشب", 0, .night), ("hier soir", 1, .evening), ("hier matin", 1, .morning), ("hier après-midi", 1, .afternoon),
+        ("ce soir", 0, .evening), ("ce matin", 0, .morning), ("anoche", 1, .night), ("esta mañana", 0, .morning),
+        ("esta tarde", 0, .afternoon), ("esta noche", 0, .night), ("today", 0, nil), ("heute", 0, nil), ("امروز", 0, nil), ("aujourd'hui", 0, nil), ("hoy", 0, nil),
     ]
     private static let partWords: [(String, DayPart)] = [
         ("morning", .morning), ("vormittags", .morning), ("vormittag", .morning), ("morgens", .morning), ("صبح", .morning),
-        ("matin", .morning), ("midday", .noon), ("noon", .noon), ("mittags", .noon), ("mittag", .noon), ("ظهر", .noon),
+        ("matin", .morning), ("por la mañana", .morning), ("por la tarde", .afternoon), ("por la noche", .night),
+        ("midday", .noon), ("noon", .noon), ("mittags", .noon), ("mittag", .noon), ("ظهر", .noon),
         ("midi", .noon), ("mediodía", .noon), ("afternoon", .afternoon), ("nachmittags", .afternoon), ("nachmittag", .afternoon),
         ("بعدازظهر", .afternoon), ("بعد از ظهر", .afternoon), ("عصر", .afternoon), ("après-midi", .afternoon),
         ("tarde", .afternoon), ("evening", .evening), ("abends", .evening), ("abend", .evening), ("غروب", .evening),
