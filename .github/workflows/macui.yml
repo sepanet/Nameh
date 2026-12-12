@@ -82,7 +82,7 @@ jobs:
             if [ "$s" = done ]; then break; fi
             # The app asks for a real mouse click: "c x,y" (one click) or "dc x,y" (double click), in screen points.
             if [ -f /tmp/namehdemo/click ]; then
-              read -r kind point < /tmp/namehdemo/click
+              read -r kind point < /tmp/namehdemo/click || true
               cliclick "$kind:$point" && echo "mouse $kind at $point" || echo "no mouse $kind at $point"
               rm -f /tmp/namehdemo/click
             fi
