@@ -158,6 +158,9 @@ extension DemoRun {
         // a double click opens that e-mail in a window of its own.
         let scenes = UIApplication.shared.connectedScenes.count
         if let point = middleRow() {
+            // First a click on the reading pane: the window comes to the front (that click is not passed on).
+            _ = await mouse("c", at: CGPoint(x: point.x + 500, y: point.y))
+            try? await Task.sleep(for: .seconds(1.5))
             let clicked = await mouse("c", at: point)
             try? await Task.sleep(for: .seconds(2))
             print("DEMO single click: \(clicked ? "made" : "not made"), \(UIApplication.shared.connectedScenes.count > scenes ? "a window opened" : "no new window")")

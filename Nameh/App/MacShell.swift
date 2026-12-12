@@ -519,7 +519,7 @@ struct DoubleClickCatcher: UIViewRepresentable {
             }
             guard let list = view else {
                 #if NAMEH_DEMO
-                DoubleClickHandler.log("no list above the row: " + Self.ancestors(of: self))
+                DemoLog.once("dblclick no list above the row: " + Self.ancestors(of: self))
                 #endif
                 return
             }
@@ -535,7 +535,7 @@ struct DoubleClickCatcher: UIViewRepresentable {
             // The list keeps the handler (a recogniser does not keep its target or delegate).
             objc_setAssociatedObject(list, &doubleClickKey, handler, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
             #if NAMEH_DEMO
-            DoubleClickHandler.log("recogniser on " + String(describing: type(of: list)) + ": " + Self.ancestors(of: self))
+            DemoLog.once("dblclick recogniser on " + String(describing: type(of: list)))
             #endif
         }
 
@@ -557,15 +557,31 @@ nonisolated(unsafe) private var doubleClickKey: UInt8 = 0
 
 /// Two clicks in a row on the list. It never holds back or cancels the clicks, so the list still selects
 /// on the first one; then it finds the row under the pointer and runs its action.
+/// The clicks are also counted here, by time and place, because the list can take the first click for
+/// itself (selection), which makes the tap recogniser start counting again.
 @MainActor
 final class DoubleClickHandler: NSObject, UIGestureRecognizerDelegate {
+    private var lastTime: TimeInterval = 0
+    private var lastPoint: CGPoint = .zero
+    private var lastFired: TimeInterval = 0
+
     @objc func fired(_ recognizer: UITapGestureRecognizer) {
         guard recognizer.state == .ended, let list = recognizer.view else { return }
+        #if NAMEH_DEMO
+        DemoLog.line("dblclick recogniser fired")
+        #endif
+        open(at: recognizer.location(in: list), in: list)
+    }
+
+    /// The row under `point` (in `list`) runs its action – at most once per double click.
+    private func open(at point: CGPoint, in list: UIView) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastFired > 0.6 else { return }
         var hit: DoubleClickCatcher.CatcherView?
         func find(_ view: UIView) {
             if hit != nil { return }
             if let catcher = view as? DoubleClickCatcher.CatcherView, catcher.window != nil,
-               catcher.bounds.contains(recognizer.location(in: catcher)) {
+               catcher.bounds.contains(list.convert(point, to: catcher)) {
                 hit = catcher
                 return
             }
@@ -573,9 +589,11 @@ final class DoubleClickHandler: NSObject, UIGestureRecognizerDelegate {
         }
         find(list)
         #if NAMEH_DEMO
-        Self.log("double click recognised, row found: \(hit != nil)")
+        DemoLog.line("dblclick open, row found: \(hit != nil)")
         #endif
-        hit?.action?()
+        guard let hit else { return }
+        lastFired = now
+        hit.action?()
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -583,17 +601,40 @@ final class DoubleClickHandler: NSObject, UIGestureRecognizerDelegate {
         true
     }
 
-    #if NAMEH_DEMO
+    /// Every new click passes here first: a second one soon after the first, at about the same place, is a double click.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        Self.log("touch type \(touch.type.rawValue) taps \(touch.tapCount)")
+        guard let list = gestureRecognizer.view else { return true }
+        let point = touch.location(in: list)
+        let time = touch.timestamp
+        #if NAMEH_DEMO
+        DemoLog.line("dblclick touch type \(touch.type.rawValue) taps \(touch.tapCount) at \(Int(point.x)),\(Int(point.y)) t \(String(format: "%.3f", time))")
+        #endif
+        let quick = time - lastTime < 0.5
+        let near = abs(point.x - lastPoint.x) < 8 && abs(point.y - lastPoint.y) < 8
+        if touch.tapCount >= 2 || (quick && near) {
+            lastTime = 0
+            // After the click has been handled by the list (selection), not in the middle of it.
+            DispatchQueue.main.async { [weak self, weak list] in
+                guard let self, let list else { return }
+                self.open(at: point, in: list)
+            }
+        } else {
+            lastTime = time
+            lastPoint = point
+        }
         return true
     }
-
-    private static var logged = Set<String>()
-    /// Each message once, so the log stays short.
-    static func log(_ text: String) {
-        guard logged.insert(text).inserted else { return }
-        print("DEMO dblclick " + text)
-    }
-    #endif
 }
+
+#if NAMEH_DEMO
+/// Lines for the Mac UI check's log.
+enum DemoLog {
+    private static var seen = Set<String>()
+    static func line(_ text: String) { print("DEMO " + text) }
+    /// Each text once, so the log stays short.
+    static func once(_ text: String) {
+        guard seen.insert(text).inserted else { return }
+        print("DEMO " + text)
+    }
+}
+#endif
