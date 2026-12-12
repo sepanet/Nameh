@@ -216,9 +216,14 @@ extension DemoRun {
             view.subviews.forEach(walk)
         }
         walk(window)
-        let visible = rows.map { $0.convert(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: window) }
-            .filter { $0.y > 160 && $0.y < window.bounds.height - 60 }
-            .sorted { $0.y < $1.y }
+        let bottom: CGFloat = window.bounds.height - 60
+        var visible: [CGPoint] = []
+        for row in rows {
+            let center = CGPoint(x: row.bounds.midX, y: row.bounds.midY)
+            let point: CGPoint = row.convert(center, to: window)
+            if point.y > 160 && point.y < bottom { visible.append(point) }
+        }
+        visible.sort { (a: CGPoint, b: CGPoint) -> Bool in a.y < b.y }
         guard !visible.isEmpty else { print("DEMO no list rows found"); return false }
         let point = visible[visible.count / 2]
         let frame = scene.effectiveGeometry.systemFrame
