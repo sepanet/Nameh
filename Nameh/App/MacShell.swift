@@ -480,6 +480,8 @@ final class MessageWindowChrome {
 // MARK: - Double click (Mac)
 
 /// Mac: runs `action` on a double click on the list row it sits in; a single click still selects the row.
+/// One recogniser sits on the list itself; at a double click it looks for the row under the pointer,
+/// so rows that SwiftUI moves from one cell to another still answer correctly.
 struct DoubleClickCatcher: UIViewRepresentable {
     var action: () -> Void
 
@@ -503,47 +505,95 @@ struct DoubleClickCatcher: UIViewRepresentable {
             install()
         }
 
-        /// One recogniser per list cell; cells are reused, so it calls the action of the row the cell shows now.
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            install()
+        }
+
+        /// Puts the recogniser on the list that holds this row (once per list).
         func install() {
             guard window != nil else { return }
             var view = superview
-            while let current = view, !(current is UICollectionViewCell), !(current is UITableViewCell) {
+            while let current = view, !(current is UICollectionView), !(current is UITableView) {
                 view = current.superview
             }
-            guard let cell = view else { return }
-            if let handler = objc_getAssociatedObject(cell, &doubleClickKey) as? DoubleClickHandler {
-                handler.catcher = self
+            guard let list = view else {
+                #if NAMEH_DEMO
+                DoubleClickHandler.log("no list above the row: " + Self.ancestors(of: self))
+                #endif
                 return
             }
+            if objc_getAssociatedObject(list, &doubleClickKey) != nil { return }
             let handler = DoubleClickHandler()
-            handler.catcher = self
             let recognizer = UITapGestureRecognizer(target: handler, action: #selector(DoubleClickHandler.fired(_:)))
             recognizer.numberOfTapsRequired = 2
             recognizer.cancelsTouchesInView = false
             recognizer.delaysTouchesBegan = false
             recognizer.delaysTouchesEnded = false
             recognizer.delegate = handler
-            cell.addGestureRecognizer(recognizer)
-            // The cell keeps the handler (a recogniser does not keep its target or delegate).
-            objc_setAssociatedObject(cell, &doubleClickKey, handler, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            list.addGestureRecognizer(recognizer)
+            // The list keeps the handler (a recogniser does not keep its target or delegate).
+            objc_setAssociatedObject(list, &doubleClickKey, handler, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            #if NAMEH_DEMO
+            DoubleClickHandler.log("recogniser on " + String(describing: type(of: list)) + ": " + Self.ancestors(of: self))
+            #endif
         }
+
+        #if NAMEH_DEMO
+        static func ancestors(of view: UIView) -> String {
+            var names: [String] = []
+            var current: UIView? = view.superview
+            while let v = current, names.count < 14 {
+                names.append(String(describing: type(of: v)))
+                current = v.superview
+            }
+            return names.joined(separator: " < ")
+        }
+        #endif
     }
 }
 
 nonisolated(unsafe) private var doubleClickKey: UInt8 = 0
 
-/// Two clicks in a row. It never holds back or cancels the clicks, so the list still selects on the first one.
+/// Two clicks in a row on the list. It never holds back or cancels the clicks, so the list still selects
+/// on the first one; then it finds the row under the pointer and runs its action.
 @MainActor
 final class DoubleClickHandler: NSObject, UIGestureRecognizerDelegate {
-    weak var catcher: DoubleClickCatcher.CatcherView?
-
     @objc func fired(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .ended else { return }
-        catcher?.action?()
+        guard recognizer.state == .ended, let list = recognizer.view else { return }
+        var hit: DoubleClickCatcher.CatcherView?
+        func find(_ view: UIView) {
+            if hit != nil { return }
+            if let catcher = view as? DoubleClickCatcher.CatcherView, catcher.window != nil,
+               catcher.bounds.contains(recognizer.location(in: catcher)) {
+                hit = catcher
+                return
+            }
+            for sub in view.subviews { find(sub) }
+        }
+        find(list)
+        #if NAMEH_DEMO
+        Self.log("double click recognised, row found: \(hit != nil)")
+        #endif
+        hit?.action?()
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         true
     }
+
+    #if NAMEH_DEMO
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        Self.log("touch type \(touch.type.rawValue) taps \(touch.tapCount)")
+        return true
+    }
+
+    private static var logged = Set<String>()
+    /// Each message once, so the log stays short.
+    static func log(_ text: String) {
+        guard logged.insert(text).inserted else { return }
+        print("DEMO dblclick " + text)
+    }
+    #endif
 }

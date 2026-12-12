@@ -154,12 +154,19 @@ extension DemoRun {
         await step("03b-details-second")
         post(scrollList)
         await step("04-scrolled")
-        // A real double click with the mouse (made by the workflow) on a row opens that e-mail in a window of its own.
+        // Real clicks with the mouse (made by the workflow): one click on a row only shows it beside the list,
+        // a double click opens that e-mail in a window of its own.
         let scenes = UIApplication.shared.connectedScenes.count
-        let clicked = await doubleClickRow()
-        try? await Task.sleep(for: .seconds(3))
-        print("DEMO double click: \(clicked ? "made" : "not made"), \(UIApplication.shared.connectedScenes.count > scenes ? "a window opened" : "no new window")")
-        await step("04c-double-click")
+        if let point = middleRow() {
+            let clicked = await mouse("c", at: point)
+            try? await Task.sleep(for: .seconds(2))
+            print("DEMO single click: \(clicked ? "made" : "not made"), \(UIApplication.shared.connectedScenes.count > scenes ? "a window opened" : "no new window")")
+            await step("04b-click", wait: 1)
+            let doubled = await mouse("dc", at: point)
+            try? await Task.sleep(for: .seconds(3))
+            print("DEMO double click: \(doubled ? "made" : "not made"), \(UIApplication.shared.connectedScenes.count > scenes ? "a window opened" : "no new window")")
+            await step("04c-double-click", wait: 1)
+        }
         closeMessageWindow()
         try? await Task.sleep(for: .seconds(1))
         // "Open in new window" (header button, context menu) does the same.
@@ -204,12 +211,11 @@ extension DemoRun {
         stage("_")
     }
 
-    /// Asks the workflow for a real double click with the mouse on a row in the middle of the e-mail list,
-    /// and waits until it was made (at most 10 s). Rows are found by their double-click catchers.
+    /// The screen point of a row in the middle of the e-mail list (rows are found by their double-click catchers).
     @MainActor
-    private static func doubleClickRow() async -> Bool {
+    private static func middleRow() -> CGPoint? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let window = windows.first(where: { $0.bounds.width > 600 }), let scene = window.windowScene else { return false }
+        guard let window = windows.first(where: { $0.bounds.width > 600 }), let scene = window.windowScene else { return nil }
         var rows: [UIView] = []
         func walk(_ view: UIView) {
             if view is DoubleClickCatcher.CatcherView { rows.append(view) }
@@ -224,11 +230,18 @@ extension DemoRun {
             if point.y > 160 && point.y < bottom { visible.append(point) }
         }
         visible.sort { (a: CGPoint, b: CGPoint) -> Bool in a.y < b.y }
-        guard !visible.isEmpty else { print("DEMO no list rows found"); return false }
+        guard !visible.isEmpty else { print("DEMO no list rows found"); return nil }
         let point = visible[visible.count / 2]
         let frame = scene.effectiveGeometry.systemFrame
+        return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)
+    }
+
+    /// Asks the workflow for a real mouse click ("c") or double click ("dc") at a screen point and waits
+    /// until it was made (at most 10 s).
+    @MainActor
+    private static func mouse(_ kind: String, at point: CGPoint) async -> Bool {
         let file = folder.appendingPathComponent("click")
-        try? "\(Int(frame.minX + point.x)),\(Int(frame.minY + point.y))".write(to: file, atomically: true, encoding: .utf8)
+        try? "\(kind) \(Int(point.x)),\(Int(point.y))".write(to: file, atomically: true, encoding: .utf8)
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(250))
             if !FileManager.default.fileExists(atPath: file.path) { return true }

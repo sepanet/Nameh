@@ -30,7 +30,11 @@ struct MailRootView: View {
                 .macColumnWidth(min: 200, ideal: 240, max: 340)
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search)
-                .searchable(text: $search, prompt: Text("Search mail"))
+                // Mac: the search field stays in sight, as in desktop mail programs.
+                .searchable(text: $search,
+                            placement: Platform.isMac ? SearchFieldPlacement.navigationBarDrawer(displayMode: .always)
+                                                      : SearchFieldPlacement.automatic,
+                            prompt: Text("Search mail"))
                 .searchSuggestions {
                     if search.isEmpty && !history.isEmpty {
                         Section {
@@ -613,6 +617,7 @@ struct MessageListView: View {
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.openWindow)) { _ in
                 if let message = selectedMessage { openInWindow(message) }
             }
+            .onChange(of: selectedMessage) { _, new in print("DEMO selected: \(new?.subject ?? "-")") }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
                 if let last = groups.last?.threads.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }

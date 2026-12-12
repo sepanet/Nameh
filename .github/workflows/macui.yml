@@ -80,11 +80,10 @@ jobs:
             s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)
             case "$s" in ""|_*) ;; *) screencapture -x "shots/$s.png" 2>/dev/null || true ;; esac
             if [ "$s" = done ]; then break; fi
-            # The app asks for a real double click with the mouse (screen point "x,y"): one click first, so its
-            # window is in front, then the double click.
+            # The app asks for a real mouse click: "c x,y" (one click) or "dc x,y" (double click), in screen points.
             if [ -f /tmp/namehdemo/click ]; then
-              c=$(cat /tmp/namehdemo/click)
-              cliclick "c:$c" && sleep 1.2 && cliclick "dc:$c" && echo "double click at $c" || echo "no double click at $c"
+              read -r kind point < /tmp/namehdemo/click
+              cliclick "$kind:$point" && echo "mouse $kind at $point" || echo "no mouse $kind at $point"
               rm -f /tmp/namehdemo/click
             fi
           done
