@@ -108,11 +108,13 @@ final class CommandCenter {
     func clearPending() { pending = nil }
 
     func send(_ command: AppCommand) {
+        guard !Onboarding.shared.coversApp else { return }
         NotificationCenter.default.post(name: Self.note, object: nil, userInfo: ["command": command.rawValue])
     }
 
     /// `scope`: the e-mail the order is for: "main" for the main window, or an e-mail window's own scope.
     func send(_ command: MessageCommand, scope: String = "main") {
+        guard !Onboarding.shared.coversApp else { return }
         NotificationCenter.default.post(name: Self.messageNote, object: nil, userInfo: ["command": command.raw, "scope": scope])
     }
 

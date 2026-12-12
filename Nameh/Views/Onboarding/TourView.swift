@@ -41,6 +41,8 @@ struct TourOverlay: View {
     /// iPhone and iPad: the tab bar's buttons, in window coordinates and in the order of the tabs.
     @State private var tabFrames: [CGRect]?
     @State private var pulse = false
+    /// The card's height, so that on the Mac it can stand level with the highlighted button.
+    @State private var cardHeight: CGFloat = 240
 
     private var onboarding: Onboarding { .shared }
     private var index: Int { min(max(onboarding.tourStep ?? 0, 0), TourStep.all.count - 1) }
@@ -78,6 +80,11 @@ struct TourOverlay: View {
                 card
                     .environment(\.layoutDirection, direction)
                     .frame(maxWidth: 440)
+                    .background {
+                        GeometryReader { card in
+                            Color.clear.onChange(of: card.size.height, initial: true) { _, height in cardHeight = height }
+                        }
+                    }
                     .padding(place.insets)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place.alignment)
             }
@@ -232,10 +239,12 @@ struct TourOverlay: View {
     private func placement(of hole: CGRect?, in size: CGSize) -> Placement {
         guard let hole else { return Placement(alignment: .center, insets: EdgeInsets()) }
         if Platform.isMac {
+            // Level with the button, as far as the window allows.
+            let top = min(max(0, hole.midY - cardHeight / 2), max(0, size.height - cardHeight))
             if hole.midX < size.width / 2 {
-                return Placement(alignment: .leading, insets: EdgeInsets(top: 0, leading: max(0, hole.maxX + 24), bottom: 0, trailing: 0))
+                return Placement(alignment: .topLeading, insets: EdgeInsets(top: top, leading: max(0, hole.maxX + 24), bottom: 0, trailing: 0))
             }
-            return Placement(alignment: .trailing, insets: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: max(0, size.width - hole.minX + 24)))
+            return Placement(alignment: .topTrailing, insets: EdgeInsets(top: top, leading: 0, bottom: 0, trailing: max(0, size.width - hole.minX + 24)))
         }
         if hole.midY > size.height / 2 {
             return Placement(alignment: .bottom, insets: EdgeInsets(top: 0, leading: 0, bottom: max(0, size.height - hole.minY + 18), trailing: 0))

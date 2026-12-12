@@ -55,6 +55,8 @@ final class Onboarding {
     var addingAccount = false
     /// Mac UI check only: the screen of the first start to show, whatever was done before.
     var demoPhase: OnboardingPhase?
+    /// The terms or the account step cover the app: menu commands and the Mac toolbar are off.
+    var coversApp = false
 
     var termsAccepted: Bool { acceptedTerms >= TermsOfUse.version }
 
@@ -133,6 +135,11 @@ struct OnboardingLayer: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: phase)
+        .onChange(of: phase, initial: true) { _, new in
+            let covers = new == .terms || new == .account
+            onboarding.coversApp = covers
+            MacChrome.cover(covers)
+        }
         .onChange(of: tourIsDue, initial: true) { _, due in
             if due { onboarding.startTour() }
         }
