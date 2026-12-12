@@ -8,12 +8,18 @@ import UIKit
 enum DemoRun {
     #if NAMEH_DEMO
     static let isOn = ProcessInfo.processInfo.arguments.contains("-NamehDemo")
+    /// First launch: sample data and a first sync from the sample mail server, then the app quits.
+    /// The second launch reads it all from the store, like a real start of the app.
+    static let preparing = ProcessInfo.processInfo.arguments.contains("-NamehDemoPrepare")
     #else
     static let isOn = false
+    static let preparing = false
     #endif
 
     /// Selects the first e-mail of the list, as a click on it would.
     static let selectFirst = Notification.Name("nameh.demo.selectFirst")
+    /// Selects the second e-mail of the list.
+    static let selectSecond = Notification.Name("nameh.demo.selectSecond")
     /// Opens the "Details" of the open e-mail.
     static let expandDetails = Notification.Name("nameh.demo.expandDetails")
     /// Opens the selected e-mail in a window of its own, as a double click would.
@@ -40,48 +46,7 @@ extension DemoRun {
         try? context.save()
 
         context.insert(MailAccount(id: accountID, displayName: "Demo", email: "me@example.com", kind: .imap,
-                                   incomingHost: "127.0.0.1", incomingPort: 9, outgoingHost: "127.0.0.1", outgoingPort: 9))
-        let senders: [(String, String)] = [
-            ("Anna Berg", "anna.berg@example.org"), ("Team Calendar", "calendar@example.com"),
-            ("Jonas Weber", "jonas@example.net"), ("Sara Karimi", "sara.karimi@example.org"),
-            ("Billing", "billing@example.com"), ("Lea Fischer", "lea@example.net"),
-            ("Project Bot", "bot@example.com"), ("Maryam Ahmadi", "maryam@example.org"),
-        ]
-        let subjects = [
-            "Agenda for Monday's planning meeting", "Your invoice for December", "Re: Draft of the annual report",
-            "Photos from the trip", "Server maintenance on Saturday", "Lunch next week?",
-            "Build 214 passed", "Re: Contract renewal – questions", "New comment on your document",
-            "Welcome to the team!", "Reminder: dentist appointment", "Weekly summary",
-            "Fwd: Conference tickets", "Quarterly numbers",
-        ]
-        for i in subjects.indices {
-            let sender = senders[i % senders.count]
-            let text = """
-            Hello,
-
-            this is e-mail number \(i + 1) of the demo mailbox. It has a few lines of text so the reading pane has something to show.
-
-            The next steps are in the attached plan; please have a look before Friday and send me your comments.
-
-            Best regards,
-            \(sender.0)
-            """
-            let m = MailMessage(uid: "\(accountID.uuidString)|INBOX|\(i)", accountID: accountID, remoteID: "\(i + 1)",
-                                mailbox: "INBOX", mailboxRole: MailboxRole.inbox.rawValue,
-                                fromAddress: sender.1, fromName: sender.0,
-                                toAddresses: ["me@example.com", "team@example.org"],
-                                ccAddresses: i % 3 == 0 ? ["office@example.org"] : [],
-                                subject: subjects[i], preview: String(text.collapsedWhitespace.prefix(200)),
-                                date: Date.now.addingTimeInterval(-Double(i) * 3600 * 19 - 600),
-                                isRead: i > 3, isFlagged: i == 2, messageIDHeader: "<demo\(i)@example.org>")
-            m.plainBody = text
-            if i % 2 == 0 {
-                m.htmlBody = "<html><body><h2>\(subjects[i])</h2>"
-                    + text.components(separatedBy: "\n\n").map { "<p>\($0.replacingOccurrences(of: "\n", with: "<br>"))</p>" }.joined()
-                    + "</body></html>"
-            }
-            context.insert(m)
-        }
+                                   incomingHost: host, incomingPort: 993, outgoingHost: host, outgoingPort: 465))
         for (i, title) in ["Send the report draft", "Book flights for the conference", "Call the bank", "Prepare slides"].enumerated() {
             let t = TaskItem(title: title, notes: "", dueDate: Date.now.addingTimeInterval(Double(i) * 86_400))
             t.heat = Double(3 - i) / 3
@@ -93,6 +58,56 @@ extension DemoRun {
         context.insert(JournalEntry(start: day.addingTimeInterval(9 * 3600), end: day.addingTimeInterval(10.5 * 3600), title: "Planning meeting"))
         context.insert(JournalEntry(start: day.addingTimeInterval(11 * 3600), end: day.addingTimeInterval(12 * 3600), title: "E-mails"))
         try? context.save()
+    }
+
+    /// Accounts on this host talk to `DemoMailProvider` instead of a real server.
+    static let host = "demo.nameh.invalid"
+
+    static let senders: [(String, String)] = [
+        ("Anna Berg", "anna.berg@example.org"), ("Team Calendar", "calendar@example.com"),
+        ("Jonas Weber", "jonas@example.net"), ("Sara Karimi", "sara.karimi@example.org"),
+        ("Billing", "billing@example.com"), ("Lea Fischer", "lea@example.net"),
+        ("Project Bot", "bot@example.com"), ("Maryam Ahmadi", "maryam@example.org"),
+    ]
+    static let subjects = [
+        "Agenda for Monday's planning meeting", "Your invoice for December", "Re: Draft of the annual report",
+        "Photos from the trip", "Server maintenance on Saturday", "Lunch next week?",
+        "Build 214 passed", "Re: Contract renewal – questions", "New comment on your document",
+        "Welcome to the team!", "Reminder: dentist appointment", "Weekly summary",
+        "Fwd: Conference tickets", "Quarterly numbers", "Re: Re: Office move", "Newsletter – December",
+    ]
+
+    static func text(_ i: Int) -> String {
+        """
+        Hello,
+
+        this is e-mail number \(i + 1) of the demo mailbox. It has a few lines of text so the reading pane has something to show.
+
+        The next steps are in the attached plan; please have a look before Friday and send me your comments.
+
+        Best regards,
+        \(senders[i % senders.count].0)
+        """
+    }
+
+    static func html(_ i: Int) -> String {
+        "<html><body><h2>\(subjects[i])</h2>"
+            + text(i).components(separatedBy: "\n\n").map { "<p>\($0.replacingOccurrences(of: "\n", with: "<br>"))</p>" }.joined()
+            + "</body></html>"
+    }
+
+    /// The sample server's e-mails as a sync sees them. `round` counts the syncs, so later ones change a few things.
+    static func remote(_ i: Int, round: Int) -> RemoteMessage {
+        let sender = senders[i % senders.count]
+        var r = RemoteMessage(remoteID: "\(i + 1)", mailbox: "INBOX", fromAddress: sender.1, fromName: sender.0,
+                              to: ["me@example.com", "team@example.org"], cc: i % 3 == 0 ? ["office@example.org"] : [],
+                              subject: subjects[i], date: Date.now.addingTimeInterval(-Double(i) * 3600 * 19 - 600),
+                              preview: String(text(i).collapsedWhitespace.prefix(200)),
+                              isRead: DemoMailProvider.read["\(i + 1)"] ?? (i > 3),
+                              isFlagged: i == 2 || (round > 1 && i == 5), messageID: "<demo\(i)@example.org>")
+        r.hasAttachments = i % 3 == 0
+        r.keywords = i == 4 ? ["Work"] : []
+        return r
     }
 
     static var mailboxes: [RemoteMailbox] {
@@ -111,15 +126,32 @@ extension DemoRun {
     @MainActor
     static func run(mail: MailStore) async {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        mail.mailboxes[accountID] = mailboxes
         let center = CommandCenter.shared
         func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
+        if preparing {
+            await mail.refreshAll()
+            print("DEMO prepared: \(mail.errors)")
+            try? await Task.sleep(for: .seconds(1))
+            exit(0)
+        }
+        fitWindow()
+        // As at a real start: folders and new mail come from the (sample) server.
+        await mail.refreshAll()
 
-        await step("01-mail", wait: 5)
+        await step("01-mail", wait: 4)
         post(selectFirst)
+        // While the e-mail is open its text is downloaded and saved, it is marked as read,
+        // and the inbox is synced again in the background (as new mail arrives).
+        try? await Task.sleep(for: .seconds(2))
+        await mail.refreshAll()
         await step("02-message")
         post(expandDetails)
         await step("03-details")
+        await mail.refreshAll()
+        post(selectSecond)
+        try? await Task.sleep(for: .seconds(1))
+        post(expandDetails)
+        await step("03b-details-second")
         post(scrollList)
         await step("04-scrolled")
         post(openWindow)
@@ -141,6 +173,18 @@ extension DemoRun {
         stage(name)
         snapshot(name)
         try? await Task.sleep(for: .seconds(2.5))
+        // Between steps: no screenshot, so the next action does not end up in this step's picture.
+        stage("_")
+    }
+
+    /// The runner's screen can be small: the main window fits on it, so the workflow's screenshots show all of it.
+    @MainActor
+    static func fitWindow() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            let screen = scene.screen.bounds.size
+            scene.requestGeometryUpdate(.Mac(systemFrame: CGRect(x: 0, y: 0, width: min(1330, screen.width),
+                                                                height: min(880, screen.height - 40))))
+        }
     }
 
     static func stage(_ name: String) {
@@ -158,5 +202,51 @@ extension DemoRun {
             try? image.pngData()?.write(to: folder.appendingPathComponent("\(name)-app\(i).png"))
         }
     }
+}
+#endif
+
+#if NAMEH_DEMO
+/// A mail server inside the app for the scripted run: folders, e-mails, texts and files, with short waits
+/// like a network, so the app goes through the same steps as with a real account.
+struct DemoMailProvider: MailProvider {
+    /// Read state the "server" keeps after the app changed it.
+    nonisolated(unsafe) static var read: [String: Bool] = [:]
+    nonisolated(unsafe) static var round = 0
+
+    func mailboxes() async throws -> [RemoteMailbox] {
+        try await Task.sleep(for: .milliseconds(150))
+        return DemoRun.mailboxes
+    }
+
+    func messages(in mailbox: String, limit: Int, offset: Int, before: Date?) async throws -> [RemoteMessage] {
+        try await Task.sleep(for: .milliseconds(300))
+        guard mailbox == "INBOX" else { return [] }
+        Self.round += 1
+        let round = Self.round
+        // From the third sync on, one e-mail was deleted on the server.
+        return DemoRun.subjects.indices.filter { !(round > 2 && $0 == 10) }.dropFirst(offset).prefix(limit)
+            .map { DemoRun.remote($0, round: round) }
+    }
+
+    func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
+        try await Task.sleep(for: .milliseconds(400))
+        let i = max(0, (Int(remoteID) ?? 1) - 1) % DemoRun.subjects.count
+        var body = MessageBody(plain: DemoRun.text(i), html: i % 2 == 0 ? DemoRun.html(i) : nil,
+                               attachments: i % 3 == 0 ? [MailAttachment(filename: "plan.txt", mimeType: "text/plain",
+                                                                          data: Data("The plan".utf8))] : [])
+        let sender = DemoRun.senders[i % DemoRun.senders.count]
+        body.headerText = "From: \(sender.0) <\(sender.1)>\nTo: me@example.com, team@example.org\nSubject: \(DemoRun.subjects[i])\n"
+        return body
+    }
+
+    func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {
+        try await Task.sleep(for: .milliseconds(100))
+        if let read { Self.read[remoteID] = read }
+    }
+
+    func move(_ remoteID: String, from: String, to: String) async throws {}
+    func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {}
+    func send(_ message: OutgoingMessage) async throws {}
+    func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {}
 }
 #endif

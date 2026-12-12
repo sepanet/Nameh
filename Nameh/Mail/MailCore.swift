@@ -395,6 +395,9 @@ extension MailProvider {
 
 enum MailProviderFactory {
     static func make(_ account: AccountSnapshot) -> any MailProvider {
+        #if NAMEH_DEMO
+        if account.incomingHost == DemoRun.host { return DemoMailProvider() }
+        #endif
         switch account.kind {
         case .imap: IMAPProvider(account: account)
         case .pop3: POP3Provider(account: account)

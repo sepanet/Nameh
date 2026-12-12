@@ -18,7 +18,7 @@ struct NamehApp: App {
             fatalError("Could not open the database: \(error)")
         }
         #if NAMEH_DEMO
-        if DemoRun.isOn { DemoRun.seed(container) }
+        if DemoRun.preparing { DemoRun.seed(container) }
         #endif
         NotificationService.shared.start()
         CrashReports.shared.start()

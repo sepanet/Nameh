@@ -605,6 +605,9 @@ struct MessageListView: View {
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectFirst)) { _ in
                 selectedMessage = groups.first?.threads.first?.latest
             }
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectSecond)) { _ in
+                selectedMessage = groups.flatMap(\.threads).dropFirst().first?.latest
+            }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
                 if let last = groups.last?.threads.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }
