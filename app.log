@@ -1,0 +1,64 @@
+DEMO step p00-mail
+DEMO step p01-terms
+DEMO step p02-account
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+DEMO step p03-tour-start
+DEMO step p04-tour-mail
+DEMO tab bar:
+UITabBar 0,791 402x83
+_UITabBarPlatterView 21,791 360x62
+SelectedContentView 21,791 360x62
+_UILiquidLensView 25,795 78x54
+ContentView 21,791 360x62
+DestOutView 21,791 78x54
+_UITabButton 25,795 78x54 control
+_UITabButton 93,795 78x54 control
+_UITabButton 161,795 78x54 control
+_UITabButton 230,795 78x54 control
+_UITabButton 298,795 78x54 control
+UIImageView 47,803 33x23
+Label 54,830 21x12
+UIImageView 118,802 29x25
+Label 110,830 45x12
+UIImageView 184,801 32x27
+Label 186,830 28x12
+UIImageView 255,802 29x25
+Label 254,830 29x12
+UIImageView 325,810 25x8
+Label 324,830 25x12
+UIView 25,795 78x54
+_UITabSelectionView 25,795 78x54
+ClearGlassView 25,795 78x54
+UIView 25,795 78x54
+UIView 25,795 78x54
+SDFView 25,795 78x54
+_UIPortalView 25,795 78x54
+SDFElementView 25,795 78x54
+_UITabButton 25,795 78x54 control
+_UITabButton 93,795 78x54 control
+_UITabButton 161,795 78x54 control
+_UITabButton 230,795 78x54 control
+_UITabButton 298,795 78x54 control
+UIImageView 47,803 33x23
+Label 54,830 20x12
+UIImageView 118,802 29x25
+Label 110,830 44x12
+UIImageView 184,801 32x27
+Label 186,830 28x12
+UIImageView 255,802 29x25
+Label 255,830 29x12
+UIImageView 325,810 25x8
+Label 325,830 25x12
+DEMO tab frames: Optional([(25.0, 795.0, 78.33333333333334, 54.0), (93.41666666666666, 795.0, 78.33333333333334, 54.0), (161.83333333333331, 795.0, 78.33333333333334, 54.0), (230.24999999999994, 795.0, 78.33333333333331, 54.0), (298.66666666666663, 795.0, 78.33333333333337, 54.0)])
+DEMO step p05-tour-calendar
+DEMO step p06-tour-notes
+DEMO step p07-tour-assistant
+DEMO step p08-tour-settings
+DEMO step p09-tour-end
+DEMO step p10-tour-mail-fa
+DEMO step p11-tour-assistant-fa
+DEMO step p12-terms-fa
+DEMO step p13-account-fa
+DEMO step p14-ai-setup
+DEMO step p15-ai-guide-openai
+app.nameh.ios: 18131
