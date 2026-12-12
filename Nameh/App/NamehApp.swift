@@ -130,11 +130,12 @@ struct LanguageDirectionModifier: ViewModifier {
     let language: AppLanguage
     /// The direction of the system language, used while the app follows the system.
     @Environment(\.layoutDirection) private var systemDirection
-    /// One branch for every language: with an if/else, a change to or from "System" gave the
-    /// window a new identity, and the app's start task ran a second time.
     func body(content: Content) -> some View {
-        content.environment(\.layoutDirection,
-                            language == .system ? systemDirection : (language.isRTL ? .rightToLeft : .leftToRight))
+        let direction: LayoutDirection = language == .system ? systemDirection : (language.isRTL ? .rightToLeft : .leftToRight)
+        // From right to left and back the screen is built anew: lists drawn by UIKit otherwise keep the old
+        // mirroring (text shown back to front). A change between languages of the same direction keeps it.
+        content.environment(\.layoutDirection, direction)
+            .id(direction)
     }
 }
 
@@ -315,9 +316,12 @@ struct RootView: View {
     @State private var moreCurrent: PhoneTab?
     @State private var started = false
     private var router: NotificationRouter { .shared }
+    /// The module on screen while the app runs: when the window is built anew (a change of writing direction
+    /// in Settings), it opens there again instead of at the start module.
+    nonisolated(unsafe) private static var keptModule: PhoneTab?
 
     init() {
-        let start = PhoneTab(rawValue: SettingsStore.shared.data.startModule) ?? .mail
+        let start = Self.keptModule ?? PhoneTab(rawValue: SettingsStore.shared.data.startModule) ?? .mail
         _tab = State(initialValue: start.module)
         _phoneTab = State(initialValue: start)
     }
@@ -367,6 +371,7 @@ struct RootView: View {
             .background(WindowSceneReader { scene in MacChrome.show(phoneTab, in: scene) })
             .onChange(of: phoneTab, initial: true) { _, new in
                 tab = new.module
+                Self.keptModule = new
                 MacChrome.show(new, in: nil)
             }
         } else {
@@ -391,7 +396,10 @@ struct RootView: View {
                 started = true
                 show(phoneTab)
             }
-            .onChange(of: shownTab) { _, new in tab = new.module }
+            .onChange(of: shownTab) { _, new in
+                tab = new.module
+                if new != .more { Self.keptModule = new }
+            }
         }
     }
 
