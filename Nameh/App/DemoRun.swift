@@ -19,6 +19,8 @@ enum DemoRun {
     static let phone = false
     #endif
 
+    /// The walk runs once, even if the root view starts its task again.
+    @MainActor static var started = false
     /// Selects the first e-mail of the list, as a click on it would.
     static let selectFirst = Notification.Name("nameh.demo.selectFirst")
     /// Selects the second e-mail of the list.
@@ -131,6 +133,8 @@ extension DemoRun {
     /// /tmp/namehdemo/stage, where the workflow picks the name up for its screenshot.
     @MainActor
     static func run(mail: MailStore) async {
+        guard !started else { return }
+        started = true
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let center = CommandCenter.shared
         func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
@@ -271,6 +275,8 @@ extension DemoRun {
     /// iPhone simulator: the screens of the first start, the tour (also right to left) and the AI set-up guide.
     @MainActor
     static func runPhone(mail: MailStore) async {
+        guard !started else { return }
+        started = true
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         await mail.refreshAll()
         await step("p00-mail", wait: 4)
@@ -343,7 +349,11 @@ extension DemoRun {
         visible.sort { (a: CGPoint, b: CGPoint) -> Bool in a.y < b.y }
         guard !visible.isEmpty else { print("DEMO no list rows found"); return nil }
         let point = visible[visible.count / 2]
+        #if targetEnvironment(macCatalyst)
         let frame = scene.effectiveGeometry.systemFrame
+        #else
+        let frame = scene.screen.bounds
+        #endif
         return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)
     }
 

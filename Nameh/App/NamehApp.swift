@@ -128,12 +128,13 @@ struct NamehApp: App {
 /// Forces RTL/LTR layout when the user picked an in-app language different from the system one.
 struct LanguageDirectionModifier: ViewModifier {
     let language: AppLanguage
+    /// The direction of the system language, used while the app follows the system.
+    @Environment(\.layoutDirection) private var systemDirection
+    /// One branch for every language: with an if/else, a change to or from "System" gave the
+    /// window a new identity, and the app's start task ran a second time.
     func body(content: Content) -> some View {
-        if language == .system {
-            content
-        } else {
-            content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-        }
+        content.environment(\.layoutDirection,
+                            language == .system ? systemDirection : (language.isRTL ? .rightToLeft : .leftToRight))
     }
 }
 
