@@ -473,7 +473,10 @@ struct RootView: View {
             AppObjects.calendar = calendarService
             mail.attach(context); AIService.shared.mail = mail
             #if NAMEH_DEMO
-            if DemoRun.isOn { await DemoRun.run(mail: mail); return }
+            if DemoRun.isOn {
+                if DemoRun.phone { await DemoRun.runPhone(mail: mail) } else { await DemoRun.run(mail: mail) }
+                return
+            }
             #endif
             BackupService.shared.removeDuplicateAccounts(context: context, mail: mail)
             await mail.refreshAll()

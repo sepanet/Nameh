@@ -11,9 +11,12 @@ enum DemoRun {
     /// First launch: sample data and a first sync from the sample mail server, then the app quits.
     /// The second launch reads it all from the store, like a real start of the app.
     static let preparing = ProcessInfo.processInfo.arguments.contains("-NamehDemoPrepare")
+    /// iPhone simulator: a short walk through the first start and the tour instead of the Mac walk.
+    static let phone = ProcessInfo.processInfo.arguments.contains("-NamehDemoPhone")
     #else
     static let isOn = false
     static let preparing = false
+    static let phone = false
     #endif
 
     /// Selects the first e-mail of the list, as a click on it would.
@@ -260,6 +263,49 @@ extension DemoRun {
         await step("22-help")
         UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goMail)
+        stage("done")
+        try? await Task.sleep(for: .seconds(3))
+        exit(0)
+    }
+
+    /// iPhone simulator: the screens of the first start, the tour (also right to left) and the AI set-up guide.
+    @MainActor
+    static func runPhone(mail: MailStore) async {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await mail.refreshAll()
+        await step("p00-mail", wait: 4)
+        let onboarding = Onboarding.shared
+        let settings = SettingsStore.shared
+        onboarding.demoPhase = .terms
+        await step("p01-terms")
+        onboarding.demoPhase = .account
+        await step("p02-account")
+        onboarding.demoPhase = .tour
+        for (name, index) in [("p03-tour-start", 0), ("p04-tour-mail", 1), ("p05-tour-calendar", 2), ("p06-tour-notes", 4),
+                              ("p07-tour-assistant", 6), ("p08-tour-settings", 7), ("p09-tour-end", 8)] {
+            onboarding.tourStep = index
+            await step(name)
+        }
+        settings.data.appLanguage = .fa
+        onboarding.tourStep = 1
+        await step("p10-tour-mail-fa")
+        onboarding.tourStep = 6
+        await step("p11-tour-assistant-fa")
+        onboarding.tourStep = nil
+        onboarding.demoPhase = .terms
+        await step("p12-terms-fa")
+        onboarding.demoPhase = .account
+        await step("p13-account-fa")
+        settings.data.appLanguage = .system
+        onboarding.demoPhase = nil
+        try? await Task.sleep(for: .seconds(1))
+        AISetupCenter.present()
+        await step("p14-ai-setup")
+        AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        AISetupCenter.present(guide: AIGuide.all.first { $0.id == "openai" })
+        await step("p15-ai-guide-openai")
+        AISetupCenter.dismiss()
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)

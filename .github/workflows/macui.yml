@@ -122,3 +122,92 @@ jobs:
           git add -A
           git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "Screenshots of run ${{ github.run_id }} (${{ github.sha }})" || exit 0
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" macui-shots
+
+  # The same sample data on an iPhone simulator: the first start (terms, account, tour) and the AI set-up guide.
+  phone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
+          xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build (iPhone simulator, sample data)
+        run: |
+          xcodebuild build \
+            -project Nameh.xcodeproj \
+            -scheme Nameh \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=NAMEH_DEMO \
+            > build.log 2>&1 || true
+          grep -E 'error:|BUILD (SUCCEEDED|FAILED)' build.log | sort -u | head -100
+          grep -q 'BUILD SUCCEEDED' build.log
+      - name: Start an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if d["name"].startswith("iPhone")]
+          phones.sort(key=lambda p: (p[0], "Pro" in p[1]["name"] and "Max" not in p[1]["name"]))
+          print(phones[-1][1]["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices | grep "$UDID"
+      - name: Walk through the first start
+        run: |
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/Nameh.app)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p /tmp/namehdemo shots
+          rm -f ~/Library/Logs/DiagnosticReports/Nameh* 2>/dev/null || true
+          # First launch: sample account, data and a first sync, then the app quits by itself.
+          xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPrepare > prepare.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 90); do sleep 1; kill -0 $PID 2>/dev/null || break; done
+          kill $PID 2>/dev/null || true
+          wait $PID 2>/dev/null || true
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+          tail -5 prepare.log
+          sleep 2
+          rm -f /tmp/namehdemo/stage
+          xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPhone > app.log 2>&1 &
+          PID=$!
+          last=""
+          for i in $(seq 1 300); do
+            sleep 1
+            if ! kill -0 $PID 2>/dev/null; then echo "The app ended after $i s"; break; fi
+            s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)
+            # Where the simulator cannot write the stage file, the app's log names the step.
+            if [ -z "$s" ]; then s=$(grep -ao 'DEMO step [^ ]*' app.log | tail -1 | cut -d' ' -f3 | tr -d '\r'); fi
+            case "$s" in
+              ""|_*) ;;
+              *) if [ "$s" != "$last" ]; then xcrun simctl io "$UDID" screenshot "shots/$s.png" > /dev/null 2>&1 && last="$s"; fi ;;
+            esac
+            if [ "$s" = done ]; then break; fi
+          done
+          sleep 5
+          echo "----- app log"; grep -a "DEMO\|Fatal\|error" app.log | tail -80
+          echo "----- crash reports"
+          ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i nameh || echo "none"
+          cp ~/Library/Logs/DiagnosticReports/Nameh* shots/ 2>/dev/null || true
+          cp app.log prepare.log shots/ || true
+          ls shots
+      - name: Keep the screenshots on the branch macui-shots-phone
+        if: always()
+        run: |
+          cd shots || exit 0
+          git init -q -b macui-shots-phone
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -qm "iPhone screenshots of run ${{ github.run_id }} (${{ github.sha }})" || exit 0
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" macui-shots-phone
