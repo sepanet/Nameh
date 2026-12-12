@@ -128,12 +128,14 @@ struct NamehApp: App {
 /// Forces RTL/LTR layout when the user picked an in-app language different from the system one.
 struct LanguageDirectionModifier: ViewModifier {
     let language: AppLanguage
+    /// The direction of the system language, used while the app follows the system.
+    @Environment(\.layoutDirection) private var systemDirection
     func body(content: Content) -> some View {
-        if language == .system {
-            content
-        } else {
-            content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-        }
+        let direction: LayoutDirection = language == .system ? systemDirection : (language.isRTL ? .rightToLeft : .leftToRight)
+        // From right to left and back the screen is built anew: lists drawn by UIKit otherwise keep the old
+        // mirroring (text shown back to front). A change between languages of the same direction keeps it.
+        content.environment(\.layoutDirection, direction)
+            .id(direction)
     }
 }
 
@@ -301,6 +303,7 @@ struct MoreTabView: View {
 struct RootView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(MailStore.self) private var mail
+    @Environment(CalendarService.self) private var calendarService
     @Environment(\.modelContext) private var context
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -313,9 +316,12 @@ struct RootView: View {
     @State private var moreCurrent: PhoneTab?
     @State private var started = false
     private var router: NotificationRouter { .shared }
+    /// The module on screen while the app runs: when the window is built anew (a change of writing direction
+    /// in Settings), it opens there again instead of at the start module.
+    nonisolated(unsafe) private static var keptModule: PhoneTab?
 
     init() {
-        let start = PhoneTab(rawValue: SettingsStore.shared.data.startModule) ?? .mail
+        let start = Self.keptModule ?? PhoneTab(rawValue: SettingsStore.shared.data.startModule) ?? .mail
         _tab = State(initialValue: start.module)
         _phoneTab = State(initialValue: start)
     }
@@ -365,6 +371,7 @@ struct RootView: View {
             .background(WindowSceneReader { scene in MacChrome.show(phoneTab, in: scene) })
             .onChange(of: phoneTab, initial: true) { _, new in
                 tab = new.module
+                Self.keptModule = new
                 MacChrome.show(new, in: nil)
             }
         } else {
@@ -389,7 +396,10 @@ struct RootView: View {
                 started = true
                 show(phoneTab)
             }
-            .onChange(of: shownTab) { _, new in tab = new.module }
+            .onChange(of: shownTab) { _, new in
+                tab = new.module
+                if new != .more { Self.keptModule = new }
+            }
         }
     }
 
@@ -426,6 +436,14 @@ struct RootView: View {
         }
         .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
         .modifier(SuggestionsNoteModifier(theme: theme))
+        // The first start (terms, first account, tour) and the tour when it is replayed: over everything else.
+        .overlay {
+            let tabs = layout
+            OnboardingLayer(select: { target in
+                if Platform.isMac { phoneTab = target } else { show(target) }
+            }, tabBar: tabs.bar, hasMore: !tabs.more.isEmpty)
+            .environment(\.theme, theme)
+        }
         .sheet(item: Binding(get: { router.accountSettingsID.map(AccountRef.init) },
                              set: { router.accountSettingsID = $0?.id })) { ref in
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
@@ -460,9 +478,16 @@ struct RootView: View {
             router.tab = nil
         }
         .task {
+            AppObjects.mail = mail
+            AppObjects.calendar = calendarService
             mail.attach(context); AIService.shared.mail = mail
             #if NAMEH_DEMO
-            if DemoRun.isOn { await DemoRun.run(mail: mail); return }
+            if DemoRun.isOn {
+                // A task of its own: this one ends when the window is built anew (a change of writing direction).
+                let mail = mail
+                Task { if DemoRun.phone { await DemoRun.runPhone(mail: mail) } else { await DemoRun.run(mail: mail) } }
+                return
+            }
             #endif
             BackupService.shared.removeDuplicateAccounts(context: context, mail: mail)
             await mail.refreshAll()

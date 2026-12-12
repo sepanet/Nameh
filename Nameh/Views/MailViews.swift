@@ -247,7 +247,9 @@ struct MailboxSidebar: View {
                 .accessibilityLabel(Text("Add account"))
         }
         .refreshable { await mail.refreshAll() }
-        .sheet(isPresented: $addingAccount) { AccountSetupView() }
+        .sheet(isPresented: $addingAccount) {
+            AccountSetupView().environment(\.theme, theme).environment(mail).environment(settings)
+        }
     }
 
     private func row(_ box: RemoteMailbox, account: MailAccount) -> some View {
@@ -314,6 +316,8 @@ struct MessageListView: View {
     @State private var advanced = MailFilter()
     @State private var showFilter = false
     @State private var filterLoading = false
+    /// The wizard for the first account, from the empty list.
+    @State private var addingAccount = false
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
         self.selection = selection
@@ -628,8 +632,18 @@ struct MessageListView: View {
         .overlay {
             if isEmpty {
                 if accounts.isEmpty {
-                    ContentUnavailableView("Welcome to Nameh", systemImage: "envelope.badge.person.crop",
-                                           description: Text("Add an e-mail account from the Mailboxes list to get started."))
+                    ContentUnavailableView {
+                        Label("Welcome to Nameh", systemImage: "envelope.badge.person.crop")
+                    } description: {
+                        Text("Add an e-mail account to get started.")
+                    } actions: {
+                        Button {
+                            addingAccount = true
+                        } label: {
+                            Label("Add an e-mail account", systemImage: "plus.circle.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
                 } else if !search.isEmpty {
                     ContentUnavailableView.search(text: search)
                 } else if view.listFilter != .all || advanced.isActive {
@@ -650,6 +664,8 @@ struct MessageListView: View {
         .sheet(isPresented: $showFilter) {
             MailFilterSheet(filter: $advanced, messages: filtered, calendar: settings.calendar)
                 .environment(\.theme, theme)
+                .environment(mail)
+                .environment(settings)
         }
         // Like search: when the filter finds little, older mail is fetched from the server.
         .task(id: advanced) { await loadForFilter() }
@@ -670,6 +686,9 @@ struct MessageListView: View {
         .safeAreaInset(edge: .bottom) { if selecting { bulkBar } }
         .sheet(isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } })) {
             MoveToFolderSheet(messages: moving ?? []) { picked = []; selecting = false }
+                .environment(\.theme, theme)
+                .environment(mail)
+                .environment(settings)
         }
         .onChange(of: selection) { selecting = false; picked = [] }
         .refreshable { await mail.refreshCurrent() }
@@ -678,7 +697,12 @@ struct MessageListView: View {
         .onChange(of: groups.flatMap { $0.threads.flatMap { $0.messages.map(\.uid) } }, initial: true) { _, order in
             mail.listOrder = order
         }
-        .sheet(item: $senderQuery) { SenderMessagesView(query: $0) }
+        .sheet(item: $senderQuery) {
+            SenderMessagesView(query: $0).environment(\.theme, theme).environment(mail).environment(settings)
+        }
+        .sheet(isPresented: $addingAccount) {
+            AccountSetupView().environment(\.theme, theme).appObjects()
+        }
     }
 
     private var bulkBar: some View {

@@ -200,6 +200,9 @@ final class MemoryService {
 
     func runIfDue(context: ModelContext, calendar: CalendarService) async {
         guard isDue else { return }
+        // Nobody pressed a button: without an AI this stays quiet instead of opening the set-up guide.
+        AISetupCenter.quiet += 1
+        defer { AISetupCenter.quiet -= 1 }
         await run(context: context, calendar: calendar)
     }
 

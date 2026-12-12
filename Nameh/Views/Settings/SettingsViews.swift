@@ -95,6 +95,11 @@ struct SettingsScreen: View {
                 }
                 .listRowBackground(theme.surface)
 
+                Section("Help") {
+                    HelpRows()
+                }
+                .listRowBackground(theme.surface)
+
                 Section {
                     LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                     Link(destination: URL(string: "https://www.cepehr.de")!) {

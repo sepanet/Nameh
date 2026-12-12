@@ -12,6 +12,13 @@ enum MacChrome {
         #endif
     }
 
+    /// The first start's terms and account step: the toolbar is empty until they are done.
+    static func cover(_ covered: Bool) {
+        #if targetEnvironment(macCatalyst)
+        MacToolbar.shared.covered = covered
+        #endif
+    }
+
     /// Updates enabled buttons and icons (flag, read aloud …) after the open e-mail changed.
     static func refresh() {
         #if targetEnvironment(macCatalyst)
@@ -163,6 +170,12 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     private weak var scene: UIWindowScene?
     private var module: PhoneTab = .mail
     private var toolbars: [PhoneTab: NSToolbar] = [:]
+    /// The first start covers the window: the toolbar of Settings (no buttons) stands in.
+    var covered = false {
+        didSet { if covered != oldValue { show(module, in: nil) } }
+    }
+    /// The toolbar in the window.
+    private var shown: PhoneTab { covered ? .settings : module }
 
     private static func id(_ name: String) -> NSToolbarItem.Identifier { NSToolbarItem.Identifier("nameh." + name) }
     private static func id(_ action: MessageAction) -> NSToolbarItem.Identifier { id("message." + action.rawValue) }
@@ -208,7 +221,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         scene.sizeRestrictions?.minimumSize = CGSize(width: 960, height: 620)
         titlebar.titleVisibility = .hidden
         titlebar.toolbarStyle = .unified
-        let bar = toolbar(for: module)
+        let bar = toolbar(for: shown)
         if titlebar.toolbar !== bar { titlebar.toolbar = bar }
         refresh()
     }
@@ -378,9 +391,9 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     // MARK: State
 
     func refresh() {
-        guard let scene, let toolbar = scene.titlebar?.toolbar, toolbar === toolbars[module] else {
+        guard let scene, let toolbar = scene.titlebar?.toolbar, toolbar === toolbars[shown] else {
             // Something else replaced the toolbar: put ours back.
-            if let scene, let titlebar = scene.titlebar, let ours = toolbars[module], titlebar.toolbar !== ours {
+            if let scene, let titlebar = scene.titlebar, let ours = toolbars[shown], titlebar.toolbar !== ours {
                 titlebar.toolbar = ours
             }
             return

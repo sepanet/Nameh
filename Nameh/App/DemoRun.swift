@@ -11,11 +11,16 @@ enum DemoRun {
     /// First launch: sample data and a first sync from the sample mail server, then the app quits.
     /// The second launch reads it all from the store, like a real start of the app.
     static let preparing = ProcessInfo.processInfo.arguments.contains("-NamehDemoPrepare")
+    /// iPhone simulator: a short walk through the first start and the tour instead of the Mac walk.
+    static let phone = ProcessInfo.processInfo.arguments.contains("-NamehDemoPhone")
     #else
     static let isOn = false
     static let preparing = false
+    static let phone = false
     #endif
 
+    /// The walk runs once, even if the root view starts its task again.
+    @MainActor static var started = false
     /// Selects the first e-mail of the list, as a click on it would.
     static let selectFirst = Notification.Name("nameh.demo.selectFirst")
     /// Selects the second e-mail of the list.
@@ -26,6 +31,9 @@ enum DemoRun {
     static let openWindow = Notification.Name("nameh.demo.openWindow")
     /// Scrolls the e-mail list down.
     static let scrollList = Notification.Name("nameh.demo.scrollList")
+    /// Opens (or, with userInfo["show"] = false, closes) the technical details (</>) of the e-mail in the window
+    /// whose scope is the notification's object ("main" when there is none).
+    static let showTechnical = Notification.Name("nameh.demo.showTechnical")
 }
 
 #if NAMEH_DEMO
@@ -125,6 +133,8 @@ extension DemoRun {
     /// /tmp/namehdemo/stage, where the workflow picks the name up for its screenshot.
     @MainActor
     static func run(mail: MailStore) async {
+        guard !started else { return }
+        started = true
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let center = CommandCenter.shared
         func post(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
@@ -152,6 +162,26 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
         post(expandDetails)
         await step("03b-details-second")
+        // The technical details (</>): opened over the list, while a sync changes the list behind them,
+        // then for an e-mail whose headers come on their own (as with Outlook).
+        func technical(_ show: Bool, scope: String = "main") {
+            NotificationCenter.default.post(name: showTechnical, object: scope, userInfo: ["show": show])
+        }
+        technical(true)
+        await step("03c-technical")
+        await mail.refreshAll()
+        await step("03d-technical-after-sync", wait: 2)
+        technical(false)
+        try? await Task.sleep(for: .seconds(1.5))
+        post(selectFirst)
+        try? await Task.sleep(for: .seconds(1))
+        post(selectSecond)
+        try? await Task.sleep(for: .milliseconds(300))
+        technical(true)
+        await step("03e-technical-headers")
+        technical(false)
+        try? await Task.sleep(for: .seconds(1.5))
+        print("DEMO technical details: no crash")
         post(scrollList)
         await step("04-scrolled")
         // Real clicks with the mouse (made by the workflow): one click on a row only shows it beside the list,
@@ -177,6 +207,11 @@ extension DemoRun {
         await step("05-window", wait: 4)
         center.send(.action(.flag), scope: messageScope ?? "")
         await step("05b-window-flagged")
+        technical(true, scope: messageScope ?? "")
+        await step("05c-window-technical")
+        technical(false, scope: messageScope ?? "")
+        try? await Task.sleep(for: .seconds(1.5))
+        print("DEMO technical details in the e-mail window: no crash")
         closeMessageWindow()
         for (name, command) in [("06-calendar", AppCommand.goCalendar), ("07-tasks", .goTasks), ("08-notes", .goNotes),
                                 ("09-reports", .goReports), ("10-assistant", .goAssistant), ("11-settings", .goSettings)] {
@@ -198,6 +233,89 @@ extension DemoRun {
         settings.data.macRailOnRight = false
         settings.data.macRailFromBottom = false
         settings.data.macRailTitles = true
+        // The first start: the terms, the first account, the tour; then the AI set-up guide and Settings › Help.
+        let onboarding = Onboarding.shared
+        onboarding.demoPhase = .terms
+        await step("14-terms")
+        onboarding.demoPhase = .account
+        await step("15-account")
+        onboarding.demoPhase = .tour
+        for (name, index) in [("16-tour-start", 0), ("17-tour-mail", 1), ("18-tour-assistant", 6), ("19-tour-settings", 7)] {
+            onboarding.tourStep = index
+            await step(name)
+        }
+        // Right to left: the ring must still sit on the button, the card beside it.
+        settings.data.appLanguage = .fa
+        onboarding.tourStep = 1
+        await step("19b-tour-mail-fa")
+        onboarding.tourStep = nil
+        onboarding.demoPhase = .terms
+        await step("19c-terms-fa")
+        settings.data.appLanguage = .system
+        onboarding.demoPhase = nil
+        center.send(.goMail)
+        AISetupCenter.present()
+        await step("20-ai-setup")
+        AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        AISetupCenter.present(guide: AIGuide.all.first)
+        await step("21-ai-guide")
+        AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        UserDefaults.standard.set(SettingsTopic.help.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goSettings)
+        await step("22-help")
+        UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        stage("done")
+        try? await Task.sleep(for: .seconds(3))
+        exit(0)
+    }
+
+    /// iPhone simulator: the screens of the first start, the tour (also right to left) and the AI set-up guide.
+    @MainActor
+    static func runPhone(mail: MailStore) async {
+        guard !started else { return }
+        started = true
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await mail.refreshAll()
+        await step("p00-mail", wait: 4)
+        let onboarding = Onboarding.shared
+        let settings = SettingsStore.shared
+        onboarding.demoPhase = .terms
+        await step("p01-terms")
+        onboarding.demoPhase = .account
+        await step("p02-account")
+        onboarding.demoPhase = .tour
+        for (name, index) in [("p03-tour-start", 0), ("p04-tour-mail", 1), ("p05-tour-calendar", 2), ("p06-tour-notes", 4),
+                              ("p07-tour-assistant", 6), ("p08-tour-settings", 7), ("p09-tour-end", 8)] {
+            onboarding.tourStep = index
+            await step(name)
+            if index == 1 {
+                print("DEMO tab bar:\n" + TabBarLocator.describe())
+                print("DEMO tab frames: \(String(describing: TabBarLocator.frames(count: 5)))")
+            }
+        }
+        settings.data.appLanguage = .fa
+        onboarding.tourStep = 1
+        await step("p10-tour-mail-fa")
+        onboarding.tourStep = 6
+        await step("p11-tour-assistant-fa")
+        onboarding.tourStep = nil
+        onboarding.demoPhase = .terms
+        await step("p12-terms-fa")
+        onboarding.demoPhase = .account
+        await step("p13-account-fa")
+        settings.data.appLanguage = .system
+        onboarding.demoPhase = nil
+        try? await Task.sleep(for: .seconds(1))
+        AISetupCenter.present()
+        await step("p14-ai-setup")
+        AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        AISetupCenter.present(guide: AIGuide.all.first { $0.id == "openai" })
+        await step("p15-ai-guide-openai")
+        AISetupCenter.dismiss()
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
@@ -209,7 +327,16 @@ extension DemoRun {
         print("DEMO step \(name)")
         stage(name)
         snapshot(name)
-        try? await Task.sleep(for: .seconds(2.5))
+        if phone {
+            // A simulator screenshot takes a few seconds: wait until the workflow says it has it (at most 15 s).
+            let file = folder.appendingPathComponent("stage")
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if (try? String(contentsOf: file, encoding: .utf8)) == "shot:" + name { break }
+            }
+        } else {
+            try? await Task.sleep(for: .seconds(2.5))
+        }
         // Between steps: no screenshot, so the next action does not end up in this step's picture.
         stage("_")
     }
@@ -235,7 +362,11 @@ extension DemoRun {
         visible.sort { (a: CGPoint, b: CGPoint) -> Bool in a.y < b.y }
         guard !visible.isEmpty else { print("DEMO no list rows found"); return nil }
         let point = visible[visible.count / 2]
+        #if targetEnvironment(macCatalyst)
         let frame = scene.effectiveGeometry.systemFrame
+        #else
+        let frame = scene.screen.bounds
+        #endif
         return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)
     }
 
@@ -330,9 +461,28 @@ struct DemoMailProvider: MailProvider {
         var body = MessageBody(plain: DemoRun.text(i), html: i % 2 == 0 ? DemoRun.html(i) : nil,
                                attachments: i % 3 == 0 ? [MailAttachment(filename: "plan.txt", mimeType: "text/plain",
                                                                           data: Data("The plan".utf8))] : [])
-        let sender = DemoRun.senders[i % DemoRun.senders.count]
-        body.headerText = "From: \(sender.0) <\(sender.1)>\nTo: me@example.com, team@example.org\nSubject: \(DemoRun.subjects[i])\n"
+        // Odd e-mails bring no headers with the text: they come on their own, as with Outlook.
+        if i % 2 == 0 { body.headerText = Self.headers(i) }
         return body
+    }
+
+    func headerText(of remoteID: String, in mailbox: String) async throws -> String? {
+        try await Task.sleep(for: .milliseconds(300))
+        let i = max(0, (Int(remoteID) ?? 1) - 1) % DemoRun.subjects.count
+        return i % 2 == 0 ? nil : Self.headers(i)
+    }
+
+    static func headers(_ i: Int) -> String {
+        let sender = DemoRun.senders[i % DemoRun.senders.count]
+        return """
+        Received: from mail.example.org (mail.example.org [192.0.2.10]) by mx.example.com with ESMTPS; Fri, 11 Dec 2026 09:00:00 +0000
+        Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass
+        From: \(sender.0) <\(sender.1)>
+        To: me@example.com, team@example.org
+        Subject: \(DemoRun.subjects[i])
+        Message-ID: <demo\(i)@example.org>
+        Content-Type: text/plain; charset=utf-8
+        """
     }
 
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {

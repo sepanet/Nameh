@@ -187,6 +187,7 @@ struct MacRail: View {
             if fromBottom { Spacer(minLength: 0) }
             ForEach(fromBottom ? Array(items.reversed()) : items) { item in
                 MacRailButton(item: item, selected: tab == item, titles: titles) { tab = item }
+                    .tourTarget(item)
             }
             if !fromBottom { Spacer(minLength: 0) }
         }
