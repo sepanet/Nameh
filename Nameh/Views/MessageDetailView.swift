@@ -286,23 +286,19 @@ struct MessageDetailView: View {
             await mail.prefetch([neighbor(1), neighbor(-1)].compactMap { $0 })
         }
         .composer(item: $composing)
-        .sheet(isPresented: $showMove) { MoveToFolderSheet(messages: [message]) { go(to: moveTarget) } }
-        .sheet(isPresented: $showComments) { CommentsSheet(message: message) }
-        .sheet(isPresented: $showTechnical) { TechnicalDetailsSheet(message: message).environment(\.theme, theme) }
-        .sheet(isPresented: $showTags) { TagPickerSheet(message: message) }
+        .sheet(isPresented: $showMove) { carried(MoveToFolderSheet(messages: [message]) { go(to: moveTarget) }) }
+        .sheet(isPresented: $showComments) { carried(CommentsSheet(message: message)) }
+        .sheet(isPresented: $showTechnical) { carried(TechnicalDetailsSheet(message: message)) }
+        .sheet(isPresented: $showTags) { carried(TagPickerSheet(message: message)) }
         .sheet(item: $settingsPage) { page in
-            NavigationStack {
+            carried(NavigationStack {
                 page.view
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { settingsPage = nil } } }
-            }
-            .environment(\.theme, theme)
+            })
         }
-        .sheet(item: $taskDraft) { TaskEditorSheet(draft: $0) }
+        .sheet(item: $taskDraft) { carried(TaskEditorSheet(draft: $0)) }
         .sheet(item: $reportPrefill) { prefill in
-            ReportEntrySheet(prefill: prefill)
-                .environment(\.theme, theme)
-                .environment(settings)
-                .environment(calendar)
+            carried(ReportEntrySheet(prefill: prefill))
         }
         .sheet(isPresented: $showEventEditor) {
             EventEditView(store: calendar.store, title: message.subject, notes: message.bodyText) {
@@ -377,6 +373,20 @@ struct MessageDetailView: View {
             .environment(\.layoutDirection, .leftToRight)
             Divider().overlay(theme.separator)
         }
+    }
+
+    /// A sheet gets the app's objects by hand. On the Mac a sheet does not always get them from this view,
+    /// and a view that reads a missing one stops the app: that was the crash on the </> button.
+    private func carried(_ content: some View) -> some View {
+        content
+            .environment(\.theme, theme)
+            .environment(\.calendar, settings.calendar)
+            .environment(\.locale, settings.locale)
+            .environment(\.modelContext, context)
+            .environment(mail)
+            .environment(settings)
+            .environment(calendar)
+            .environment(lookup)
     }
 
     /// Signature state and the button for the technical details, small and out of the way.
