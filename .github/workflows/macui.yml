@@ -68,7 +68,7 @@ jobs:
           PID=$!
           for i in $(seq 1 90); do sleep 1; kill -0 $PID 2>/dev/null || break; done
           kill $PID 2>/dev/null || true
-          wait $PID; echo "Prepare exit code: $?"
+          code=0; wait $PID || code=$?; echo "Prepare exit code: $code"
           tail -20 prepare.log
           sleep 2
           # Second launch: everything comes from the store, as at a real start.
@@ -87,7 +87,7 @@ jobs:
               rm -f /tmp/namehdemo/click
             fi
           done
-          wait $PID; echo "Exit code: $?"
+          code=0; wait $PID || code=$?; echo "Exit code: $code"
           sleep 12
           echo "----- app log"; tail -150 app.log
           echo "----- crash reports"
