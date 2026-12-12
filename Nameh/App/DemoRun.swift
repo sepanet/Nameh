@@ -26,6 +26,9 @@ enum DemoRun {
     static let openWindow = Notification.Name("nameh.demo.openWindow")
     /// Scrolls the e-mail list down.
     static let scrollList = Notification.Name("nameh.demo.scrollList")
+    /// Opens (or, with userInfo["show"] = false, closes) the technical details (</>) of the e-mail in the window
+    /// whose scope is the notification's object ("main" when there is none).
+    static let showTechnical = Notification.Name("nameh.demo.showTechnical")
 }
 
 #if NAMEH_DEMO
@@ -152,6 +155,26 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
         post(expandDetails)
         await step("03b-details-second")
+        // The technical details (</>): opened over the list, while a sync changes the list behind them,
+        // then for an e-mail whose headers come on their own (as with Outlook).
+        func technical(_ show: Bool, scope: String = "main") {
+            NotificationCenter.default.post(name: showTechnical, object: scope, userInfo: ["show": show])
+        }
+        technical(true)
+        await step("03c-technical")
+        await mail.refreshAll()
+        await step("03d-technical-after-sync", wait: 2)
+        technical(false)
+        try? await Task.sleep(for: .seconds(1.5))
+        post(selectFirst)
+        try? await Task.sleep(for: .seconds(1))
+        post(selectSecond)
+        try? await Task.sleep(for: .milliseconds(300))
+        technical(true)
+        await step("03e-technical-headers")
+        technical(false)
+        try? await Task.sleep(for: .seconds(1.5))
+        print("DEMO technical details: no crash")
         post(scrollList)
         await step("04-scrolled")
         // Real clicks with the mouse (made by the workflow): one click on a row only shows it beside the list,
@@ -177,6 +200,11 @@ extension DemoRun {
         await step("05-window", wait: 4)
         center.send(.action(.flag), scope: messageScope ?? "")
         await step("05b-window-flagged")
+        technical(true, scope: messageScope ?? "")
+        await step("05c-window-technical")
+        technical(false, scope: messageScope ?? "")
+        try? await Task.sleep(for: .seconds(1.5))
+        print("DEMO technical details in the e-mail window: no crash")
         closeMessageWindow()
         for (name, command) in [("06-calendar", AppCommand.goCalendar), ("07-tasks", .goTasks), ("08-notes", .goNotes),
                                 ("09-reports", .goReports), ("10-assistant", .goAssistant), ("11-settings", .goSettings)] {
@@ -330,9 +358,28 @@ struct DemoMailProvider: MailProvider {
         var body = MessageBody(plain: DemoRun.text(i), html: i % 2 == 0 ? DemoRun.html(i) : nil,
                                attachments: i % 3 == 0 ? [MailAttachment(filename: "plan.txt", mimeType: "text/plain",
                                                                           data: Data("The plan".utf8))] : [])
-        let sender = DemoRun.senders[i % DemoRun.senders.count]
-        body.headerText = "From: \(sender.0) <\(sender.1)>\nTo: me@example.com, team@example.org\nSubject: \(DemoRun.subjects[i])\n"
+        // Odd e-mails bring no headers with the text: they come on their own, as with Outlook.
+        if i % 2 == 0 { body.headerText = Self.headers(i) }
         return body
+    }
+
+    func headerText(of remoteID: String, in mailbox: String) async throws -> String? {
+        try await Task.sleep(for: .milliseconds(300))
+        let i = max(0, (Int(remoteID) ?? 1) - 1) % DemoRun.subjects.count
+        return i % 2 == 0 ? nil : Self.headers(i)
+    }
+
+    static func headers(_ i: Int) -> String {
+        let sender = DemoRun.senders[i % DemoRun.senders.count]
+        return """
+        Received: from mail.example.org (mail.example.org [192.0.2.10]) by mx.example.com with ESMTPS; Fri, 11 Dec 2026 09:00:00 +0000
+        Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass
+        From: \(sender.0) <\(sender.1)>
+        To: me@example.com, team@example.org
+        Subject: \(DemoRun.subjects[i])
+        Message-ID: <demo\(i)@example.org>
+        Content-Type: text/plain; charset=utf-8
+        """
     }
 
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {

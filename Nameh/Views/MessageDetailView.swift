@@ -322,6 +322,9 @@ struct MessageDetailView: View {
         .toast($toast)
         #if NAMEH_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoRun.expandDetails)) { _ in showDetails = true }
+        .onReceive(NotificationCenter.default.publisher(for: DemoRun.showTechnical)) { note in
+            if (note.object as? String ?? "main") == scope { showTechnical = (note.userInfo?["show"] as? Bool) ?? true }
+        }
         #endif
     }
 
