@@ -7,6 +7,7 @@
 - Mac: the white bar above an open e-mail is gone. The e-mail's header carries Reply, Reply all, Forward, Open in new window and ••• next to the subject, and shows the sender, date, To and Cc all at once, as in desktop mail programs.
 - Mac: double-click an e-mail in the list to open it in a window of its own (also with the ↗ button in the header, or right click › Open in new window). The window has its own toolbar – its buttons are chosen in Settings › Toolbar & shortcuts › E-mail window – with previous and next; its buttons act on that window's e-mail only. A single click still shows the e-mail beside the list.
 - Mac: the crash when "Details" was clicked. The Mac no longer has a Details switch: To and Cc are always shown and are loaded together with the list.
+- Mac: the "Search mail" field is always in sight above the list.
 - Go menu on the Mac: Tasks ⌘3, Notes ⌘4, Reports ⌘5, Assistant ⌘6, plus New report entry and Start timer.
 
 ## 10.0
