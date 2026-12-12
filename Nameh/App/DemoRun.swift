@@ -291,6 +291,10 @@ extension DemoRun {
                               ("p07-tour-assistant", 6), ("p08-tour-settings", 7), ("p09-tour-end", 8)] {
             onboarding.tourStep = index
             await step(name)
+            if index == 1 {
+                print("DEMO tab bar:\n" + TabBarLocator.describe())
+                print("DEMO tab frames: \(String(describing: TabBarLocator.frames(count: 5)))")
+            }
         }
         settings.data.appLanguage = .fa
         onboarding.tourStep = 1
