@@ -154,13 +154,27 @@ extension DemoRun {
         await step("03b-details-second")
         post(scrollList)
         await step("04-scrolled")
+        // A double click in the list opens the e-mail in a window of its own.
         post(openWindow)
         await step("05-window", wait: 4)
-        for (name, command) in [("06-calendar", AppCommand.goCalendar), ("07-tasks", .goTasks), ("08-notes", .newNote),
-                                ("09-assistant", .goAssistant), ("10-settings", .goSettings), ("11-mail", .goMail)] {
+        center.send(.action(.flag), scope: messageScope ?? "")
+        await step("05b-window-flagged")
+        closeMessageWindow()
+        for (name, command) in [("06-calendar", AppCommand.goCalendar), ("07-tasks", .goTasks), ("08-notes", .goNotes),
+                                ("09-reports", .goReports), ("10-assistant", .goAssistant), ("11-settings", .goSettings),
+                                ("12-mail", .goMail)] {
             center.send(command)
             await step(name)
         }
+        // The rail on the other side, from the bottom up, without titles.
+        let settings = SettingsStore.shared
+        settings.data.macRailOnRight = true
+        settings.data.macRailFromBottom = true
+        settings.data.macRailTitles = false
+        await step("13-rail-right")
+        settings.data.macRailOnRight = false
+        settings.data.macRailFromBottom = false
+        settings.data.macRailTitles = true
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
@@ -175,6 +189,26 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(2.5))
         // Between steps: no screenshot, so the next action does not end up in this step's picture.
         stage("_")
+    }
+
+    /// The e-mail window of the run and the scope its toolbar sends with.
+    nonisolated(unsafe) private static weak var messageScene: UIWindowScene?
+    nonisolated(unsafe) static var messageScope: String?
+
+    /// An e-mail window goes to the right of the screen, small enough to be seen whole.
+    @MainActor
+    static func placeMessageWindow(_ scene: UIWindowScene, scope: String) {
+        messageScene = scene
+        messageScope = scope
+        let screen = scene.screen.bounds.size
+        let width = min(860, screen.width - 60), height = min(780, screen.height - 60)
+        scene.requestGeometryUpdate(.Mac(systemFrame: CGRect(x: screen.width - width - 10, y: 30, width: width, height: height)))
+    }
+
+    @MainActor
+    static func closeMessageWindow() {
+        guard let scene = messageScene else { return }
+        UIApplication.shared.requestSceneSessionDestruction(scene.session, options: nil, errorHandler: nil)
     }
 
     /// The runner's screen can be small: the main window fits on it, so the workflow's screenshots show all of it.

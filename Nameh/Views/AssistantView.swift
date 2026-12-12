@@ -135,7 +135,7 @@ struct AssistantScreen: View {
                 // Mac: saved chats in a sidebar, the conversation beside them.
                 NavigationSplitView {
                     macChatList
-                        .macModuleBar()
+                        .macSolidBars(theme)
                         .macColumnWidth(min: 220, ideal: 260, max: 340)
                 } detail: {
                     chat

@@ -11,8 +11,16 @@ struct MessageDetailView: View {
     /// Whether there is an e-mail before (-1) or after (+1), without loading it (buttons ask this on every redraw).
     var canStep: (Int) -> Bool = { _ in false }
     var onNavigate: (MailMessage) -> Void = { _ in }
+    /// Mac: "main" for the e-mail in the main window, or the scope of an e-mail window. Toolbar orders carry it,
+    /// so a button reaches only the e-mail of its own window.
+    var scope = "main"
+    /// Mac, e-mail windows: the state their own toolbar shows (the main window's toolbar reads CommandCenter).
+    var onState: ((OpenMessageState) -> Void)? = nil
 
     @Environment(MailStore.self) private var mail
+    @Environment(\.openWindow) private var openWindow
+    /// Mac: menu commands go to the e-mail in the front window only.
+    @State private var windowIsKey = true
     @Environment(SettingsStore.self) private var settings
     @Environment(CalendarService.self) private var calendar
     @Environment(LookupCoordinator.self) private var lookup
@@ -189,7 +197,7 @@ struct MessageDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }
                 if Platform.isMac, let inbox = restoreTarget { restoreBanner(inbox) }
-                header
+                if Platform.isMac { macHeader } else { header }
                 if blocksImages { imagesBanner }
                 if let busy { busyRow(busy) }
                 if let errorText {
@@ -217,8 +225,9 @@ struct MessageDetailView: View {
         .blocksSwipeBack(settings.data.swipeBetweenMessages && !Platform.isMac)
         .countsAsOpenMessage()
         .onAppCommand { command in
-            // Only when nothing is open on top of the e-mail.
-            guard CommandCenter.shared.messageCommandsEnabled, composing == nil, settingsPage == nil else { return }
+            // Only when nothing is open on top of the e-mail, and (Mac) only in the front window.
+            guard CommandCenter.shared.messageCommandsEnabled, composing == nil, settingsPage == nil,
+                  !Platform.isMac || windowIsKey else { return }
             switch command {
             case .reply: perform(.reply)
             case .replyAll: perform(.replyAll)
@@ -244,17 +253,19 @@ struct MessageDetailView: View {
         .toolbar { toolbar }
         // The message's own bottom bar sits above the app's tab bar, so both stay reachable.
         .safeAreaInset(edge: .bottom, spacing: 0) { if !Platform.isMac { bottomBar } }
-        // Mac: the usual buttons right above the e-mail, as in other mail apps.
-        .safeAreaInset(edge: .top, spacing: 0) { if Platform.isMac { macActionBar } }
-        // On a Mac the actions live in the window toolbar and the menu bar; the e-mail gets the whole column.
+        // On a Mac the actions live in the window toolbar, the header and the menu bar; the e-mail gets the whole column.
         .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
         .onChange(of: Platform.isMac ? toolbarState : nil, initial: true) { _, state in
-            if let state { CommandCenter.shared.openMessage = state }
+            guard let state else { return }
+            if scope == "main" { CommandCenter.shared.openMessage = state } else { onState?(state) }
         }
         .onDisappear {
-            if CommandCenter.shared.openMessage?.uid == message.uid { CommandCenter.shared.openMessage = nil }
+            if scope == "main", CommandCenter.shared.openMessage?.uid == message.uid { CommandCenter.shared.openMessage = nil }
         }
-        .onMessageCommand { command in
+        .background {
+            if Platform.isMac { KeyWindowReader { key in DispatchQueue.main.async { windowIsKey = key } } }
+        }
+        .onMessageCommand(scope: scope) { command in
             guard composing == nil, settingsPage == nil else { return }
             switch command {
             case .action(let action): perform(action)
@@ -693,60 +704,114 @@ struct MessageDetailView: View {
         .accessibilityLabel(Text(title(for: action)))
     }
 
-    // MARK: Mac action bar
+    // MARK: Mac header
 
-    /// Reply, forward, archive, delete … above the e-mail. Titles are dropped when the column is narrow.
-    private var macActionBar: some View {
-        ViewThatFits(in: .horizontal) {
-            macActionRow(titles: true)
-            macActionRow(titles: false)
+    /// Mac: the subject with reply, reply all, forward and more beside it; sender, date, To and Cc below it,
+    /// all visible at once as in desktop mail programs.
+    private var macHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 16) {
+                BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
+                    .appFont(.title2, weight: .bold)
+                    .textSelection(.enabled)
+                macHeaderButtons
+            }
+            let tags = settings.data.tags(of: message)
+            if !tags.isEmpty {
+                Button { showTags = true } label: { TagChips(tags: tags, small: false) }
+                    .buttonStyle(.plain)
+            }
+            // Names and addresses are mostly Latin: they run left to right in every language.
+            HStack(alignment: .top, spacing: 12) {
+                Avatar(name: message.senderDisplay, email: message.fromAddress, size: 42)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: message.senderDisplay)
+                            .appFont(.headline)
+                            .lineLimit(1)
+                        Text(verbatim: "<\(message.fromAddress)>")
+                            .font(.footnote)
+                            .foregroundStyle(theme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .contextMenu {
+                                Button { UIPasteboard.general.string = message.fromAddress } label: {
+                                    Label("Copy address", systemImage: "doc.on.doc")
+                                }
+                            }
+                        Spacer(minLength: 8)
+                        Text(settings.format(message.date, date: .abbreviated, time: .shortened))
+                            .font(.footnote)
+                            .foregroundStyle(theme.secondaryText)
+                            .lineLimit(1)
+                            .fixedSize()
+                        HStack(spacing: 6) { headerBadges }
+                    }
+                    addressLine(String(localized: "To"), message.toAddresses)
+                    let cc = message.ccAddresses
+                    if !cc.isEmpty { addressLine(String(localized: "Cc"), cc) }
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            Divider().overlay(theme.separator)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
-    private func macActionRow(titles: Bool) -> some View {
+    /// Reply, reply all, forward, open in a window of its own (main window only) and everything else under •••.
+    private var macHeaderButtons: some View {
         HStack(spacing: 2) {
-            ForEach(settings.data.macMessageBar.filter { $0 != .previous && $0 != .next && isAvailable($0) }) { action in
-                macButton(action, titles: titles)
+            macIconButton(message.mailboxRole == MailboxRole.drafts.rawValue ? "square.and.pencil" : "arrowshape.turn.up.left",
+                          title(for: .reply)) { perform(.reply) }
+            macIconButton("arrowshape.turn.up.left.2", "Reply all") { perform(.replyAll) }
+            macIconButton("arrowshape.turn.up.right", "Forward") { perform(.forward) }
+            if scope == "main" {
+                macIconButton("arrow.up.forward.square", "Open in new window") {
+                    openWindow(id: MessageWindow.sceneID, value: message.uid)
+                }
             }
-            Spacer(minLength: 8)
-            if canStep(-1) || canStep(1) {
-                macButton(.previous, titles: false)
-                macButton(.next, titles: false)
+            Menu { moreMenu } label: {
+                Image(systemName: "ellipsis.circle")
+                    .frame(width: 30, height: 28)
+                    .contentShape(Rectangle())
             }
-            Menu { moreMenu } label: { Image(systemName: "ellipsis.circle") }
-                .buttonStyle(.borderless)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(Text("More"))
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(Text("More"))
+            .accessibilityLabel(Text("More"))
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .font(.system(size: 15))
+        .foregroundStyle(theme.accent)
+        .fixedSize()
     }
 
-    private var macSeparator: some View {
-        Divider().frame(height: 18).padding(.horizontal, 4)
-    }
-
-    private func macButton(_ action: MessageAction, titles: Bool) -> some View {
-        Button { perform(action) } label: {
-            if titles {
-                Label { Text(title(for: action)) } icon: { Image(systemName: icon(for: action)) }
-                    .labelStyle(.titleAndIcon)
-            } else {
-                Image(systemName: icon(for: action))
-            }
+    private func macIconButton(_ icon: String, _ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .font(.callout)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .disabled((action == .previous || action == .next) && !canStep(action == .previous ? -1 : 1))
-        .help(Text(title(for: action)))
-        .accessibilityLabel(Text(title(for: action)))
+        .help(Text(title))
+        .accessibilityLabel(Text(title))
+    }
+
+    /// "To:" or "Cc:" with the addresses on up to two lines; the whole list in the tooltip and to copy.
+    private func addressLine(_ label: String, _ addresses: [String]) -> some View {
+        let all = addresses.joined(separator: ", ")
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: label + ":")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.secondaryText)
+            Text(verbatim: all.isEmpty ? "–" : all)
+                .font(.footnote)
+                .lineLimit(2)
+                .truncationMode(.tail)
+        }
+        .help(Text(verbatim: all))
+        .contextMenu {
+            Button { UIPasteboard.general.string = all } label: { Label("Copy addresses", systemImage: "doc.on.doc") }
+        }
     }
 
     // MARK: Floating bar

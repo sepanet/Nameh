@@ -138,7 +138,7 @@ struct CalendarScreen: View {
     private var macLayout: some View {
         NavigationSplitView {
             macSidebar
-                .macModuleBar()
+                .macSolidBars(theme)
                 .macColumnWidth(min: 230, ideal: 270, max: 340)
         } detail: {
             VStack(spacing: 0) {

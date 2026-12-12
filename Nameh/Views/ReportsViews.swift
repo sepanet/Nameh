@@ -281,6 +281,14 @@ struct ReportsScreen: View {
             .onChange(of: NotificationRouter.shared.startTimer) { _, start in
                 if start { NotificationRouter.shared.startTimer = false; startingTimer = true }
             }
+            // Mac: the toolbar's "New entry" and "Start timer", and the Go menu.
+            .onAppCommand(pending: [.newReport, .startTimer]) { command in
+                switch command {
+                case .newReport: creating = true
+                case .startTimer: startingTimer = true
+                default: break
+                }
+            }
             .sheet(item: $editing) { entry in
                 JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings).environment(calendarStore)
             }

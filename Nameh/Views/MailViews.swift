@@ -27,7 +27,6 @@ struct MailRootView: View {
         @Bindable var mail = mail
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             MailboxSidebar(selection: $mail.selection)
-                .macModuleBar()
                 .macColumnWidth(min: 200, ideal: 240, max: 340)
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search)
@@ -298,6 +297,7 @@ struct MessageListView: View {
     @Environment(MailStore.self) private var mail
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
+    @Environment(\.openWindow) private var openWindow
     @Query private var messages: [MailMessage]
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
     @Binding var selectedMessage: MailMessage?
@@ -608,6 +608,9 @@ struct MessageListView: View {
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectSecond)) { _ in
                 selectedMessage = groups.flatMap(\.threads).dropFirst().first?.latest
             }
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.openWindow)) { _ in
+                if let message = selectedMessage { openInWindow(message) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
                 if let last = groups.last?.threads.last { proxy.scrollTo(last.id, anchor: .bottom) }
             }
@@ -767,6 +770,12 @@ struct MessageListView: View {
         .accessibilityLabel(Text("View options"))
     }
 
+    /// Mac: the e-mail in a window of its own.
+    private func openInWindow(_ message: MailMessage) {
+        guard message.isLive else { return }
+        openWindow(id: MessageWindow.sceneID, value: message.uid)
+    }
+
     private func row(_ message: MailMessage, threadCount: Int = 1, inThread: Bool = false) -> some View {
         MessageRow(message: message,
                    accountColor: accounts.count > 1 ? accountColors[message.accountID] : nil,
@@ -774,7 +783,13 @@ struct MessageListView: View {
             .tag(message)
             .listRowBackground(selectedMessage == message ? theme.accent.opacity(0.14) : theme.surface)
             .listRowSeparatorTint(theme.separator)
+            // Mac: a double click opens the e-mail in a window of its own; one click shows it beside the list.
+            .background { if Platform.isMac { DoubleClickCatcher { openInWindow(message) } } }
             .contextMenu {
+                if Platform.isMac {
+                    Button { openInWindow(message) } label: { Label("Open in new window", systemImage: "arrow.up.forward.square") }
+                    Divider()
+                }
                 Button { senderQuery = SenderQuery(address: message.fromAddress, name: message.senderDisplay) } label: {
                     Label("Messages from \(message.senderDisplay)", systemImage: "person.crop.rectangle.stack")
                 }

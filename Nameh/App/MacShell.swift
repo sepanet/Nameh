@@ -1,0 +1,494 @@
+import SwiftUI
+import SwiftData
+import UIKit
+
+// MARK: - Window frame (Mac)
+
+/// The colour of the Mac window's frame: the strip under the window toolbar and the module rail.
+struct MacFrameBackground: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            theme.background
+            theme.text.opacity(0.045)
+        }
+    }
+}
+
+/// Mac: a solid strip where the window toolbar sits, so its buttons float on the app's own colour and nothing
+/// scrolls under them; the content starts below the toolbar. iPhone and iPad: the content as it is.
+struct MacSolidTop<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if Platform.isMac {
+            GeometryReader { geo in
+                VStack(spacing: 0) {
+                    MacFrameBackground()
+                        .frame(height: geo.safeAreaInsets.top)
+                        .overlay(alignment: .bottom) { theme.separator.frame(height: 0.5) }
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Mac: the bar above a column (title, search, buttons) is solid in the app's colour, so nothing shows
+    /// through it while the list scrolls. Nothing changes on iPhone and iPad.
+    @ViewBuilder
+    func macSolidBars(_ theme: Theme) -> some View {
+        if Platform.isMac {
+            if #available(iOS 18.0, *) {
+                toolbarBackground(theme.background, for: .navigationBar)
+                    .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            } else {
+                toolbarBackground(theme.background, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+            }
+        } else {
+            self
+        }
+    }
+}
+
+/// The main window on a Mac: the solid strip under the toolbar, the module rail at the side, and the module.
+struct MacWindowShell<Content: View>: View {
+    @Binding var tab: PhoneTab
+    @ViewBuilder var content: Content
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.layoutDirection) private var direction
+
+    /// The rail comes first in the row when it is on the left (or on the right in a right-to-left layout).
+    private var railFirst: Bool { settings.data.macRailOnRight == (direction == .rightToLeft) }
+
+    var body: some View {
+        MacSolidTop {
+            HStack(spacing: 0) {
+                if railFirst {
+                    MacRail(tab: $tab)
+                    edge
+                }
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if !railFirst {
+                    edge
+                    MacRail(tab: $tab)
+                }
+            }
+        }
+    }
+
+    private var edge: some View {
+        theme.separator.frame(width: 0.5)
+    }
+}
+
+// MARK: - Module rail (Mac)
+
+/// All modules as a column of buttons at the side of the window, like the rail in desktop mail programs.
+/// Which modules, their order, the side and the direction are set in Settings › Toolbar & shortcuts
+/// (or with a right click on the rail).
+struct MacRail: View {
+    @Binding var tab: PhoneTab
+    @Environment(SettingsStore.self) private var settings
+
+    /// The modules in the rail, in their order (at least Mail).
+    static func items(_ d: SettingsData) -> [PhoneTab] {
+        var seen = Set<PhoneTab>()
+        let items = d.macRail.compactMap(PhoneTab.init(rawValue:))
+            .filter { PhoneTab.modules.contains($0) && seen.insert($0).inserted }
+        return items.isEmpty ? [.mail] : items
+    }
+
+    /// ⌘1 … ⌘6 and ⌘, as in the Go menu.
+    static func shortcut(_ item: PhoneTab) -> String {
+        switch item {
+        case .mail: "⌘1"
+        case .calendar: "⌘2"
+        case .tasks: "⌘3"
+        case .notes: "⌘4"
+        case .reports: "⌘5"
+        case .assistant: "⌘6"
+        case .settings: "⌘,"
+        case .more: ""
+        }
+    }
+
+    var body: some View {
+        @Bindable var s = settings
+        let items = Self.items(settings.data)
+        let titles = settings.data.macRailTitles
+        let fromBottom = settings.data.macRailFromBottom
+        VStack(spacing: titles ? 4 : 6) {
+            if fromBottom { Spacer(minLength: 0) }
+            ForEach(fromBottom ? Array(items.reversed()) : items) { item in
+                MacRailButton(item: item, selected: tab == item, titles: titles) { tab = item }
+            }
+            if !fromBottom { Spacer(minLength: 0) }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+        .frame(width: titles ? 76 : 54)
+        .frame(maxHeight: .infinity)
+        .background(MacFrameBackground())
+        .contentShape(Rectangle())
+        .contextMenu {
+            Picker(selection: $s.data.macRailOnRight) {
+                Text("Left").tag(false)
+                Text("Right").tag(true)
+            } label: {
+                Label("Side", systemImage: "sidebar.left")
+            }
+            Picker(selection: $s.data.macRailFromBottom) {
+                Text("Top to bottom").tag(false)
+                Text("Bottom to top").tag(true)
+            } label: {
+                Label("Order", systemImage: "arrow.up.arrow.down")
+            }
+            Toggle(isOn: $s.data.macRailTitles) { Label("Show titles", systemImage: "textformat") }
+            Divider()
+            Button {
+                UserDefaults.standard.set(SettingsTopic.buttons.rawValue, forKey: MacSettingsScreen.pageKey)
+                tab = .settings
+            } label: {
+                Label("Customize…", systemImage: "slider.horizontal.3")
+            }
+        }
+    }
+}
+
+private struct MacRailButton: View {
+    let item: PhoneTab
+    let selected: Bool
+    let titles: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: item.icon)
+                    .symbolVariant(selected ? .fill : .none)
+                    .font(.system(size: titles ? 17 : 19, weight: selected ? .semibold : .regular))
+                    .frame(height: 22)
+                if titles {
+                    Text(item.title)
+                        .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .foregroundStyle(selected ? theme.accent : theme.secondaryText)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, titles ? 7 : 9)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? theme.accent.opacity(0.15) : theme.text.opacity(hovering ? 0.07 : 0))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(Text(item.title) + Text(verbatim: "  " + MacRail.shortcut(item)))
+        .accessibilityLabel(Text(item.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - An e-mail in its own window (Mac)
+
+/// An e-mail in a window of its own: a double click in the list, or "Open in new window".
+/// It has its own toolbar (Settings › Toolbar & shortcuts › E-mail window) and steps through the list like the main window.
+struct MessageWindow: View {
+    let uid: String?
+    @Environment(SettingsStore.self) private var settings
+    @Environment(MailStore.self) private var mail
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismissWindow) private var dismissWindow
+    /// The e-mail on screen; previous / next change it inside the window.
+    @State private var shown: String?
+    @State private var message: MailMessage?
+    @State private var loaded = false
+    @State private var lookup = LookupCoordinator()
+    @State private var chrome = MessageWindowChrome()
+
+    static let sceneID = "message"
+
+    var body: some View {
+        let theme = settings.theme(for: colorScheme)
+        MacSolidTop {
+            if let message, message.isLive {
+                MessageDetailView(message: message, onClose: close,
+                                  neighbor: { step in neighbor(of: message.uid, step: step) },
+                                  canStep: { step in
+                                      guard let i = mail.listOrder.firstIndex(of: message.uid) else { return false }
+                                      return mail.listOrder.indices.contains(i + step)
+                                  },
+                                  onNavigate: { shown = $0.uid },
+                                  scope: chrome.scope,
+                                  onState: { chrome.update($0) })
+                    .id(message.uid)
+            } else if loaded {
+                ContentUnavailableView("This e-mail is no longer here", systemImage: "envelope.badge.shield.half.filled")
+            } else {
+                Color.clear
+            }
+        }
+        .environment(\.theme, theme)
+        .environment(\.calendar, settings.calendar)
+        .environment(lookup)
+        .tint(theme.accent)
+        .background(theme.readingBackground.ignoresSafeArea())
+        .background(WindowSceneReader { scene in chrome.attach(to: scene, title: title) })
+        .task(id: shown ?? uid) { load() }
+        .onChange(of: title) { _, new in chrome.setTitle(new) }
+        .sheet(item: Bindable(lookup).request) { request in
+            DictionaryLookupView(request: request)
+                .environment(\.theme, theme)
+                .environment(\.calendar, settings.calendar)
+                .environment(settings)
+                .environment(lookup)
+        }
+    }
+
+    /// The window's title: the subject of the e-mail on screen.
+    private var title: String {
+        guard let message, message.isLive else { return "" }
+        return message.subject
+    }
+
+    private func load() {
+        guard let id = shown ?? uid else { loaded = true; return }
+        var d = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == id })
+        d.fetchLimit = 1
+        message = try? context.fetch(d).first
+        loaded = true
+    }
+
+    /// The e-mail before (-1) or after (+1) this one in the main window's list.
+    private func neighbor(of uid: String, step: Int) -> MailMessage? {
+        let order = mail.listOrder
+        guard let i = order.firstIndex(of: uid), order.indices.contains(i + step) else { return nil }
+        let next = order[i + step]
+        var d = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == next })
+        d.fetchLimit = 1
+        return try? context.fetch(d).first
+    }
+
+    private func close() {
+        if let uid { dismissWindow(id: Self.sceneID, value: uid) } else { dismissWindow() }
+    }
+}
+
+#if targetEnvironment(macCatalyst)
+
+/// The toolbar of an e-mail window: the buttons chosen in Settings, then previous / next.
+/// Its buttons reach only the e-mail in this window.
+@MainActor
+final class MessageWindowChrome: NSObject, NSToolbarDelegate {
+    let scope = "window." + UUID().uuidString
+    private weak var scene: UIWindowScene?
+    private var windowToolbar: NSToolbar?
+    private var state: OpenMessageState?
+
+    private static let previous = NSToolbarItem.Identifier("nameh.window.previous")
+    private static let next = NSToolbarItem.Identifier("nameh.window.next")
+
+    private var actions: [MessageAction] {
+        var seen = Set<MessageAction>()
+        return SettingsStore.shared.data.macMessageBar.filter { $0 != .previous && $0 != .next && seen.insert($0).inserted }
+    }
+
+    func attach(to scene: UIWindowScene, title: String) {
+        self.scene = scene
+        scene.sizeRestrictions?.minimumSize = CGSize(width: 560, height: 440)
+        #if NAMEH_DEMO
+        if DemoRun.isOn { DemoRun.placeMessageWindow(scene, scope: scope) }
+        #endif
+        setTitle(title)
+        guard let titlebar = scene.titlebar else { return }
+        titlebar.titleVisibility = .visible
+        titlebar.toolbarStyle = .expanded
+        if windowToolbar == nil {
+            let bar = NSToolbar(identifier: NSToolbar.Identifier("nameh.messageWindow." + scope))
+            bar.delegate = self
+            bar.allowsUserCustomization = false
+            bar.autosavesConfiguration = false
+            bar.displayMode = switch MacChrome.style {
+            case .icons: .iconOnly
+            case .text: .labelOnly
+            case .both: .iconAndLabel
+            }
+            windowToolbar = bar
+        }
+        if titlebar.toolbar !== windowToolbar { titlebar.toolbar = windowToolbar }
+        refresh()
+    }
+
+    func setTitle(_ title: String) {
+        scene?.title = title.isEmpty ? String(localized: "(no subject)") : title
+    }
+
+    func update(_ state: OpenMessageState) {
+        self.state = state
+        refresh()
+    }
+
+    private func identifier(for action: MessageAction) -> NSToolbarItem.Identifier {
+        NSToolbarItem.Identifier("nameh.window.message." + action.rawValue)
+    }
+
+    private func messageAction(of id: NSToolbarItem.Identifier) -> MessageAction? {
+        let prefix = "nameh.window.message."
+        guard id.rawValue.hasPrefix(prefix) else { return nil }
+        return MessageAction(rawValue: String(id.rawValue.dropFirst(prefix.count)))
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        actions.map { identifier(for: $0) } + [.flexibleSpace, Self.previous, Self.next]
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+        let info: (title: String, icon: String)
+        switch itemIdentifier {
+        case Self.previous: info = (String(localized: "Previous e-mail"), "chevron.up")
+        case Self.next: info = (String(localized: "Next e-mail"), "chevron.down")
+        default:
+            guard let act = messageAction(of: itemIdentifier) else { return nil }
+            info = (act.titleText, act.icon)
+        }
+        item.label = info.title
+        item.paletteLabel = info.title
+        item.toolTip = info.title
+        item.image = UIImage(systemName: info.icon)
+        item.isBordered = true
+        item.target = self
+        item.action = #selector(tapped(_:))
+        item.autovalidates = false
+        return item
+    }
+
+    @objc private func tapped(_ sender: NSToolbarItem) {
+        let center = CommandCenter.shared
+        switch sender.itemIdentifier {
+        case Self.previous: center.send(.action(.previous), scope: scope)
+        case Self.next: center.send(.action(.next), scope: scope)
+        default:
+            if let act = messageAction(of: sender.itemIdentifier) { center.send(.action(act), scope: scope) }
+        }
+    }
+
+    private func refresh() {
+        guard let bar = windowToolbar else { return }
+        for item in bar.items {
+            switch item.itemIdentifier {
+            case Self.previous: item.isEnabled = state?.hasPrevious ?? false
+            case Self.next: item.isEnabled = state?.hasNext ?? false
+            default:
+                guard let act = messageAction(of: item.itemIdentifier) else { continue }
+                MacToolbar.apply(state, to: item, action: act)
+            }
+        }
+    }
+}
+
+#else
+
+/// iPhone and iPad have no e-mail windows.
+@MainActor
+final class MessageWindowChrome {
+    let scope = "window." + UUID().uuidString
+    func attach(to scene: UIWindowScene, title: String) {}
+    func setTitle(_ title: String) {}
+    func update(_ state: OpenMessageState) {}
+}
+
+#endif
+
+// MARK: - Double click (Mac)
+
+/// Mac: runs `action` on a double click on the list row it sits in; a single click still selects the row.
+struct DoubleClickCatcher: UIViewRepresentable {
+    var action: () -> Void
+
+    func makeUIView(context: Context) -> CatcherView {
+        let view = CatcherView()
+        view.isUserInteractionEnabled = false
+        view.action = action
+        return view
+    }
+
+    func updateUIView(_ view: CatcherView, context: Context) {
+        view.action = action
+        view.install()
+    }
+
+    final class CatcherView: UIView {
+        var action: (() -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            install()
+        }
+
+        /// One recogniser per list cell; cells are reused, so it calls the action of the row the cell shows now.
+        func install() {
+            guard window != nil else { return }
+            var view = superview
+            while let current = view, !(current is UICollectionViewCell), !(current is UITableViewCell) {
+                view = current.superview
+            }
+            guard let cell = view else { return }
+            if let handler = objc_getAssociatedObject(cell, &doubleClickKey) as? DoubleClickHandler {
+                handler.catcher = self
+                return
+            }
+            let handler = DoubleClickHandler()
+            handler.catcher = self
+            let recognizer = UITapGestureRecognizer(target: handler, action: #selector(DoubleClickHandler.fired(_:)))
+            recognizer.numberOfTapsRequired = 2
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.delegate = handler
+            cell.addGestureRecognizer(recognizer)
+            // The cell keeps the handler (a recogniser does not keep its target or delegate).
+            objc_setAssociatedObject(cell, &doubleClickKey, handler, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+    }
+}
+
+nonisolated(unsafe) private var doubleClickKey: UInt8 = 0
+
+/// Two clicks in a row. It never holds back or cancels the clicks, so the list still selects on the first one.
+@MainActor
+final class DoubleClickHandler: NSObject, UIGestureRecognizerDelegate {
+    weak var catcher: DoubleClickCatcher.CatcherView?
+
+    @objc func fired(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        catcher?.action?()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
+    }
+}

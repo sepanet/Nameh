@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 enum MacChrome {
     /// Remembers the main window and shows the toolbar of `module` in it.
-    static func show(_ module: AppTab, in scene: UIWindowScene?) {
+    static func show(_ module: PhoneTab, in scene: UIWindowScene?) {
         #if targetEnvironment(macCatalyst)
         MacToolbar.shared.show(module, in: scene)
         #endif
@@ -55,17 +55,10 @@ enum MacChrome {
         let icon: String
     }
 
-    static let modules: [AppTab] = [.mail, .calendar, .tasks, .assistant]
+    /// The modules with buttons of their own in the window toolbar.
+    static let modules: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant]
 
-    static func key(_ module: AppTab) -> String {
-        switch module {
-        case .mail: "mail"
-        case .calendar: "calendar"
-        case .tasks: "tasks"
-        case .assistant: "assistant"
-        case .settings: "settings"
-        }
-    }
+    static func key(_ module: PhoneTab) -> String { module.rawValue }
 
     static let messageActions: [MessageAction] = [
         .reply, .replyAll, .forward, .archive, .delete, .move, .flag, .markUnread, .tags,
@@ -74,7 +67,7 @@ enum MacChrome {
     ]
 
     /// Buttons that come with each toolbar.
-    static func defaultItems(_ module: AppTab) -> [String] {
+    static func defaultItems(_ module: PhoneTab) -> [String] {
         switch module {
         case .mail:
             ["newMessage", "refresh", "space", "message.reply", "message.replyAll", "message.forward", "space",
@@ -82,26 +75,31 @@ enum MacChrome {
              "message.translate", "aiMenu", "message.readAloud", "message.comments", "space",
              "message.previous", "message.next"]
         case .calendar: ["newEvent", "space", "today", "calendarBack", "calendarForward", "flexibleSpace", "calendarMode", "flexibleSpace"]
-        case .tasks: ["newTask", "newNote", "flexibleSpace"]
+        case .tasks: ["newTask", "flexibleSpace"]
+        case .notes: ["newNote", "flexibleSpace"]
+        case .reports: ["newReport", "startTimer", "flexibleSpace"]
         case .assistant: ["newChat", "chatHistory", "flexibleSpace"]
-        case .settings: ["flexibleSpace"]
+        case .settings, .more: ["flexibleSpace"]
         }
     }
 
     /// The buttons chosen in Settings (or the default set).
-    static func items(_ module: AppTab) -> [String] {
-        SettingsStore.shared.data.macToolbars[key(module)] ?? defaultItems(module)
+    static func items(_ module: PhoneTab) -> [String] {
+        let allowed = Set(allowedItems(module))
+        return (SettingsStore.shared.data.macToolbars[key(module)] ?? defaultItems(module)).filter { allowed.contains($0) }
     }
 
     /// Everything a module's toolbar may hold.
-    static func allowedItems(_ module: AppTab) -> [String] {
+    static func allowedItems(_ module: PhoneTab) -> [String] {
         let spaces = ["space", "flexibleSpace"]
         switch module {
         case .mail: return ["newMessage", "newWithAI", "refresh", "aiMenu"] + messageActions.map { "message." + $0.rawValue } + spaces
         case .calendar: return ["newEvent", "today", "calendarBack", "calendarForward", "calendarMode"] + spaces
-        case .tasks: return ["newTask", "newNote"] + spaces
+        case .tasks: return ["newTask", "newNote", "newReport", "startTimer"] + spaces
+        case .notes: return ["newNote", "newTask"] + spaces
+        case .reports: return ["newReport", "startTimer", "newTask"] + spaces
         case .assistant: return ["newChat", "chatHistory"] + spaces
-        case .settings: return spaces
+        case .settings, .more: return spaces
         }
     }
 
@@ -121,6 +119,8 @@ enum MacChrome {
         case "calendarMode": (String(localized: "View"), "rectangle.split.3x1")
         case "newTask": (String(localized: "New task"), "checklist")
         case "newNote": (String(localized: "New note"), "note.text.badge.plus")
+        case "newReport": (String(localized: "New entry"), "plus.circle")
+        case "startTimer": (String(localized: "Start timer"), "timer")
         case "newChat": (String(localized: "New chat"), "square.and.pencil")
         case "chatHistory": (String(localized: "Chat history"), "clock.arrow.circlepath")
         case "space": (String(localized: "Space"), "space")
@@ -161,8 +161,8 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     static let shared = MacToolbar()
 
     private weak var scene: UIWindowScene?
-    private var module: AppTab = .mail
-    private var toolbars: [AppTab: NSToolbar] = [:]
+    private var module: PhoneTab = .mail
+    private var toolbars: [PhoneTab: NSToolbar] = [:]
 
     private static func id(_ name: String) -> NSToolbarItem.Identifier { NSToolbarItem.Identifier("nameh." + name) }
     private static func id(_ action: MessageAction) -> NSToolbarItem.Identifier { id("message." + action.rawValue) }
@@ -178,6 +178,8 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
     private static let calendarMode = id("calendarMode")
     private static let newTask = id("newTask")
     private static let newNote = id("newNote")
+    private static let newReport = id("newReport")
+    private static let startTimer = id("startTimer")
     private static let newChat = id("newChat")
     private static let chatHistory = id("chatHistory")
 
@@ -189,17 +191,17 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         }
     }
 
-    private func defaults(_ module: AppTab) -> [NSToolbarItem.Identifier] {
+    private func defaults(_ module: PhoneTab) -> [NSToolbarItem.Identifier] {
         MacChrome.items(module).map(Self.identifier)
     }
 
-    private func allowed(_ module: AppTab) -> [NSToolbarItem.Identifier] {
+    private func allowed(_ module: PhoneTab) -> [NSToolbarItem.Identifier] {
         MacChrome.allowedItems(module).map(Self.identifier)
     }
 
     // MARK: Showing
 
-    func show(_ module: AppTab, in scene: UIWindowScene?) {
+    func show(_ module: PhoneTab, in scene: UIWindowScene?) {
         if let scene { self.scene = scene }
         self.module = module
         guard let scene = self.scene, let titlebar = scene.titlebar else { return }
@@ -211,7 +213,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         refresh()
     }
 
-    private func toolbar(for module: AppTab) -> NSToolbar {
+    private func toolbar(for module: PhoneTab) -> NSToolbar {
         if let existing = toolbars[module] { return existing }
         let bar = NSToolbar(identifier: NSToolbar.Identifier("nameh.toolbar." + name(of: module)))
         bar.delegate = self
@@ -223,17 +225,9 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         return bar
     }
 
-    private func name(of module: AppTab) -> String {
-        switch module {
-        case .mail: "mail"
-        case .calendar: "calendar"
-        case .tasks: "tasks"
-        case .assistant: "assistant"
-        case .settings: "settings"
-        }
-    }
+    private func name(of module: PhoneTab) -> String { module.rawValue }
 
-    private func moduleOf(_ toolbar: NSToolbar) -> AppTab {
+    private func moduleOf(_ toolbar: NSToolbar) -> PhoneTab {
         toolbars.first { $0.value === toolbar }?.key ?? module
     }
 
@@ -314,6 +308,8 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
             return group
         case Self.newTask: return button(itemIdentifier, String(localized: "New task"), "checklist")
         case Self.newNote: return button(itemIdentifier, String(localized: "New note"), "note.text.badge.plus")
+        case Self.newReport: return button(itemIdentifier, String(localized: "New entry"), "plus.circle")
+        case Self.startTimer: return button(itemIdentifier, String(localized: "Start timer"), "timer")
         case Self.newChat: return button(itemIdentifier, String(localized: "New chat"), "square.and.pencil")
         case Self.chatHistory: return button(itemIdentifier, String(localized: "Chat history"), "clock.arrow.circlepath")
         default:
@@ -363,6 +359,8 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         case Self.calendarForward: center.send(.calendarForward)
         case Self.newTask: center.send(.newTask)
         case Self.newNote: center.send(.newNote)
+        case Self.newReport: center.send(.newReport)
+        case Self.startTimer: center.send(.startTimer)
         case Self.newChat: center.send(.newChat)
         case Self.chatHistory: center.send(.chatHistory)
         case Self.aiMenu: center.send(.action(.ai))
@@ -396,31 +394,36 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
             }
             if item.itemIdentifier == Self.aiMenu { item.isEnabled = state != nil; continue }
             guard let action = messageAction(item.itemIdentifier) else { continue }
-            guard let state else { item.isEnabled = false; continue }
-            switch action {
-            case .previous: item.isEnabled = state.hasPrevious
-            case .next: item.isEnabled = state.hasNext
-            case .readingMode: item.isEnabled = state.canSwitchLayout
-            default: item.isEnabled = true
-            }
-            switch action {
-            case .flag:
-                item.image = UIImage(systemName: state.isFlagged ? "flag.fill" : "flag")
-                item.label = state.isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
-            case .readAloud:
-                item.image = UIImage(systemName: state.speaking ? "stop.circle" : "speaker.wave.2")
-                item.label = state.speaking ? String(localized: "Stop") : String(localized: "Read aloud")
-            case .readingMode:
-                item.image = UIImage(systemName: state.readingMode ? "doc.richtext" : "text.magnifyingglass")
-                item.label = state.readingMode ? String(localized: "Original layout") : String(localized: "Reading mode")
-            case .translate:
-                item.label = state.translated ? String(localized: "Original") : String(localized: "Translate")
-            case .reply:
-                item.label = state.isDraft ? String(localized: "Edit draft") : String(localized: "Reply")
-            case .comments:
-                item.image = UIImage(systemName: state.hasNotes ? "square.and.pencil.circle.fill" : "square.and.pencil")
-            default: break
-            }
+            Self.apply(state, to: item, action: action)
+        }
+    }
+
+    /// Enables an e-mail button and shows its current icon and title (flag, read aloud …).
+    static func apply(_ state: OpenMessageState?, to item: NSToolbarItem, action: MessageAction) {
+        guard let state else { item.isEnabled = false; return }
+        switch action {
+        case .previous: item.isEnabled = state.hasPrevious
+        case .next: item.isEnabled = state.hasNext
+        case .readingMode: item.isEnabled = state.canSwitchLayout
+        default: item.isEnabled = true
+        }
+        switch action {
+        case .flag:
+            item.image = UIImage(systemName: state.isFlagged ? "flag.fill" : "flag")
+            item.label = state.isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
+        case .readAloud:
+            item.image = UIImage(systemName: state.speaking ? "stop.circle" : "speaker.wave.2")
+            item.label = state.speaking ? String(localized: "Stop") : String(localized: "Read aloud")
+        case .readingMode:
+            item.image = UIImage(systemName: state.readingMode ? "doc.richtext" : "text.magnifyingglass")
+            item.label = state.readingMode ? String(localized: "Original layout") : String(localized: "Reading mode")
+        case .translate:
+            item.label = state.translated ? String(localized: "Original") : String(localized: "Translate")
+        case .reply:
+            item.label = state.isDraft ? String(localized: "Edit draft") : String(localized: "Reply")
+        case .comments:
+            item.image = UIImage(systemName: state.hasNotes ? "square.and.pencil.circle.fill" : "square.and.pencil")
+        default: break
         }
     }
 }

@@ -1178,3 +1178,20 @@
 "Floating bar…" = "Schwebende Leiste…";
 "Logged" = "Eingetragen";
 "Add to tasks" = "Zu Aufgaben hinzufügen";
+
+/* 10.1 – Mac window: side rail, e-mail windows */
+"Side" = "Seite";
+"Order" = "Reihenfolge";
+"Top to bottom" = "Von oben nach unten";
+"Bottom to top" = "Von unten nach oben";
+"Show titles" = "Titel anzeigen";
+"Customize…" = "Anpassen …";
+"Side rail" = "Seitenleiste der Bereiche";
+"The modules at the side of the window: which ones, in which order, on which side and from which end. A right click on the rail changes the same." = "Die Bereiche am Fensterrand: welche, in welcher Reihenfolge, auf welcher Seite und von welchem Ende aus. Ein Rechtsklick auf die Leiste ändert dasselbe.";
+"E-mail window" = "E-Mail-Fenster";
+"The toolbar of an e-mail opened in a window of its own (double-click it in the list)." = "Die Symbolleiste einer E-Mail im eigenen Fenster (in der Liste doppelt anklicken).";
+"Open in new window" = "In neuem Fenster öffnen";
+"Copy address" = "Adresse kopieren";
+"Copy addresses" = "Adressen kopieren";
+"New report entry" = "Neuer Berichtseintrag";
+"Start timer" = "Timer starten";

@@ -3,12 +3,18 @@ import SwiftUI
 /// Settings on a Mac: the topics in a sidebar on the left, the chosen page on the right
 /// (like System Settings), instead of one long list stretched across the window.
 struct MacSettingsScreen: View {
+    /// The page on screen; the rail's "Customize…" opens a page by setting it.
+    static let pageKey = "macSettings.page"
     @Environment(\.theme) private var theme
-    @State private var page: SettingsTopic? = .general
+    @AppStorage(MacSettingsScreen.pageKey) private var pageRaw = SettingsTopic.general.rawValue
+
+    private var page: Binding<SettingsTopic?> {
+        Binding(get: { SettingsTopic(rawValue: pageRaw) ?? .general }, set: { pageRaw = ($0 ?? .general).rawValue })
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $page) {
+            List(selection: page) {
                 ForEach(SettingsTopic.groups) { group in
                     Section(group.title) {
                         ForEach(group.topics) { topic in
@@ -18,12 +24,13 @@ struct MacSettingsScreen: View {
                 }
             }
             .navigationTitle("Settings")
-            .macModuleBar()
+            .macSolidBars(theme)
             .navigationSplitViewColumnWidth(min: 210, ideal: 250, max: 320)
         } detail: {
             NavigationStack {
-                (page ?? .general).view
-                    .id(page)
+                let topic = SettingsTopic(rawValue: pageRaw) ?? .general
+                topic.view
+                    .id(topic)
             }
         }
         .tint(theme.accent)
@@ -141,14 +148,14 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// The Mac toolbar, the bar above an open e-mail and the keyboard shortcuts.
+/// The side rail, the window toolbars, the toolbar of e-mail windows and the keyboard shortcuts.
 /// Buttons are added, removed and moved with plain buttons (no dragging or swiping needed).
 struct MacToolbarSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @State private var style: DetailStyle = .both
     @State private var confirmReset = false
-    @State private var module: AppTab = .mail
+    @State private var module: PhoneTab = .mail
 
     private let shortcuts: [(LocalizedStringKey, String)] = [
         ("New message", "⌘N"), ("New with AI", "⌥⌘N"), ("Check for new mail", "⇧⌘N"),
@@ -156,19 +163,10 @@ struct MacToolbarSettingsView: View {
         ("Flag", "⇧⌘L"), ("Mark as unread", "⇧⌘U"), ("Archive", "⌃⌘A"), ("Delete", "⌘⌫"),
         ("Previous e-mail", "⌘["), ("Next e-mail", "⌘]"), ("Print", "⌘P"),
         ("Bigger text", "⌘+"), ("Smaller text", "⌘−"), ("Actual size", "⌘0"),
-        ("Mail", "⌘1"), ("Calendar", "⌘2"), ("Tasks & notes", "⌘3"), ("Assistant", "⌘4"), ("Settings", "⌘,"),
+        ("Mail", "⌘1"), ("Calendar", "⌘2"), ("Tasks", "⌘3"), ("Notes", "⌘4"), ("Reports", "⌘5"), ("Assistant", "⌘6"),
+        ("Settings", "⌘,"),
         ("Today", "⇧⌘T"), ("New event", "⇧⌘E"), ("New task", "⇧⌘K"), ("New note", "⇧⌘J"),
     ]
-
-    private func moduleTitle(_ m: AppTab) -> LocalizedStringKey {
-        switch m {
-        case .mail: "Mail"
-        case .calendar: "Calendar"
-        case .tasks: "Tasks & notes"
-        case .assistant: "Assistant"
-        case .settings: "Settings"
-        }
-    }
 
     private var toolbarItems: Binding<[String]> {
         Binding(get: { MacChrome.items(module) }, set: { new in
@@ -184,7 +182,35 @@ struct MacToolbarSettingsView: View {
     }
 
     var body: some View {
+        @Bindable var s = settings
         Form {
+            Section {
+                Picker(selection: $s.data.macRailOnRight) {
+                    Text("Left").tag(false)
+                    Text("Right").tag(true)
+                } label: {
+                    Label("Side", systemImage: "sidebar.left")
+                }
+                .pickerStyle(.segmented)
+                Picker(selection: $s.data.macRailFromBottom) {
+                    Text("Top to bottom").tag(false)
+                    Text("Bottom to top").tag(true)
+                } label: {
+                    Label("Order", systemImage: "arrow.up.arrow.down")
+                }
+                .pickerStyle(.segmented)
+                Toggle(isOn: $s.data.macRailTitles) { Label("Show titles", systemImage: "textformat") }
+                ButtonListEditor(items: $s.data.macRail, allowed: PhoneTab.modules.map(\.rawValue), repeatable: []) { id in
+                    let tab = PhoneTab(rawValue: id) ?? .mail
+                    return (tab.titleText, tab.icon)
+                }
+            } header: {
+                Text("Side rail")
+            } footer: {
+                Text("The modules at the side of the window: which ones, in which order, on which side and from which end. A right click on the rail changes the same.")
+            }
+            .listRowBackground(theme.surface)
+
             Section {
                 Picker(selection: $style) {
                     ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
@@ -197,7 +223,7 @@ struct MacToolbarSettingsView: View {
 
             Section {
                 Picker("Toolbar of", selection: $module) {
-                    ForEach(MacChrome.modules, id: \.self) { Text(moduleTitle($0)).tag($0) }
+                    ForEach(MacChrome.modules) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 ButtonListEditor(items: toolbarItems, allowed: MacChrome.allowedItems(module),
@@ -220,7 +246,9 @@ struct MacToolbarSettingsView: View {
                     return (action.titleText, action.icon)
                 }
             } header: {
-                Text("Bar above an open e-mail")
+                Text("E-mail window")
+            } footer: {
+                Text("The toolbar of an e-mail opened in a window of its own (double-click it in the list).")
             }
             .listRowBackground(theme.surface)
 

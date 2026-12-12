@@ -379,8 +379,16 @@ struct SettingsData: Codable, Equatable {
     var showTasksBar = true
     var reportsBar: [String] = ["add", "timer", "search"]
     var showReportsBar = true
-    /// Mail bars on the Mac (action bar above an open e-mail).
+    /// Mac: the toolbar of an e-mail opened in a window of its own.
     var macMessageBar: [MessageAction] = [.reply, .replyAll, .forward, .archive, .delete, .move, .flag, .summarize, .ai, .translate, .task, .report]
+    /// Mac: the modules in the side rail, in their order (the ones left out are not shown).
+    var macRail: [String] = PhoneTab.modules.map(\.rawValue)
+    /// Mac: the rail on the right side of the window instead of the left.
+    var macRailOnRight = false
+    /// Mac: the rail's buttons start at the bottom and go up.
+    var macRailFromBottom = false
+    /// Mac: titles under the rail's icons.
+    var macRailTitles = true
     /// Version 10 put "Add to tasks" and "Add to report" into the e-mail bar once.
     var addedTaskReportButtons = true
     /// Buttons in the Mac window toolbar per module (ids, see MacToolbar), empty = the default set.
@@ -495,6 +503,10 @@ extension SettingsData {
         d.showReportsBar = c.value(.showReportsBar) ?? d.showReportsBar
         d.macMessageBar = c.value(.macMessageBar) ?? d.macMessageBar
         d.macToolbars = c.value(.macToolbars) ?? d.macToolbars
+        d.macRail = c.value(.macRail) ?? d.macRail
+        d.macRailOnRight = c.value(.macRailOnRight) ?? d.macRailOnRight
+        d.macRailFromBottom = c.value(.macRailFromBottom) ?? d.macRailFromBottom
+        d.macRailTitles = c.value(.macRailTitles) ?? d.macRailTitles
         d.addedTaskReportButtons = c.value(.addedTaskReportButtons) ?? false
         if !d.addedTaskReportButtons {
             for action in [MessageAction.task, .report] where !d.messageToolbar.contains(action) { d.messageToolbar.append(action) }

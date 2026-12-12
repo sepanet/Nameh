@@ -1178,3 +1178,20 @@
 "Floating bar…" = "نوار شناور…";
 "Logged" = "ثبت شد";
 "Add to tasks" = "افزودن به کارها";
+
+/* 10.1 – Mac window: side rail, e-mail windows */
+"Side" = "سمت";
+"Order" = "ترتیب";
+"Top to bottom" = "از بالا به پایین";
+"Bottom to top" = "از پایین به بالا";
+"Show titles" = "نمایش عنوان‌ها";
+"Customize…" = "سفارشی‌سازی…";
+"Side rail" = "نوار کناری بخش‌ها";
+"The modules at the side of the window: which ones, in which order, on which side and from which end. A right click on the rail changes the same." = "بخش‌های کنار پنجره: کدام‌ها، به چه ترتیبی، در کدام سمت و از کدام سر. با کلیک راست روی نوار هم می‌شود همین‌ها را عوض کرد.";
+"E-mail window" = "پنجرهٔ ایمیل";
+"The toolbar of an e-mail opened in a window of its own (double-click it in the list)." = "نوار ابزار ایمیلی که در پنجرهٔ جداگانه باز شده است (در فهرست روی آن دوبار کلیک کنید).";
+"Open in new window" = "باز کردن در پنجرهٔ جدید";
+"Copy address" = "کپی نشانی";
+"Copy addresses" = "کپی نشانی‌ها";
+"New report entry" = "مورد جدید گزارش";
+"Start timer" = "شروع زمان‌سنج";

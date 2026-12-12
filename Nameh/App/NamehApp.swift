@@ -53,6 +53,21 @@ struct NamehApp: App {
         .modelContainer(container)
         .commands { NamehCommands() }
 
+        // On the Mac a double click opens an e-mail in a window of its own.
+        WindowGroup(id: MessageWindow.sceneID, for: String.self) { $uid in
+            MessageWindow(uid: uid)
+                .environment(settings)
+                .environment(mail)
+                .environment(calendar)
+                .environment(mcp)
+                .environment(\.locale, settings.locale)
+                .modifier(LanguageDirectionModifier(language: settings.data.appLanguage))
+                .preferredColorScheme(settings.data.appearance.colorScheme)
+                .onOpenURL { url in NotificationRouter.shared.open(url) }
+        }
+        .modelContainer(container)
+        .defaultSize(width: 920, height: 820)
+
         // On the Mac each new message gets a window of its own.
         WindowGroup(id: ComposeWindow.sceneID, for: UUID.self) { $id in
             ComposeWindow(id: id)
@@ -124,8 +139,8 @@ struct LanguageDirectionModifier: ViewModifier {
 
 enum AppTab: Hashable { case mail, calendar, tasks, assistant, settings }
 
-/// A tab of the tab bar on iPhone and iPad. Tasks, notes and reports each have their own; the Mac shows them
-/// together in one module (AppTab.tasks) with a sidebar.
+/// A module: a tab of the tab bar on iPhone and iPad, a button of the side rail on the Mac.
+/// Tasks, notes and reports each have their own (menu commands know them as AppTab.tasks with a section).
 enum PhoneTab: String, CaseIterable, Identifiable {
     case mail, calendar, tasks, notes, reports, assistant, settings, more
     var id: String { rawValue }
@@ -144,6 +159,19 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         case .assistant: "Assistant"
         case .settings: "Settings"
         case .more: "More"
+        }
+    }
+
+    var titleText: String {
+        switch self {
+        case .mail: String(localized: "Mail")
+        case .calendar: String(localized: "Calendar")
+        case .tasks: String(localized: "Tasks")
+        case .notes: String(localized: "Notes")
+        case .reports: String(localized: "Reports")
+        case .assistant: String(localized: "Assistant")
+        case .settings: String(localized: "Settings")
+        case .more: String(localized: "More")
         }
     }
 
@@ -277,8 +305,9 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var lookup = LookupCoordinator()
-    /// Mac: the module on screen. iPhone and iPad: follows the tab (for menu commands and routing).
+    /// The module on screen as menu commands know it (follows `phoneTab`).
     @State private var tab: AppTab
+    /// The module on screen: the tab on iPhone and iPad, the rail's choice on the Mac.
     @State private var phoneTab: PhoneTab
     /// The module shown in the More tab, if one was picked there.
     @State private var moreCurrent: PhoneTab?
@@ -289,9 +318,6 @@ struct RootView: View {
         let start = PhoneTab(rawValue: SettingsStore.shared.data.startModule) ?? .mail
         _tab = State(initialValue: start.module)
         _phoneTab = State(initialValue: start)
-        if Platform.isMac, let section = start.section {
-            UserDefaults.standard.set(section, forKey: "tasksTab.section")
-        }
     }
 
     private var layout: (bar: [PhoneTab], more: [PhoneTab]) {
@@ -314,8 +340,7 @@ struct RootView: View {
     /// Goes to a module from a notification, a link or a menu command.
     private func go(_ module: AppTab, section: String? = nil) {
         if Platform.isMac {
-            if let section { UserDefaults.standard.set(section, forKey: "tasksTab.section") }
-            tab = module
+            phoneTab = PhoneTab.target(module, section: section)
         } else {
             show(PhoneTab.target(module, section: section))
         }
@@ -329,21 +354,19 @@ struct RootView: View {
         })
     }
 
-    /// iPhone and iPad: a tab bar. Mac: one module fills the window; the module switch sits under each sidebar
+    /// iPhone and iPad: a tab bar. Mac: one module fills the window, the rail at the side switches modules
     /// (like desktop mail programs) and the window toolbar holds the module's buttons.
     @ViewBuilder
     private var modules: some View {
         if Platform.isMac {
-            Group {
-                switch tab {
-                case .mail: MailRootView()
-                case .calendar: CalendarScreen()
-                case .tasks: TasksAndNotesScreen()
-                case .assistant: AssistantScreen()
-                case .settings: SettingsScreen()
-                }
+            MacWindowShell(tab: $phoneTab) {
+                PhoneModuleView(tab: phoneTab)
             }
-            .background(WindowSceneReader { scene in MacChrome.show(tab, in: scene) })
+            .background(WindowSceneReader { scene in MacChrome.show(phoneTab, in: scene) })
+            .onChange(of: phoneTab, initial: true) { _, new in
+                tab = new.module
+                MacChrome.show(new, in: nil)
+            }
         } else {
             let tabs = layout
             TabView(selection: phoneSelection) {
@@ -411,9 +434,10 @@ struct RootView: View {
             // Commands for another module switch to it first; that module picks the command up when it appears.
             guard let module = command.module else { return }
             if Platform.isMac {
-                guard module != tab else { return }
+                let target = PhoneTab.target(module, section: Self.section(for: command))
+                guard target != phoneTab else { return }
                 CommandCenter.shared.handOver(command)
-                tab = module
+                phoneTab = target
                 return
             }
             let target = PhoneTab.target(module, section: Self.section(for: command))
@@ -422,17 +446,14 @@ struct RootView: View {
             if !layout.bar.contains(target) { CommandCenter.shared.handOver(command) }
             show(target)
         }
-        .onChange(of: tab, initial: true) { _, new in
-            CommandCenter.shared.currentTab = new
-            MacChrome.show(new, in: nil)
-        }
+        .onChange(of: tab, initial: true) { _, new in CommandCenter.shared.currentTab = new }
         // Kept out of RootView itself: a change here must not redraw the whole app.
         .background { if Platform.isMac { MacToolbarSync() } }
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
         .onChange(of: router.tab) { _, new in
             guard let new else { return }
             go(new, section: router.tabSection ?? (new == .tasks ? "tasks" : nil))
-            if new == .tasks && !Platform.isMac && router.tabSection != "notes" { router.openSuggestions = false }
+            if new == .tasks && router.tabSection != "notes" { router.openSuggestions = false }
             router.tabSection = nil
             if new == .mail && !router.keepMailbox { mail.selection = .allInboxes }
             router.keepMailbox = false
@@ -457,8 +478,9 @@ struct RootView: View {
 extension RootView {
     fileprivate static func section(for command: AppCommand) -> String? {
         switch command {
-        case .newNote: "notes"
+        case .newNote, .goNotes: "notes"
         case .newTask, .goTasks: "tasks"
+        case .goReports, .newReport, .startTimer: "reports"
         default: nil
         }
     }

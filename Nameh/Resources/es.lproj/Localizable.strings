@@ -1178,3 +1178,20 @@
 "Floating bar…" = "Barra flotante…";
 "Logged" = "Registrado";
 "Add to tasks" = "Añadir a tareas";
+
+/* 10.1 – Mac window: side rail, e-mail windows */
+"Side" = "Lado";
+"Order" = "Orden";
+"Top to bottom" = "De arriba abajo";
+"Bottom to top" = "De abajo arriba";
+"Show titles" = "Mostrar títulos";
+"Customize…" = "Personalizar…";
+"Side rail" = "Barra lateral de módulos";
+"The modules at the side of the window: which ones, in which order, on which side and from which end. A right click on the rail changes the same." = "Los módulos al lado de la ventana: cuáles, en qué orden, en qué lado y desde qué extremo. Un clic derecho en la barra cambia lo mismo.";
+"E-mail window" = "Ventana de correo";
+"The toolbar of an e-mail opened in a window of its own (double-click it in the list)." = "La barra de herramientas de un correo abierto en su propia ventana (haz doble clic en él en la lista).";
+"Open in new window" = "Abrir en una ventana nueva";
+"Copy address" = "Copiar dirección";
+"Copy addresses" = "Copiar direcciones";
+"New report entry" = "Nueva entrada de informe";
+"Start timer" = "Iniciar temporizador";

@@ -11,9 +11,9 @@ enum Platform {
 enum AppCommand: String {
     case newMessage, newMessageAI, refresh
     case reply, replyAll, forward, delete, archive, flag, markUnread, next, previous, print
-    case goMail, goCalendar, goTasks, goAssistant, goSettings
+    case goMail, goCalendar, goTasks, goNotes, goReports, goAssistant, goSettings
     case newEvent, calendarToday, calendarBack, calendarForward
-    case newTask, newNote, newChat, chatHistory
+    case newTask, newNote, newChat, chatHistory, newReport, startTimer
     case zoomIn, zoomOut, zoomReset
 
     /// The module that carries out this command; the app switches to it first.
@@ -21,7 +21,7 @@ enum AppCommand: String {
         switch self {
         case .goMail, .newMessage, .newMessageAI, .refresh: .mail
         case .goCalendar, .newEvent, .calendarToday, .calendarBack, .calendarForward: .calendar
-        case .goTasks, .newTask, .newNote: .tasks
+        case .goTasks, .goNotes, .goReports, .newTask, .newNote, .newReport, .startTimer: .tasks
         case .goAssistant, .newChat, .chatHistory: .assistant
         case .goSettings: .settings
         default: nil
@@ -111,8 +111,9 @@ final class CommandCenter {
         NotificationCenter.default.post(name: Self.note, object: nil, userInfo: ["command": command.rawValue])
     }
 
-    func send(_ command: MessageCommand) {
-        NotificationCenter.default.post(name: Self.messageNote, object: nil, userInfo: ["command": command.raw])
+    /// `scope`: the e-mail the order is for: "main" for the main window, or an e-mail window's own scope.
+    func send(_ command: MessageCommand, scope: String = "main") {
+        NotificationCenter.default.post(name: Self.messageNote, object: nil, userInfo: ["command": command.raw, "scope": scope])
     }
 
     /// Bigger or smaller e-mail text (⌘+ / ⌘− / ⌘0).
@@ -147,9 +148,10 @@ extension View {
         }
     }
 
-    /// Runs `action` for each order the Mac toolbar sends to the open e-mail.
-    func onMessageCommand(_ action: @escaping (MessageCommand) -> Void) -> some View {
+    /// Runs `action` for each order a Mac toolbar sends to the open e-mail of its window (`scope`).
+    func onMessageCommand(scope: String = "main", _ action: @escaping (MessageCommand) -> Void) -> some View {
         onReceive(NotificationCenter.default.publisher(for: CommandCenter.messageNote)) { n in
+            guard (n.userInfo?["scope"] as? String ?? "main") == scope else { return }
             if let raw = n.userInfo?["command"] as? String, let c = MessageCommand(raw: raw) { action(c) }
         }
     }
@@ -227,13 +229,17 @@ struct NamehCommands: Commands {
         CommandMenu("Go") {
             Button("Mail") { center.send(.goMail) }.keyboardShortcut("1")
             Button("Calendar") { center.send(.goCalendar) }.keyboardShortcut("2")
-            Button("Tasks & notes") { center.send(.goTasks) }.keyboardShortcut("3")
-            Button("Assistant") { center.send(.goAssistant) }.keyboardShortcut("4")
+            Button("Tasks") { center.send(.goTasks) }.keyboardShortcut("3")
+            Button("Notes") { center.send(.goNotes) }.keyboardShortcut("4")
+            Button("Reports") { center.send(.goReports) }.keyboardShortcut("5")
+            Button("Assistant") { center.send(.goAssistant) }.keyboardShortcut("6")
             Divider()
             Button("Today") { center.send(.calendarToday) }.keyboardShortcut("t", modifiers: [.command, .shift])
             Button("New event") { center.send(.newEvent) }.keyboardShortcut("e", modifiers: [.command, .shift])
             Button("New task") { center.send(.newTask) }.keyboardShortcut("k", modifiers: [.command, .shift])
             Button("New note") { center.send(.newNote) }.keyboardShortcut("j", modifiers: [.command, .shift])
+            Button("New report entry") { center.send(.newReport) }
+            Button("Start timer") { center.send(.startTimer) }
         }
     }
 }
@@ -242,84 +248,5 @@ extension Double {
     func rounded(toPlaces places: Int) -> Double {
         let f = pow(10, Double(places))
         return (self * f).rounded() / f
-    }
-}
-
-// MARK: - Module switch (Mac)
-
-/// The module switch at the bottom of every sidebar on the Mac, like desktop mail programs:
-/// Mail, Calendar, Tasks & notes, Assistant and Settings as a row of icons.
-struct MacModuleBar: View {
-    @Environment(\.theme) private var theme
-    private var center: CommandCenter { .shared }
-
-    private struct Module: Identifiable {
-        let tab: AppTab
-        let title: LocalizedStringKey
-        let icon: String
-        let command: AppCommand
-        var id: AppTab { tab }
-    }
-
-    private let modules = [
-        Module(tab: .mail, title: "Mail", icon: "envelope", command: .goMail),
-        Module(tab: .calendar, title: "Calendar", icon: "calendar", command: .goCalendar),
-        Module(tab: .tasks, title: "Tasks & notes", icon: "checklist", command: .goTasks),
-        Module(tab: .assistant, title: "Assistant", icon: "sparkles", command: .goAssistant),
-        Module(tab: .settings, title: "Settings", icon: "gearshape", command: .goSettings),
-    ]
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 4) {
-                ForEach(modules) { module in
-                    ModuleButton(title: module.title, icon: module.icon, selected: center.currentTab == module.tab) {
-                        center.send(module.command)
-                    }
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-        }
-        .background(.bar)
-    }
-
-    private struct ModuleButton: View {
-        let title: LocalizedStringKey
-        let icon: String
-        let selected: Bool
-        let action: () -> Void
-        @State private var hovering = false
-        @Environment(\.theme) private var theme
-
-        var body: some View {
-            Button(action: action) {
-                Image(systemName: icon)
-                    .symbolVariant(selected ? .fill : .none)
-                    .font(.system(size: 16, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? theme.accent : theme.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(selected ? theme.accent.opacity(0.15) : theme.text.opacity(hovering ? 0.07 : 0))
-                    )
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 }
-            .help(Text(title))
-            .accessibilityLabel(Text(title))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-        }
-    }
-}
-
-extension View {
-    /// Puts the module switch under a sidebar on the Mac; nothing on iPhone and iPad.
-    func macModuleBar() -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) {
-            if Platform.isMac { MacModuleBar() }
-        }
     }
 }
