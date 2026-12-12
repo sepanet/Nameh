@@ -1,0 +1,68 @@
+2026-12-12 18:23:18.103 Nameh[7259:24085] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+DEMO safe area top 0.0
+DEMO window top 0.0
+DEMO dblclick recogniser on UpdateCoalescingCollectionView
+DEMO safe area top 85.0
+DEMO window top 85.0
+DEMO step 01-mail
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 02-message
+DEMO step 03-details
+DEMO selected: Your invoice for December
+DEMO step 03b-details-second
+DEMO step 03c-technical
+DEMO step 03d-technical-after-sync
+DEMO selected: Agenda for Monday's planning meeting
+DEMO selected: Your invoice for December
+DEMO step 03e-technical-headers
+DEMO technical details: no crash
+DEMO step 04-scrolled
+DEMO dblclick touch type 3 taps 1 at 594,1889 t 360.399
+DEMO selected: Re: Re: Office move
+DEMO single click: made, no new window
+DEMO step 04b-click
+DEMO dblclick touch type 3 taps 1 at 594,1889 t 367.058
+DEMO dblclick touch type 3 taps 2 at 594,1889 t 367.272
+DEMO dblclick recogniser fired
+DEMO dblclick open, row found: true
+DEMO safe area top 0.0
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO safe area top 107.0
+DEMO window top 107.0
+DEMO double click: made, a window opened
+DEMO step 04c-double-click
+DEMO safe area top 0.0
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO safe area top 107.0
+DEMO window top 107.0
+DEMO step 05-window
+DEMO step 05b-window-flagged
+DEMO step 05c-window-technical
+DEMO technical details in the e-mail window: no crash
+DEMO step 06-calendar
+DEMO step 07-tasks
+DEMO step 08-notes
+Charts: Falling back to a fixed dimension size for a mark. Consider adding unit to the data or specifying an exact dimension size.
+DEMO step 09-reports
+DEMO step 10-assistant
+DEMO step 11-settings
+DEMO step 11b-rail-settings
+DEMO step 12-mail
+DEMO step 13-rail-right
+DEMO step 14-terms
+DEMO step 15-account
+DEMO step 16-tour-start
+DEMO step 17-tour-mail
+DEMO step 18-tour-assistant
+DEMO step 19-tour-settings
+DEMO safe area top 85.0
+DEMO window top 85.0
+DEMO step 19b-tour-mail-fa
+DEMO step 19c-terms-fa
+DEMO safe area top 85.0
+DEMO window top 85.0
+DEMO step 20-ai-setup
+DEMO step 21-ai-guide
+DEMO step 22-help
