@@ -483,7 +483,9 @@ struct RootView: View {
             mail.attach(context); AIService.shared.mail = mail
             #if NAMEH_DEMO
             if DemoRun.isOn {
-                if DemoRun.phone { await DemoRun.runPhone(mail: mail) } else { await DemoRun.run(mail: mail) }
+                // A task of its own: this one ends when the window is built anew (a change of writing direction).
+                let mail = mail
+                Task { if DemoRun.phone { await DemoRun.runPhone(mail: mail) } else { await DemoRun.run(mail: mail) } }
                 return
             }
             #endif
