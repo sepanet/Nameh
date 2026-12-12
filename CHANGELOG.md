@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.1
+- Mac: a side rail with every module – Mail, Calendar, Tasks, Notes, Reports, Assistant and Settings – each on its own (Tasks, Notes and Reports are no longer one screen with a switcher). ⌘1 to ⌘6 and ⌘, jump to them, as in the Go menu.
+- The rail is yours to arrange: Settings › Toolbar & shortcuts › Side rail (or a right click on the rail) – which modules, in which order, on the left or the right, from the top down or from the bottom up, with or without titles.
+- Mac: the toolbar sits on a solid strip in the app's colour; lists and e-mails no longer scroll underneath it.
+- Mac: the white bar above an open e-mail is gone. The e-mail's header carries Reply, Reply all, Forward, Open in new window and ••• next to the subject, and shows the sender, date, To and Cc all at once, as in desktop mail programs.
+- Mac: double-click an e-mail in the list to open it in a window of its own (also with the ↗ button in the header, or right click › Open in new window). The window has its own toolbar – its buttons are chosen in Settings › Toolbar & shortcuts › E-mail window – with previous and next; its buttons act on that window's e-mail only. A single click still shows the e-mail beside the list.
+- Mac: the crash when "Details" was clicked. The Mac no longer has a Details switch: To and Cc are always shown and are loaded together with the list.
+- Go menu on the Mac: Tasks ⌘3, Notes ⌘4, Reports ⌘5, Assistant ⌘6, plus New report entry and Start timer.
+
 ## 10.0
 - Microphone in every text field: new tasks (quick field and full form, title and notes), reports (quick field, start work, every entry form, Describe my day), the e-mail subject and body, comments, notes and the AI memory. Several fields can each have their own microphone; only the one you tapped records.
 - Settings › Microphone: switch the microphone on or off, pick the spoken language and see, for every language, whether the device recognises it itself or the AI does it. "Use AI for other languages" is only for languages the iPhone, iPad or Mac cannot recognise (for example Persian); without an OpenAI or Groq key the microphone stays off for them, and Settings says so.

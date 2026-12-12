@@ -154,7 +154,15 @@ extension DemoRun {
         await step("03b-details-second")
         post(scrollList)
         await step("04-scrolled")
-        // A double click in the list opens the e-mail in a window of its own.
+        // A real double click with the mouse (made by the workflow) on a row opens that e-mail in a window of its own.
+        let scenes = UIApplication.shared.connectedScenes.count
+        let clicked = await doubleClickRow()
+        try? await Task.sleep(for: .seconds(3))
+        print("DEMO double click: \(clicked ? "made" : "not made"), \(UIApplication.shared.connectedScenes.count > scenes ? "a window opened" : "no new window")")
+        await step("04c-double-click")
+        closeMessageWindow()
+        try? await Task.sleep(for: .seconds(1))
+        // "Open in new window" (header button, context menu) does the same.
         post(openWindow)
         await step("05-window", wait: 4)
         center.send(.action(.flag), scope: messageScope ?? "")
@@ -194,6 +202,34 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(2.5))
         // Between steps: no screenshot, so the next action does not end up in this step's picture.
         stage("_")
+    }
+
+    /// Asks the workflow for a real double click with the mouse on a row in the middle of the e-mail list,
+    /// and waits until it was made (at most 10 s). Rows are found by their double-click catchers.
+    @MainActor
+    private static func doubleClickRow() async -> Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: { $0.bounds.width > 600 }), let scene = window.windowScene else { return false }
+        var rows: [UIView] = []
+        func walk(_ view: UIView) {
+            if view is DoubleClickCatcher.CatcherView { rows.append(view) }
+            view.subviews.forEach(walk)
+        }
+        walk(window)
+        let visible = rows.map { $0.convert(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY), to: window) }
+            .filter { $0.y > 160 && $0.y < window.bounds.height - 60 }
+            .sorted { $0.y < $1.y }
+        guard !visible.isEmpty else { print("DEMO no list rows found"); return false }
+        let point = visible[visible.count / 2]
+        let frame = scene.effectiveGeometry.systemFrame
+        let file = folder.appendingPathComponent("click")
+        try? "\(Int(frame.minX + point.x)),\(Int(frame.minY + point.y))".write(to: file, atomically: true, encoding: .utf8)
+        for _ in 0..<40 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !FileManager.default.fileExists(atPath: file.path) { return true }
+        }
+        try? FileManager.default.removeItem(at: file)
+        return false
     }
 
     /// The e-mail window of the run and the scope its toolbar sends with.
