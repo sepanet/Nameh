@@ -184,15 +184,19 @@ jobs:
           xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPhone > app.log 2>&1 &
           PID=$!
           last=""
-          for i in $(seq 1 300); do
-            sleep 1
-            if ! kill -0 $PID 2>/dev/null; then echo "The app ended after $i s"; break; fi
+          for i in $(seq 1 1200); do
+            sleep 0.5
+            if ! kill -0 $PID 2>/dev/null; then echo "The app ended after $((i / 2)) s"; break; fi
             s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)
             # Where the simulator cannot write the stage file, the app's log names the step.
             if [ -z "$s" ]; then s=$(grep -ao 'DEMO step [^ ]*' app.log | tail -1 | cut -d' ' -f3 | tr -d '\r'); fi
             case "$s" in
-              ""|_*) ;;
-              *) if [ "$s" != "$last" ]; then xcrun simctl io "$UDID" screenshot "shots/$s.png" > /dev/null 2>&1 && last="$s"; fi ;;
+              ""|_*|shot:*) ;;
+              *) if [ "$s" != "$last" ]; then
+                   xcrun simctl io "$UDID" screenshot "shots/$s.png" > /dev/null 2>&1 && last="$s"
+                   # The app waits for this before it goes on to the next step.
+                   printf 'shot:%s' "$s" > /tmp/namehdemo/stage
+                 fi ;;
             esac
             if [ "$s" = done ]; then break; fi
           done

@@ -291,23 +291,56 @@ enum TabBarLocator {
     /// The frames of the tab bar's buttons in window coordinates, in the order of the tabs.
     /// None when the tab bar is not found or does not show `count` buttons (then no ring is drawn).
     static func frames(count: Int) -> [CGRect]? {
-        guard !Platform.isMac, count > 0 else { return nil }
+        guard !Platform.isMac, count > 0, let bar = currentBar() else { return nil }
+        let all = descendants(of: bar).filter(visible)
+        // Systems differ: plain controls in the bar, or buttons deeper inside its glass platter (iOS 26),
+        // where a button can be drawn twice. The first way that finds one position per tab wins.
+        let ways: [[UIView]] = [
+            bar.subviews.filter { $0 is UIControl && visible($0) },
+            all.filter { $0 is UIControl },
+            all.filter { name($0).contains("Tab") && name($0).contains("Button") },
+            all.filter { $0.isAccessibilityElement && !($0.accessibilityLabel ?? "").isEmpty },
+        ]
+        for views in ways {
+            var frames = distinct(views.map { $0.convert($0.bounds, to: nil) }, in: bar)
+            guard frames.count == count else { continue }
+            if bar.effectiveUserInterfaceLayoutDirection == .rightToLeft { frames.reverse() }
+            return frames
+        }
+        return nil
+    }
+
+    /// The UI check's log: what the tab bar is made of on this system.
+    static func describe() -> String {
+        guard let bar = currentBar() else { return "no tab bar" }
+        return ([bar] + descendants(of: bar)).filter(visible).map { view in
+            let f = view.convert(view.bounds, to: nil)
+            return "\(name(view)) \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))"
+                + (view is UIControl ? " control" : "")
+                + (view.isAccessibilityElement ? " ax=\(view.accessibilityLabel ?? "")" : "")
+        }.joined(separator: "\n")
+    }
+
+    private static func currentBar() -> UITabBar? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow),
               let bar = tabBar(in: window), !bar.isHidden, bar.alpha > 0.01, bar.window != nil else { return nil }
-        var buttons = bar.subviews.filter { $0 is UIControl && visible($0) }
-        if buttons.count != count {
-            // Newer systems put the buttons deeper into the bar.
-            buttons = descendants(of: bar).filter { view in
-                let name = String(describing: type(of: view))
-                return view is UIControl && name.contains("Tab") && name.contains("Button") && visible(view)
-            }
-        }
-        guard buttons.count == count else { return nil }
-        var frames = buttons.map { $0.convert($0.bounds, to: nil) }.sorted { $0.minX < $1.minX }
-        if bar.effectiveUserInterfaceLayoutDirection == .rightToLeft { frames.reverse() }
-        return frames
+        return bar
     }
+
+    /// One frame per position, the biggest of those there (a button rather than its icon or title), left to right.
+    /// Only frames inside the bar and of a button's size count.
+    private static func distinct(_ frames: [CGRect], in bar: UITabBar) -> [CGRect] {
+        let area = bar.convert(bar.bounds, to: nil).insetBy(dx: -2, dy: -2)
+        var kept: [CGRect] = []
+        for frame in frames.sorted(by: { $0.width * $0.height > $1.width * $1.height })
+        where area.contains(frame) && frame.width >= 24 && frame.height >= 24 && frame.width < area.width * 0.6 {
+            if !kept.contains(where: { abs($0.midX - frame.midX) < 12 }) { kept.append(frame) }
+        }
+        return kept.sorted { $0.minX < $1.minX }
+    }
+
+    private static func name(_ view: UIView) -> String { String(describing: type(of: view)) }
 
     private static func visible(_ view: UIView) -> Bool {
         !view.isHidden && view.alpha > 0.01 && view.bounds.width > 1 && view.bounds.height > 1

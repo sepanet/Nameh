@@ -323,7 +323,16 @@ extension DemoRun {
         print("DEMO step \(name)")
         stage(name)
         snapshot(name)
-        try? await Task.sleep(for: .seconds(2.5))
+        if phone {
+            // A simulator screenshot takes a few seconds: wait until the workflow says it has it (at most 15 s).
+            let file = folder.appendingPathComponent("stage")
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if (try? String(contentsOf: file, encoding: .utf8)) == "shot:" + name { break }
+            }
+        } else {
+            try? await Task.sleep(for: .seconds(2.5))
+        }
         // Between steps: no screenshot, so the next action does not end up in this step's picture.
         stage("_")
     }
