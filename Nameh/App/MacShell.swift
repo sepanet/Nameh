@@ -21,21 +21,76 @@ struct MacFrameBackground: View {
 struct MacSolidTop<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.theme) private var theme
+    /// The height of the title bar and toolbar as the window reports it (used when SwiftUI reports none).
+    @State private var windowTop: CGFloat = 0
 
     var body: some View {
         if Platform.isMac {
+            // The reader keeps the safe area, so it can tell how tall the toolbar is; only the stack inside
+            // reaches up behind the toolbar.
             GeometryReader { geo in
+                let top = max(geo.safeAreaInsets.top, windowTop)
                 VStack(spacing: 0) {
                     MacFrameBackground()
-                        .frame(height: geo.safeAreaInsets.top)
+                        .frame(height: top)
                         .overlay(alignment: .bottom) { theme.separator.frame(height: 0.5) }
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .ignoresSafeArea(.container, edges: .top)
+                #if NAMEH_DEMO
+                .onChange(of: geo.safeAreaInsets.top, initial: true) { _, value in print("DEMO safe area top \(value)") }
+                #endif
             }
-            .ignoresSafeArea(.container, edges: .top)
+            .background(WindowTopReader { windowTop = $0 })
         } else {
             content
+        }
+    }
+}
+
+/// Reports how far the window's title bar and toolbar reach into the window (its top safe area).
+struct WindowTopReader: UIViewRepresentable {
+    var onChange: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        view.onChange = onChange
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) { view.onChange = onChange }
+
+    final class ReaderView: UIView {
+        var onChange: ((CGFloat) -> Void)?
+        private var reported: CGFloat = -1
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            report()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        private func report() {
+            guard let window else { return }
+            let top = window.safeAreaInsets.top
+            guard abs(top - reported) > 0.5 else { return }
+            reported = top
+            #if NAMEH_DEMO
+            print("DEMO window top \(top)")
+            #endif
+            // Never during SwiftUI's own update of the view.
+            DispatchQueue.main.async { [weak self] in self?.onChange?(top) }
         }
     }
 }

@@ -328,9 +328,11 @@ struct MessageListView: View {
             predicate = #Predicate { !$0.tags.isEmpty }
         }
         // The list needs only these: the bodies (often large HTML) load when an e-mail is opened,
-        // so refreshing the list stays fast however much mail is stored.
+        // so refreshing the list stays fast however much mail is stored. To and Cc come along (they are small):
+        // the Mac shows them as soon as an e-mail opens, and lists of text are not read in later on their own.
         var descriptor = FetchDescriptor<MailMessage>(predicate: predicate, sortBy: [SortDescriptor(\.date, order: .reverse)])
         descriptor.propertiesToFetch = [\.uid, \.accountID, \.remoteID, \.mailbox, \.mailboxRole, \.fromAddress, \.fromName,
+                                        \.toAddresses, \.ccAddresses,
                                         \.subject, \.preview, \.hasAttachments, \.date, \.isRead, \.isFlagged, \.tags,
                                         \.translatedText, \.messageIDHeader]
         _messages = Query(descriptor)

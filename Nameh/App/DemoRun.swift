@@ -161,11 +161,16 @@ extension DemoRun {
         await step("05b-window-flagged")
         closeMessageWindow()
         for (name, command) in [("06-calendar", AppCommand.goCalendar), ("07-tasks", .goTasks), ("08-notes", .goNotes),
-                                ("09-reports", .goReports), ("10-assistant", .goAssistant), ("11-settings", .goSettings),
-                                ("12-mail", .goMail)] {
+                                ("09-reports", .goReports), ("10-assistant", .goAssistant), ("11-settings", .goSettings)] {
             center.send(command)
             await step(name)
         }
+        // The page with the rail's settings (what "Customize…" on the rail opens).
+        UserDefaults.standard.set(SettingsTopic.buttons.rawValue, forKey: MacSettingsScreen.pageKey)
+        await step("11b-rail-settings")
+        UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        await step("12-mail")
         // The rail on the other side, from the bottom up, without titles.
         let settings = SettingsStore.shared
         settings.data.macRailOnRight = true
