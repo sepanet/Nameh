@@ -74,7 +74,7 @@ jobs:
           # Second launch: everything comes from the store, as at a real start.
           "$APP/Contents/MacOS/Nameh" -NamehDemo > app.log 2>&1 &
           PID=$!
-          for i in $(seq 1 240); do
+          for i in $(seq 1 420); do
             sleep 1
             if ! kill -0 $PID 2>/dev/null; then echo "The app ended after $i s"; break; fi
             s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)

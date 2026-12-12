@@ -53,7 +53,7 @@ struct TranslatorsView: View {
         .themedList(theme)
         .navigationTitle("Translation services")
         .toolbar { EditButton() }
-        .sheet(item: $editing) { TranslatorEditor(config: $0) }
+        .sheet(item: $editing) { TranslatorEditor(config: $0).environment(\.theme, theme).appObjects() }
     }
 
     @ViewBuilder

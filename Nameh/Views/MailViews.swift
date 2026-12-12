@@ -316,6 +316,8 @@ struct MessageListView: View {
     @State private var advanced = MailFilter()
     @State private var showFilter = false
     @State private var filterLoading = false
+    /// The wizard for the first account, from the empty list.
+    @State private var addingAccount = false
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
         self.selection = selection
@@ -630,8 +632,18 @@ struct MessageListView: View {
         .overlay {
             if isEmpty {
                 if accounts.isEmpty {
-                    ContentUnavailableView("Welcome to Nameh", systemImage: "envelope.badge.person.crop",
-                                           description: Text("Add an e-mail account from the Mailboxes list to get started."))
+                    ContentUnavailableView {
+                        Label("Welcome to Nameh", systemImage: "envelope.badge.person.crop")
+                    } description: {
+                        Text("Add an e-mail account to get started.")
+                    } actions: {
+                        Button {
+                            addingAccount = true
+                        } label: {
+                            Label("Add an e-mail account", systemImage: "plus.circle.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
                 } else if !search.isEmpty {
                     ContentUnavailableView.search(text: search)
                 } else if view.listFilter != .all || advanced.isActive {
@@ -687,6 +699,9 @@ struct MessageListView: View {
         }
         .sheet(item: $senderQuery) {
             SenderMessagesView(query: $0).environment(\.theme, theme).environment(mail).environment(settings)
+        }
+        .sheet(isPresented: $addingAccount) {
+            AccountSetupView().environment(\.theme, theme).appObjects()
         }
     }
 

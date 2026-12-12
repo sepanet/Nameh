@@ -44,6 +44,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     case language, translation, speech, microphone, dictionaries
     case aiProviders, aboutMe, memory, reports, mcp
     case notifications, backup, crashReports
+    case help
 
     var id: String { rawValue }
 
@@ -60,6 +61,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         Group(title: "Language", topics: [.language, .translation, .speech, .microphone, .dictionaries]),
         Group(title: "Intelligence", topics: [.aiProviders, .aboutMe, .memory, .reports, .mcp]),
         Group(title: "Notifications & backup", topics: [.notifications, .backup, .crashReports]),
+        Group(title: "Help", topics: [.help]),
     ]
 
     var title: LocalizedStringKey {
@@ -87,6 +89,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .notifications: "Notifications"
         case .backup: "Backup & restore"
         case .crashReports: "Crash reports"
+        case .help: "Help"
         }
     }
 
@@ -115,6 +118,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .notifications: "bell.badge"
         case .backup: "externaldrive.badge.timemachine"
         case .crashReports: "ladybug"
+        case .help: "questionmark.circle"
         }
     }
 
@@ -144,6 +148,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .notifications: NotificationSettingsView()
         case .backup: BackupSettingsView()
         case .crashReports: CrashReportsView()
+        case .help: HelpSettingsView()
         }
     }
 }

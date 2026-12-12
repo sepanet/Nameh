@@ -301,6 +301,7 @@ struct MoreTabView: View {
 struct RootView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(MailStore.self) private var mail
+    @Environment(CalendarService.self) private var calendarService
     @Environment(\.modelContext) private var context
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -426,6 +427,14 @@ struct RootView: View {
         }
         .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
         .modifier(SuggestionsNoteModifier(theme: theme))
+        // The first start (terms, first account, tour) and the tour when it is replayed: over everything else.
+        .overlay {
+            let tabs = layout
+            OnboardingLayer(select: { target in
+                if Platform.isMac { phoneTab = target } else { show(target) }
+            }, tabBar: tabs.bar, hasMore: !tabs.more.isEmpty)
+            .environment(\.theme, theme)
+        }
         .sheet(item: Binding(get: { router.accountSettingsID.map(AccountRef.init) },
                              set: { router.accountSettingsID = $0?.id })) { ref in
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
@@ -460,6 +469,8 @@ struct RootView: View {
             router.tab = nil
         }
         .task {
+            AppObjects.mail = mail
+            AppObjects.calendar = calendarService
             mail.attach(context); AIService.shared.mail = mail
             #if NAMEH_DEMO
             if DemoRun.isOn { await DemoRun.run(mail: mail); return }

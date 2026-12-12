@@ -226,6 +226,40 @@ extension DemoRun {
         settings.data.macRailOnRight = false
         settings.data.macRailFromBottom = false
         settings.data.macRailTitles = true
+        // The first start: the terms, the first account, the tour; then the AI set-up guide and Settings › Help.
+        let onboarding = Onboarding.shared
+        onboarding.demoPhase = .terms
+        await step("14-terms")
+        onboarding.demoPhase = .account
+        await step("15-account")
+        onboarding.demoPhase = .tour
+        for (name, index) in [("16-tour-start", 0), ("17-tour-mail", 1), ("18-tour-assistant", 6), ("19-tour-settings", 7)] {
+            onboarding.tourStep = index
+            await step(name)
+        }
+        // Right to left: the ring must still sit on the button, the card beside it.
+        settings.data.appLanguage = .fa
+        onboarding.tourStep = 1
+        await step("19b-tour-mail-fa")
+        onboarding.tourStep = nil
+        onboarding.demoPhase = .terms
+        await step("19c-terms-fa")
+        settings.data.appLanguage = .system
+        onboarding.demoPhase = nil
+        center.send(.goMail)
+        AISetupCenter.present()
+        await step("20-ai-setup")
+        AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        AISetupCenter.present(guide: AIGuide.all.first)
+        await step("21-ai-guide")
+        AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        UserDefaults.standard.set(SettingsTopic.help.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goSettings)
+        await step("22-help")
+        UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)

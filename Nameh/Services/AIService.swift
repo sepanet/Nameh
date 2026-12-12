@@ -83,9 +83,10 @@ final class AIService {
     func client(_ providerID: UUID? = nil) throws -> AIClient {
         let s = settings.data
         let config = s.aiProviders.first { $0.id == (providerID ?? s.defaultAIProviderID) } ?? s.aiProviders.first
-        guard let config else { throw AIError.noProvider }
+        // Without a provider (or its key) the set-up guide opens, so the user sees how to get one.
+        guard let config else { AISetupCenter.request(); throw AIError.noProvider }
         let key = config.apiKey ?? ""
-        if key.isEmpty, !config.kind.keyOptional { throw AIError.missingKey(config.name) }
+        if key.isEmpty, !config.kind.keyOptional { AISetupCenter.request(); throw AIError.missingKey(config.name) }
         switch config.kind {
         case .anthropic: return AnthropicClient(config: config, key: key)
         case .openAICompatible: return OpenAICompatibleClient(config: config, key: key)
