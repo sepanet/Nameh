@@ -62,6 +62,7 @@ struct ReadableTextView: UIViewRepresentable {
         view.linkTextAttributes = [.foregroundColor: accent, .underlineStyle: NSUnderlineStyle.single.rawValue]
         view.rulerEnabled = showRuler
         view.rulerColor = accent.withAlphaComponent(0.13)
+        view.onWordAction = onAction
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: RulerTextView, context: Context) -> CGSize? {
@@ -88,11 +89,16 @@ struct ReadableTextView: UIViewRepresentable {
     }
 }
 
-final class RulerTextView: UITextView {
+final class RulerTextView: UITextView, UIEditMenuInteractionDelegate {
     var rulerEnabled = false { didSet { ruler.isHidden = !rulerEnabled } }
     var rulerColor: UIColor = .systemBlue.withAlphaComponent(0.13) { didSet { ruler.backgroundColor = rulerColor } }
+    /// Dictionary / Translate / Speak for the word selected by tapping twice (iPhone and iPad).
+    var onWordAction: ((SelectionAction, String) -> Void)?
     private let ruler = UIView()
     private let tapDelegate = SimultaneousGestureDelegate()
+    private lazy var wordMenu = UIEditMenuInteraction(delegate: self)
+    private var word = ""
+    private var wordRect = CGRect.zero
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -105,6 +111,45 @@ final class RulerTextView: UITextView {
         tap.cancelsTouchesInView = false
         tap.delegate = tapDelegate
         addGestureRecognizer(tap)
+        if !Platform.isMac {
+            addInteraction(wordMenu)
+            let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+            doubleTap.numberOfTapsRequired = 2
+            doubleTap.cancelsTouchesInView = false
+            doubleTap.delegate = tapDelegate
+            addGestureRecognizer(doubleTap)
+        }
+    }
+
+    /// Tapping a word twice selects it and shows the menu with the dictionary, translation and reading aloud.
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        guard let position = closestPosition(to: gesture.location(in: self)),
+              let range = tokenizer.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.forward))
+                ?? tokenizer.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.backward)),
+              let text = self.text(in: range)?.trimmed, !text.isEmpty else { return }
+        selectedTextRange = range
+        word = text
+        wordRect = firstRect(for: range)
+        wordMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: "nameh.word",
+                                                               sourcePoint: CGPoint(x: wordRect.midX, y: wordRect.minY)))
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let text = word
+        let custom = SelectionAction.allCases.map { action in
+            UIAction(title: action.title, image: UIImage(systemName: action.symbol)) { [weak self] _ in
+                self?.onWordAction?(action, text)
+            }
+        }
+        let copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIPasteboard.general.string = text
+        }
+        return UIMenu(children: [UIMenu(options: .displayInline, children: custom), copy])
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        wordRect
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -155,6 +200,12 @@ struct HTMLMessageView: UIViewRepresentable {
         config.userContentController.addUserScript(
             WKUserScript(source: measure, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "height")
+        if !Platform.isMac {
+            // iPhone and iPad: one word selected (by holding or by tapping twice) gets the app's menu as well.
+            config.userContentController.addUserScript(
+                WKUserScript(source: LookupWebView.wordScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+            config.userContentController.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "word")
+        }
 
         let web = LookupWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -213,6 +264,11 @@ struct HTMLMessageView: UIViewRepresentable {
         init(_ parent: HTMLMessageView) { self.parent = parent }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "word" {
+                guard let body = message.body as? [String: Any], let web = message.webView as? LookupWebView else { return }
+                web.selectedWord(body)
+                return
+            }
             guard let value = (message.body as? NSNumber)?.doubleValue else { return }
             let height = max(60, CGFloat(value))
             if abs(height - parent.height) > 1 {
@@ -241,8 +297,121 @@ private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
 }
 
 /// Adds Dictionary / Translate / Speak to the text-selection menu of the web view.
-final class LookupWebView: WKWebView {
+/// iPhone and iPad: a single word gets that menu too, also after tapping a word twice (which selects it).
+final class LookupWebView: WKWebView, UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
     var onAction: ((SelectionAction, String) -> Void)?
+    private lazy var wordMenu = UIEditMenuInteraction(delegate: self)
+    private var word = ""
+    private var wordRect = CGRect.zero
+    /// The word the double tap just showed the menu for (its selection reports it again a moment later).
+    private var shownWord: (text: String, time: Date)?
+
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        guard !Platform.isMac else { return }
+        addInteraction(wordMenu)
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.cancelsTouchesInView = false
+        doubleTap.delegate = self
+        addGestureRecognizer(doubleTap)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    /// Selects the word under the finger and shows the menu for it.
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        let p = gesture.location(in: self)
+        evaluateJavaScript("window.namehSelectWordAt && window.namehSelectWordAt(\(p.x), \(p.y))", in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, case .success(let value) = result, let info = value as? [String: Any] else { return }
+            self.present(info)
+            self.shownWord = (self.word, .now)
+        }
+    }
+
+    /// One word was selected (reported by the page once the selection stays put).
+    func selectedWord(_ info: [String: Any]) {
+        if let shown = shownWord, shown.text == (info["text"] as? String), Date.now.timeIntervalSince(shown.time) < 1.5 { return }
+        present(info)
+    }
+
+    private func present(_ info: [String: Any]) {
+        guard let text = (info["text"] as? String)?.trimmed, !text.isEmpty else { return }
+        func number(_ key: String) -> CGFloat { CGFloat((info[key] as? NSNumber)?.doubleValue ?? 0) }
+        word = text
+        wordRect = CGRect(x: number("x"), y: number("y"), width: max(number("w"), 1), height: max(number("h"), 1))
+        wordMenu.dismissMenu()
+        wordMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: "nameh.word",
+                                                               sourcePoint: CGPoint(x: wordRect.midX, y: wordRect.minY)))
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let text = word
+        let custom = SelectionAction.allCases.map { action in
+            UIAction(title: action.title, image: UIImage(systemName: action.symbol)) { [weak self] _ in
+                self?.onAction?(action, text)
+            }
+        }
+        let copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIPasteboard.general.string = text
+        }
+        return UIMenu(children: [UIMenu(options: .displayInline, children: custom), copy])
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        wordRect
+    }
+
+    /// Selects the word at a point (double tap) and reports a single selected word once the selection stays put.
+    /// Word boundaries come from the browser's word segmenter, so Persian and other scripts work too.
+    static let wordScript = """
+    (function(){
+      function box(range){ var b = range.getBoundingClientRect(); return {x:b.left, y:b.top, w:b.width, h:b.height}; }
+      window.namehSelectWordAt = function(x, y){
+        var range = document.caretRangeFromPoint(x, y);
+        if (!range || range.startContainer.nodeType !== 3) return null;
+        var node = range.startContainer, text = node.textContent, i = range.startOffset, start = -1, end = -1;
+        if (window.Intl && Intl.Segmenter) {
+          for (const s of new Intl.Segmenter(undefined, {granularity: 'word'}).segment(text)) {
+            if (s.isWordLike && s.index <= i && i <= s.index + s.segment.length) { start = s.index; end = s.index + s.segment.length; break; }
+          }
+        }
+        if (start < 0) {
+          var letter = /[\\p{L}\\p{N}\\p{M}\\u200C]/u;
+          start = i; end = i;
+          while (start > 0 && letter.test(text[start - 1])) start--;
+          while (end < text.length && letter.test(text[end])) end++;
+        }
+        if (end <= start) return null;
+        var r = document.createRange();
+        r.setStart(node, start); r.setEnd(node, end);
+        var sel = window.getSelection();
+        sel.removeAllRanges(); sel.addRange(r);
+        var b = box(r);
+        return {text: text.substring(start, end), x: b.x, y: b.y, w: b.w, h: b.h};
+      };
+      var touching = false, timer = null;
+      document.addEventListener('touchstart', function(){ touching = true; }, {passive: true, capture: true});
+      document.addEventListener('touchend', function(){ touching = false; check(); }, {passive: true, capture: true});
+      document.addEventListener('touchcancel', function(){ touching = false; check(); }, {passive: true, capture: true});
+      document.addEventListener('selectionchange', check);
+      function check(){
+        clearTimeout(timer);
+        timer = setTimeout(function(){
+          if (touching) return;
+          var sel = window.getSelection();
+          if (!sel.rangeCount) return;
+          var t = sel.toString().trim();
+          if (!t || /\\s/.test(t) || t.length > 48) return;
+          var b = box(sel.getRangeAt(0));
+          window.webkit.messageHandlers.word.postMessage({text: t, x: b.x, y: b.y, w: b.w, h: b.h});
+        }, 450);
+      }
+    })();
+    """
 
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
