@@ -72,6 +72,12 @@ final class ReportTimers {
     private func persist() {
         if let data = try? JSONEncoder().encode(running) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
+
+    /// Restore from a backup: a timer that is not running here starts again from its original start time.
+    func restore(_ timer: ReportTimer, colorHex: String) {
+        guard !running.contains(where: { $0.id == timer.id }) else { return }
+        start(timer, colorHex: colorHex)
+    }
 }
 
 /// Live Activities for the timers. Nothing happens on the Mac or where Live Activities are switched off.

@@ -40,6 +40,12 @@ struct SettingsScreen: View {
                 }
                 .listRowBackground(theme.surface)
 
+                Section("Tasks & Reports") {
+                    NavigationLink { TaskSettingsView() } label: { Label("Tasks", systemImage: "checklist") }
+                    NavigationLink { ReportSettingsView() } label: { Label("Reports", systemImage: "chart.bar.xaxis") }
+                }
+                .listRowBackground(theme.surface)
+
                 Section("Writing & organising") {
                     NavigationLink { SignaturesSettingsView() } label: { Label("Signatures", systemImage: "signature") }
                     NavigationLink { TagSettingsView() } label: { Label("Tags", systemImage: "tag") }
@@ -62,7 +68,6 @@ struct SettingsScreen: View {
                     NavigationLink { AIProvidersView() } label: { Label("AI providers", systemImage: "sparkles") }
                     NavigationLink { AIProfileView() } label: { Label("About me (for the AI)", systemImage: "person.text.rectangle") }
                     NavigationLink { AIMemoryView() } label: { Label("AI memory & suggestions", systemImage: "brain") }
-                    NavigationLink { ReportSettingsView() } label: { Label("Reports", systemImage: "chart.bar.xaxis") }
                     NavigationLink { MCPServersView() } label: {
                         Label("MCP servers", systemImage: "point.3.connected.trianglepath.dotted")
                     }
@@ -77,21 +82,15 @@ struct SettingsScreen: View {
                 }
                 .listRowBackground(theme.surface)
 
-                Section("Privacy & tasks") {
-                    NavigationLink { WorkSettingsView() } label: { Label("Tasks & Reports", systemImage: "checklist") }
+                Section("Privacy") {
                     Toggle(isOn: $s.data.loadRemoteImages) {
                         Label("Load remote images", systemImage: "photo")
                     }
-                    Toggle(isOn: $s.data.syncTasksToReminders) {
-                        Label("Sync tasks with Reminders", systemImage: "checklist")
-                    }
-                    Picker(selection: $s.data.tasksSizeByImportance) {
-                        Text("Off").tag(0)
-                        Text("Long lists").tag(1)
-                        Text("Always").tag(2)
-                    } label: {
-                        Label("Size tasks by importance", systemImage: "textformat.size")
-                    }
+                }
+                .listRowBackground(theme.surface)
+
+                Section("Help") {
+                    HelpRows()
                 }
                 .listRowBackground(theme.surface)
 

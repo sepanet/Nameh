@@ -1195,3 +1195,55 @@
 "Copy addresses" = "Adressen kopieren";
 "New report entry" = "Neuer Berichtseintrag";
 "Start timer" = "Timer starten";
+
+/* 11.0: first start, tour, AI set-up guide */
+"API key (optional)" = "API-Schlüssel (optional)";
+"Accept and continue" = "Akzeptieren und weiter";
+"Add an e-mail account" = "E-Mail-Konto hinzufügen";
+"Add an e-mail account to get started." = "Füge ein E-Mail-Konto hinzu, um loszulegen.";
+"All AI settings" = "Alle KI-Einstellungen";
+"Any other server that speaks the OpenAI chat API can be added there by hand." = "Jeden anderen Server, der die Chat-API von OpenAI spricht, kannst du dort von Hand hinzufügen.";
+"Apple’s standard licence agreement" = "Apples Standard-Lizenzvertrag";
+"Back" = "Zurück";
+"Choose a provider" = "Anbieter wählen";
+"Choose model" = "Modell wählen";
+"Connected" = "Verbunden";
+"Every part of the app, step by step" = "Jeder Bereich der App, Schritt für Schritt";
+"Free to start" = "Kostenlos starten";
+"Help" = "Hilfe";
+"In effect since %@" = "Gültig seit %@";
+"No key to copy" = "Kein Schlüssel zum Kopieren";
+"Pages of the provider" = "Seiten des Anbieters";
+"Paste" = "Einfügen";
+"Pay as you go" = "Bezahlt nach Nutzung";
+"Private" = "Privat";
+"Replay the tour" = "Tour noch einmal ansehen";
+"Set up" = "Eingerichtet";
+"Set up AI" = "KI einrichten";
+"Set-up guide" = "Einrichtungshilfe";
+"Sign in with OpenRouter" = "Mit OpenRouter anmelden";
+"Start using Nameh" = "Mit Nameh loslegen";
+"Step %lld of 3" = "Schritt %lld von 3";
+"Step by step" = "Schritt für Schritt";
+"Step by step: get a key from OpenAI, Gemini, Claude, DeepSeek, OpenRouter and others" = "Schritt für Schritt: einen Schlüssel von OpenAI, Gemini, Claude, DeepSeek, OpenRouter und anderen holen";
+"Use Apple Intelligence" = "Apple Intelligence verwenden";
+"Keys of %@ usually start with “%@”. Check that you copied the whole key." = "Schlüssel von %1$@ beginnen meist mit „%2$@“. Prüfe, ob du den ganzen Schlüssel kopiert hast.";
+"The provider did not accept the key. Check that you copied all of it, and that the account has credit if the provider needs it." = "Der Anbieter hat den Schlüssel nicht angenommen. Prüfe, ob du ihn vollständig kopiert hast und ob das Konto Guthaben hat, falls der Anbieter das verlangt.";
+"The key works, but the account has no credit left or has reached its limit. Add credit on the provider’s website." = "Der Schlüssel funktioniert, aber das Konto hat kein Guthaben mehr oder sein Limit erreicht. Lade auf der Website des Anbieters Guthaben auf.";
+"The provider lists no models for this key." = "Der Anbieter nennt für diesen Schlüssel keine Modelle.";
+"Set up an AI provider first: Settings › AI providers › Set-up guide." = "Richte zuerst einen KI-Anbieter ein: Einstellungen › KI-Anbieter › Einrichtungshilfe.";
+
+/* 11.1: the account step and the tour can be skipped */
+"Skip for now" = "Jetzt überspringen";
+"Skip tour" = "Tour überspringen";
+
+/* 11.1: backup of everything, selection like Gmail, sender search in the list */
+"Notes (%lld)" = "Notizen (%lld)";
+"Reports (%lld)" = "Berichte (%lld)";
+"E-mails with notes, translations or summaries (%lld)" = "E-Mails mit Notizen, Übersetzungen oder Zusammenfassungen (%lld)";
+"AI memory (%lld)" = "KI-Gedächtnis (%lld)";
+"Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe." = "Enthält alles, was du in Nameh angelegt hast: Einstellungen, Designs, Konten (Servereinstellungen), Aufgaben, Notizen, Berichte und laufende Timer, Notizen zu E-Mails, Übersetzungen, Zusammenfassungen, Tags, Assistenten-Chats, das KI-Gedächtnis und alle POP3-Nachrichten. Passwörter sind nur in einem passwortgeschützten Backup enthalten, das dann verschlüsselt wird (AES-256). Ohne das Passwort lässt sich das Backup nicht öffnen – bewahre es sicher auf.";
+"Searching…" = "Suche läuft …";
+"Searching the server…" = "Suche auf dem Server …";
+"End selection" = "Auswahl beenden";
+"Show all messages" = "Alle Nachrichten zeigen";

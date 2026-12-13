@@ -1,5 +1,26 @@
 # Changelog
 
+## 11.1
+- First start: adding an e-mail account can be skipped ("Skip for now"); add one later in Settings › Accounts or from Mail.
+- The tour can be left at every step ("Skip tour", or Esc on the Mac); replay it at any time in Settings › Help.
+- Tasks: the + next to the quick field adds the task (with an empty field it puts the cursor there).
+- Mail: picking several e-mails works like in Gmail. Tap or hold an e-mail's round picture to start; picked e-mails show a check mark, a tap picks or unpicks more. The top bar shows ‹ and how many are picked (‹ ends the selection), with Archive, Delete, Read/Unread and ••• (flag, move, tags); "Select all" sits under it. The list stays where it was, and the empty "No message selected" page no longer appears.
+- Mail: "Messages from …" (hold an e-mail) shows that sender's e-mails right in the list, from every folder except the trash, with "from:address" in the search field – pick them all to delete or move them at once. The server is searched too; the little indicator stops when it is done. ✕ shows the folder again. "from:" also works when typed into the search.
+- Backup: now really everything – reports (and running timers), notes, the AI memory, deleted items in Recently deleted, tags and translations in the e-mail's layout. The restore sheet lists tasks, notes, reports, e-mails and chats separately with their counts. Restoring still only adds and updates; nothing on the device is deleted.
+- Settings: Tasks and Reports each have their own page, in a section of their own (on the Mac too); Reports is no longer listed twice, and the task settings are no longer under Privacy.
+- Mail: the error "Too many simultaneous connections" (Gmail and other IMAP servers). Several jobs at once – sync, opening an e-mail, search, flags – could mix their commands on one connection; each failure opened a new connection without closing the old one, until the server refused more. Now each account's jobs take turns on one connection, a broken connection is closed before a new one is opened, and connections are closed when the app goes to the background, when an account is changed or removed, and after the account test.
+
+## 11.0
+- Mac: the crash on the </> button (technical details of an e-mail) is fixed. On the Mac, sheets opened from an e-mail did not get the app's mail store and the app quit; every sheet now gets it explicitly (also move, comments, tags, filters, new task, new report entry and account set-up).
+- First start: the terms of use and privacy come first and must be accepted ("Accept and continue"); they are in all five languages and can be read again in Settings › Help. The language can be changed right there.
+- First start: then an e-mail account is added (Gmail, Outlook / Microsoft 365, iCloud, Yahoo, Fastmail, or any IMAP, POP3 or JMAP server).
+- First start: then a short tour shows every module – Mail, Calendar, Tasks, Notes, Reports, Assistant and Settings – one by one, highlighting its tab (iPhone, iPad) or its button in the side rail (Mac). Replay it at any time in Settings › Help › Replay the tour.
+- Mac: while the terms and the account step are on screen, the toolbar is empty and the menu commands are off.
+- Mail without any account shows "Add an e-mail account" instead of an empty list.
+- AI set-up guide (Settings › AI providers › Set-up guide, the tour's "Set up AI" button, and whenever an AI feature is used without a provider): choose a provider and follow the steps, with links to the provider's own pages – where to sign up, where to create the key, prices and limits. Paste the key, Nameh checks it and picks a current model. Google Gemini, OpenRouter (sign in, no key to copy), Groq, Mistral, OpenAI, Anthropic Claude, DeepSeek, xAI Grok, Apple Intelligence and Ollama / LM Studio on your own computer. In all five languages.
+- AI providers: "Choose model" lists the models the provider offers for your key. The starting models are current again (OpenAI gpt-5.4-mini, Gemini flash-latest, DeepSeek v4 flash, Groq gpt-oss-120b) and xAI Grok is new.
+- Changing the app language no longer restarts the main window.
+
 ## 10.1
 - Mac: a side rail with every module – Mail, Calendar, Tasks, Notes, Reports, Assistant and Settings – each on its own (Tasks, Notes and Reports are no longer one screen with a switcher). ⌘1 to ⌘6 and ⌘, jump to them, as in the Go menu.
 - The rail is yours to arrange: Settings › Toolbar & shortcuts › Side rail (or a right click on the rail) – which modules, in which order, on the left or the right, from the top down or from the bottom up, with or without titles.

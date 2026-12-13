@@ -30,16 +30,18 @@ struct AIProviderConfig: Codable, Identifiable, Hashable {
     var keychainKey: String { "ai.\(id.uuidString)" }
     var apiKey: String? { Keychain.get(keychainKey) }
 
-    /// Starting points; every field stays editable (model names change often).
+    /// Starting points; every field stays editable (model names change often: the set-up guide and the editor
+    /// read the models a key can use from the provider and pick a current one).
     static let presets: [AIProviderConfig] = [
         .init(name: "Apple Intelligence", kind: .appleIntelligence, baseURL: "", model: "on-device"),
         .init(name: "Claude", kind: .anthropic, baseURL: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5"),
-        .init(name: "OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1", model: "gpt-4.1"),
-        .init(name: "Gemini", kind: .gemini, baseURL: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash"),
+        .init(name: "OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1", model: "gpt-5.4-mini"),
+        .init(name: "Gemini", kind: .gemini, baseURL: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-flash-latest"),
         .init(name: "OpenRouter", kind: .openAICompatible, baseURL: "https://openrouter.ai/api/v1", model: "openrouter/auto"),
-        .init(name: "Groq", kind: .openAICompatible, baseURL: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile"),
+        .init(name: "Groq", kind: .openAICompatible, baseURL: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b"),
         .init(name: "Mistral", kind: .openAICompatible, baseURL: "https://api.mistral.ai/v1", model: "mistral-large-latest"),
-        .init(name: "DeepSeek", kind: .openAICompatible, baseURL: "https://api.deepseek.com/v1", model: "deepseek-chat"),
+        .init(name: "DeepSeek", kind: .openAICompatible, baseURL: "https://api.deepseek.com", model: "deepseek-v4-flash"),
+        .init(name: "xAI Grok", kind: .openAICompatible, baseURL: "https://api.x.ai/v1", model: "grok-4.7"),
         .init(name: "Ollama / LM Studio (local)", kind: .openAICompatible, baseURL: "http://192.168.1.10:11434/v1", model: "llama3.1"),
     ]
 }
@@ -93,7 +95,7 @@ enum AIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noProvider: String(localized: "Add an AI provider in Settings › AI providers.")
+        case .noProvider: String(localized: "Set up an AI provider first: Settings › AI providers › Set-up guide.")
         case .missingKey(let name): String(localized: "Missing API key for \(name).")
         case .emptyResponse: String(localized: "The AI model returned an empty answer.")
         case .unavailable(let reason): reason

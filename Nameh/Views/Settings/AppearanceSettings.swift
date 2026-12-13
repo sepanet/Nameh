@@ -38,7 +38,7 @@ struct ThemeSettingsView: View {
         }
         .background(theme.background.ignoresSafeArea())
         .navigationTitle("Themes")
-        .sheet(item: $editing) { ThemeEditorView(theme: $0) }
+        .sheet(item: $editing) { ThemeEditorView(theme: $0).appObjects() }
     }
 
     private func themeGrid(title: LocalizedStringKey, dark: Bool, selection: Binding<String>) -> some View {

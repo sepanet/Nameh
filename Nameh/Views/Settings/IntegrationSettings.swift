@@ -11,6 +11,11 @@ struct AIProvidersView: View {
         @Bindable var s = settings
         List {
             Section {
+                AISetupGuideLink()
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
                 ForEach(settings.data.aiProviders) { p in
                     Button { editing = p } label: {
                         HStack {
@@ -94,7 +99,7 @@ struct AIProvidersView: View {
         .themedList(theme)
         .navigationTitle("AI providers")
         .toolbar { EditButton() }
-        .sheet(item: $editing) { AIProviderEditor(config: $0) }
+        .sheet(item: $editing) { AIProviderEditor(config: $0).environment(\.theme, theme).appObjects() }
     }
 
     private func remove(_ id: UUID) {
@@ -110,6 +115,9 @@ struct AIProviderEditor: View {
     @State private var apiKey = ""
     @State private var testResult: String?
     @State private var testing = false
+    /// The models the provider offers for this key ("Choose model").
+    @State private var models: [String] = []
+    @State private var loadingModels = false
     @Environment(SettingsStore.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
@@ -130,7 +138,24 @@ struct AIProviderEditor: View {
                 } else {
                     Section {
                         TextField("Base URL", text: $config.baseURL)
-                        TextField("Model", text: $config.model)
+                        HStack {
+                            TextField("Model", text: $config.model)
+                            Button {
+                                Task { await loadModels() }
+                            } label: {
+                                if loadingModels { ProgressView() } else { Image(systemName: "list.bullet.rectangle") }
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(loadingModels || config.baseURL.trimmed.isEmpty)
+                            .accessibilityLabel(Text("Choose model"))
+                            .help(Text("Choose model"))
+                        }
+                        if !models.isEmpty {
+                            Picker("Choose model", selection: $config.model) {
+                                if !models.contains(config.model) { Text(verbatim: config.model).tag(config.model) }
+                                ForEach(models, id: \.self) { Text(verbatim: $0).tag($0) }
+                            }
+                        }
                         SecureField("API key", text: $apiKey)
                     } footer: {
                         if config.kind == .openAICompatible {
@@ -183,6 +208,21 @@ struct AIProviderEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { save(); dismiss() } }
             }
             .onAppear { apiKey = config.apiKey ?? "" }
+        }
+    }
+
+    /// Reads the models the provider offers for this key, newest first, and picks a current one if the
+    /// model typed in is not among them.
+    private func loadModels() async {
+        loadingModels = true
+        defer { loadingModels = false }
+        do {
+            let found = try await AIModelCatalog.list(config, key: apiKey.trimmed)
+            models = found
+            if !found.contains(config.model), let pick = AIModelCatalog.suggested(found, for: config) { config.model = pick }
+            testResult = found.isEmpty ? String(localized: "The provider lists no models for this key.") : nil
+        } catch {
+            testResult = error.localizedDescription
         }
     }
 
@@ -263,7 +303,7 @@ struct MCPServersView: View {
         }
         .themedList(theme)
         .navigationTitle("MCP servers")
-        .sheet(item: $editing) { MCPServerEditor(server: $0) }
+        .sheet(item: $editing) { MCPServerEditor(server: $0).environment(\.theme, theme).appObjects() }
     }
 
     @ViewBuilder
@@ -384,7 +424,7 @@ struct DictionarySettingsView: View {
         .themedList(theme)
         .navigationTitle("Dictionaries")
         .toolbar { EditButton() }
-        .sheet(item: $editing) { DictionaryEditor(source: $0) }
+        .sheet(item: $editing) { DictionaryEditor(source: $0).environment(\.theme, theme).appObjects() }
     }
 }
 

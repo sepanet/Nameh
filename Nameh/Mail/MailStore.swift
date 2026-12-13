@@ -73,8 +73,20 @@ final class MailStore {
 
     /// Call after editing account settings or credentials.
     func resetProvider(_ accountID: UUID) {
+        if let old = providers[accountID] { Task { await old.close() } }
         providers[accountID] = nil
         errors[accountID] = nil
+        // The live connection still uses the old settings: start it again with the new ones.
+        let wasLive = liveTasks[accountID] != nil
+        stopLiveUpdates(accountID)
+        if wasLive { startLiveUpdates() }
+    }
+
+    /// The app leaves the foreground: every open mail connection is closed (they reconnect when needed),
+    /// so none stays logged in on the server while iOS suspends the app.
+    func closeConnections() {
+        let open = Array(providers.values)
+        Task { for provider in open { await provider.close() } }
     }
 
     func removeAccount(_ account: MailAccount) {
@@ -86,7 +98,9 @@ final class MailStore {
         }
         context.delete(account)
         try? context.save()
+        if let old = providers[id] { Task { await old.close() } }
         providers[id] = nil
+        stopLiveUpdates(id)
         mailboxes[id] = nil
         errors[id] = nil
     }
@@ -110,6 +124,8 @@ final class MailStore {
                     self?.liveClients[id] = client
                     do {
                         try await client.connect(username: snap.username, password: secret)
+                        // Stopped while connecting: this connection must not stay open in IDLE.
+                        try Task.checkCancellation()
                         _ = try await client.select("INBOX")
                         failures = 0
                         while !Task.isCancelled {
@@ -135,6 +151,12 @@ final class MailStore {
         let clients = liveClients.values
         liveClients = [:]
         Task { for c in clients { await c.disconnect() } }
+    }
+
+    /// Ends one account's live connection (the account was changed or removed).
+    private func stopLiveUpdates(_ accountID: UUID) {
+        liveTasks.removeValue(forKey: accountID)?.cancel()
+        if let client = liveClients.removeValue(forKey: accountID) { Task { await client.disconnect() } }
     }
 
     // MARK: Sync
@@ -312,11 +334,13 @@ final class MailStore {
 
     /// Looks for every message from `address` on the servers and stores what is found.
     func searchSender(_ address: String) async {
-        for account in accounts() {
+        for account in accounts() where !SettingsStore.shared.isHidden(account: account.id) {
             guard let provider = provider(for: account.id) else { continue }
             if mailboxes[account.id] == nil { await refresh(accountID: account.id) }
+            if Task.isCancelled { break }
             let boxes = (mailboxes[account.id] ?? []).filter { [.inbox, .archive, .all].contains($0.role) }
-            if let found = try? await provider.search(from: address, in: boxes, limit: 100) {
+            // A slow or stuck server must not keep the search running forever.
+            if let found = try? await withTimeout(40, { try await provider.search(from: address, in: boxes, limit: 100) }) {
                 insert(found, accountID: account.id)
             }
         }
@@ -599,7 +623,9 @@ final class MailStore {
 
     /// Verifies credentials before an account is saved.
     static func testConnection(_ snapshot: AccountSnapshot) async throws {
-        try await withTimeout(15) { _ = try await MailProviderFactory.make(snapshot).mailboxes() }
+        let provider = MailProviderFactory.make(snapshot)
+        defer { Task { await provider.close() } }
+        try await withTimeout(15) { _ = try await provider.mailboxes() }
     }
 }
 

@@ -368,10 +368,14 @@ protocol MailProvider: Sendable {
     func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws
     /// The message's header block, for providers whose body does not include it (nil when unknown).
     func headerText(of remoteID: String, in mailbox: String) async throws -> String?
+    func close() async
 }
 
 extension MailProvider {
     func headerText(of remoteID: String, in mailbox: String) async throws -> String? { nil }
+
+    /// Ends the provider's open connection, if it keeps one (IMAP). The next call connects again.
+    func close() async {}
 
     /// POP3 has no tags on the server; they stay on this device.
     func setTag(_ remoteID: String, in mailbox: String, tag: MailTag, on: Bool, all: [String]) async throws {}

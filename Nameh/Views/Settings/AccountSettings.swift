@@ -69,7 +69,7 @@ struct AccountsSettingsView: View {
         }
         .themedList(theme)
         .navigationTitle("Accounts")
-        .sheet(isPresented: $adding) { AccountSetupView() }
+        .sheet(isPresented: $adding) { AccountSetupView().environment(\.theme, theme).appObjects() }
     }
 }
 

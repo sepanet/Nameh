@@ -305,28 +305,71 @@ actor IMAPProvider: MailProvider {
     let account: AccountSnapshot
     private var client: IMAPClient?
     private var sentMailbox: String?
+    /// One operation at a time: IMAP commands on one connection must not interleave. Before this, a sync,
+    /// an opened e-mail and a search could mix their commands, fail, and each retry left a connection
+    /// logged in on the server – until it answered "Too many simultaneous connections".
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// Counts `close()` calls: an operation whose connection was closed under it does not reconnect.
+    private var closings = 0
 
     init(account: AccountSnapshot) { self.account = account }
+
+    private func enter() async {
+        guard busy else { busy = true; return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    private func leave() {
+        if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() }
+    }
 
     private func session() async throws -> IMAPClient {
         if let client { return client }
         guard let secret = account.secret else { throw MailError.missingCredentials }
         let c = IMAPClient(host: account.incomingHost, port: account.incomingPort, security: account.incomingSecurity)
-        try await c.connect(username: account.username, password: secret)
+        let closingsBefore = closings
+        do {
+            try await c.connect(username: account.username, password: secret)
+        } catch {
+            await c.disconnect()
+            throw error
+        }
+        // Closed while this connection was being opened: it must not stay logged in.
+        if closings != closingsBefore {
+            await c.disconnect()
+            throw MailError.connectionClosed
+        }
         client = c
         return c
     }
 
     /// Runs an operation, reconnecting once if the connection dropped (idle timeouts are common on mobile).
     private func withSession<T>(_ body: (IMAPClient) async throws -> T) async throws -> T {
+        await enter()
+        defer { leave() }
+        let closingsBefore = closings
         do {
             return try await body(try await session())
         } catch MailError.server(let message) {
             throw MailError.server(message)
         } catch {
-            client = nil
+            // The old connection is closed before a new one is opened, so none stays logged in on the server.
+            if let old = client {
+                client = nil
+                await old.disconnect()
+            }
+            if closings != closingsBefore { throw error }
             return try await body(try await session())
         }
+    }
+
+    /// Logs out at once (the app goes to the background, the account was changed or removed).
+    func close() async {
+        closings += 1
+        guard let old = client else { return }
+        client = nil
+        await old.disconnect()
     }
 
     func mailboxes() async throws -> [RemoteMailbox] {

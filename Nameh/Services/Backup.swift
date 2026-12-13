@@ -32,7 +32,12 @@ struct BackupFile: Codable {
     var messages: [MessageRecord]
     var chats: [SavedChat]
     var notes: [NoteRecord]? = nil
+    /// Report entries.
     var journal: [JournalRecord]? = nil
+    /// The AI memory: what it knows about the user and the open task suggestions.
+    var memory: MemoryState? = nil
+    /// Report timers that were running (not logged as an entry yet).
+    var timers: [ReportTimer]? = nil
     /// Passwords and API keys; only written into password-protected backups.
     var secrets: [String: String]?
 
@@ -43,6 +48,7 @@ struct BackupFile: Codable {
         var createdAt, updatedAt: Date
         var pinned: Bool
         var folder: String? = nil
+        var deletedAt: Date? = nil
     }
 
     struct JournalRecord: Codable {
@@ -51,6 +57,7 @@ struct BackupFile: Codable {
         var title, note: String
         var categoryID: UUID?
         var links: String? = nil
+        var createdAt: Date? = nil
     }
 
     struct AccountRecord: Codable {
@@ -74,12 +81,14 @@ struct BackupFile: Codable {
         var isCancelled: Bool? = nil
         var importance: Double? = nil
         var completedAt: Date? = nil
+        var deletedAt: Date? = nil
     }
 
     struct CommentRecord: Codable {
         var id: UUID
         var text: String
         var createdAt: Date
+        var deletedAt: Date? = nil
     }
 
     struct MessageRecord: Codable {
@@ -96,6 +105,7 @@ struct BackupFile: Codable {
         var plainBody, htmlBody: String?
         var raw: Data?
         var tags: [String]? = nil
+        var translatedHTML: String? = nil
     }
 }
 
@@ -153,7 +163,8 @@ final class BackupService {
         let pop3 = Set(accounts.filter { $0.kind == .pop3 }.map(\.id))
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
         let messages = ((try? context.fetch(FetchDescriptor<MailMessage>())) ?? []).filter {
-            pop3.contains($0.accountID) || !$0.comments.isEmpty || $0.translatedText != nil || $0.aiSummary != nil
+            pop3.contains($0.accountID) || !$0.comments.isEmpty || $0.translatedText != nil || $0.translatedHTML != nil
+                || $0.aiSummary != nil || !$0.tags.isEmpty
         }
 
         var secrets: [String: String]?
@@ -179,7 +190,8 @@ final class BackupService {
             tasks: tasks.map {
                 .init(id: $0.id, title: $0.title, notes: $0.notes, dueDate: $0.dueDate, isDone: $0.isDone, priority: $0.priority,
                       createdAt: $0.createdAt, sourceMessageUID: $0.sourceMessageUID, sourceSubject: $0.sourceSubject, category: $0.category,
-                      isCancelled: $0.isCancelled ? true : nil, importance: $0.importance, completedAt: $0.completedAt)
+                      isCancelled: $0.isCancelled ? true : nil, importance: $0.importance, completedAt: $0.completedAt,
+                      deletedAt: $0.deletedAt)
             },
             messages: messages.map { m in
                 let full = pop3.contains(m.accountID)
@@ -188,21 +200,25 @@ final class BackupService {
                              subject: m.subject, preview: m.preview, date: m.date, isRead: m.isRead, isFlagged: m.isFlagged,
                              hasAttachments: m.hasAttachments, messageID: m.messageIDHeader,
                              translatedText: m.translatedText, translatedLanguage: m.translatedLanguage, aiSummary: m.aiSummary,
-                             comments: m.comments.map { .init(id: $0.id, text: $0.text, createdAt: $0.createdAt) },
+                             comments: m.comments.map { .init(id: $0.id, text: $0.text, createdAt: $0.createdAt, deletedAt: $0.deletedAt) },
                              plainBody: full ? m.plainBody : nil, htmlBody: full ? m.htmlBody : nil, raw: full ? m.rawSource : nil,
-                             tags: m.tags.isEmpty ? nil : m.tags)
+                             tags: m.tags.isEmpty ? nil : m.tags, translatedHTML: m.translatedHTML)
             },
             chats: ChatArchive.shared.chats,
             secrets: secrets)
         file.device = UIDevice.current.name
         file.notes = ((try? context.fetch(FetchDescriptor<Note>())) ?? []).map {
             .init(id: $0.id, title: $0.title, plainText: $0.plainText, content: $0.content,
-                  createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned, folder: $0.folder.isEmpty ? nil : $0.folder)
+                  createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned, folder: $0.folder.isEmpty ? nil : $0.folder,
+                  deletedAt: $0.deletedAt)
         }
         file.journal = ((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map {
             .init(id: $0.id, start: $0.start, end: $0.end, title: $0.title, note: $0.note, categoryID: $0.categoryID,
-                  links: $0.linksJSON.isEmpty ? nil : $0.linksJSON)
+                  links: $0.linksJSON.isEmpty ? nil : $0.linksJSON, createdAt: $0.createdAt)
         }
+        file.memory = MemoryService.shared.state
+        file.timers = ReportTimers.shared.running
+        // When something new is stored on the device, it is added here and in `restore` (see CLAUDE.md).
         return file
     }
 
@@ -258,8 +274,11 @@ final class BackupService {
         var settings = true
         var accounts = true
         var tasks = true
+        var notes = true
+        var reports = true
         var messages = true
         var chats = true
+        var memory = true
     }
 
     /// Adds what is missing and updates what exists; nothing on the device is deleted.
@@ -320,7 +339,11 @@ final class BackupService {
                 t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category; t.isCancelled = r.isCancelled ?? false
                 if let v = r.importance { t.importance = v }
                 if let v = r.completedAt { t.completedAt = v }
+                t.deletedAt = r.deletedAt
             }
+        }
+
+        if options.notes {
             let notes = Dictionary(((try? context.fetch(FetchDescriptor<Note>())) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             for r in file.notes ?? [] {
                 let n = notes[r.id] ?? { () -> Note in
@@ -333,13 +356,28 @@ final class BackupService {
                 guard notes[r.id] == nil || r.updatedAt > n.updatedAt else { continue }
                 n.title = r.title; n.plainText = r.plainText; n.content = r.content
                 n.createdAt = r.createdAt; n.updatedAt = r.updatedAt; n.pinned = r.pinned; n.folder = r.folder ?? ""
+                n.deletedAt = r.deletedAt
             }
+        }
+
+        if options.reports {
             let entries = Set(((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map(\.id))
             for r in file.journal ?? [] where !entries.contains(r.id) {
                 let e = JournalEntry(start: r.start, end: r.end, title: r.title, note: r.note, categoryID: r.categoryID)
                 e.id = r.id
                 e.linksJSON = r.links ?? ""
+                if let created = r.createdAt { e.createdAt = created }
                 context.insert(e)
+            }
+            // Entries whose category is not in the restored list fall back to the first category; keep theirs if known.
+            let known = Set(SettingsStore.shared.data.journalCategories.map(\.id))
+            let missing = Set((file.journal ?? []).compactMap(\.categoryID)).subtracting(known)
+            if !missing.isEmpty {
+                let fromBackup = file.settings.journalCategories.filter { missing.contains($0.id) }
+                SettingsStore.shared.data.journalCategories += fromBackup
+            }
+            for t in file.timers ?? [] {
+                ReportTimers.shared.restore(t, colorHex: SettingsStore.shared.journalCategory(t.categoryID).colorHex)
             }
         }
 
@@ -361,12 +399,14 @@ final class BackupService {
                 if m.aiSummary == nil { m.aiSummary = r.aiSummary }
                 if m.plainBody == nil, m.htmlBody == nil { m.plainBody = r.plainBody; m.htmlBody = r.htmlBody }
                 if m.rawSource == nil { m.rawSource = r.raw }
+                if m.translatedHTML == nil { m.translatedHTML = r.translatedHTML }
                 if m.tags.isEmpty, let tags = r.tags { m.tags = tags }
                 let have = Set(m.comments.map(\.id))
                 for c in r.comments where !have.contains(c.id) {
                     let comment = MailComment(text: c.text, message: m)
                     comment.id = c.id
                     comment.createdAt = c.createdAt
+                    comment.deletedAt = c.deletedAt
                     context.insert(comment)
                 }
             }
@@ -376,6 +416,10 @@ final class BackupService {
             for chat in file.chats.reversed() where !ChatArchive.shared.chats.contains(where: { $0.id == chat.id }) {
                 ChatArchive.shared.save(chat)
             }
+        }
+
+        if options.memory, let memory = file.memory {
+            MemoryService.shared.merge(memory)
         }
         try? context.save()
     }

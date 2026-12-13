@@ -13,3 +13,7 @@
 - UI strings: English keys, translations appended to `Nameh/Resources/{fa,de,fr,es}.lproj/Localizable.strings`.
 - New `SettingsData` fields must also be added to its tolerant `init(from:)`.
 - CI (`.github/workflows/build.yml`) must stay green; it builds unsigned.
+- Backup (requested by the owner): everything the user makes must be in the backup. When a feature stores something new
+  (a SwiftData model or field, a JSON file, a UserDefaults list), add it to `BackupFile`, `makeFile` and `restore`
+  in `Nameh/Services/Backup.swift`, and show it in the restore sheet (`BackupSettings.swift`). Restoring only adds and
+  updates; it never deletes what is on the device.
