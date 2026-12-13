@@ -117,6 +117,18 @@ extension View {
     }
 }
 
+extension View {
+    /// Mac: no blur or fade where the list meets the bars above it; rows stay sharp however they are scrolled.
+    @ViewBuilder
+    func macNoScrollEdgeEffect() -> some View {
+        if Platform.isMac, #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            self
+        }
+    }
+}
+
 /// The main window on a Mac: the coloured band with the search at the top, the module rail at the side,
 /// the module's buttons in a row and the module itself as a card on the window's gray.
 struct MacWindowShell<Content: View>: View {

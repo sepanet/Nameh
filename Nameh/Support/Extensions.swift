@@ -229,15 +229,119 @@ enum FlexibleDate {
 }
 
 extension Date {
-    /// Compact label for message lists: time today, weekday this week, otherwise numeric date.
-    func mailListLabel(locale: Locale, calendar: Calendar) -> String {
-        if calendar.isDateInToday(self) {
-            return formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar))
+    /// The label of an e-mail in a list. The default (smart, time today only, system clock): the time today,
+    /// Yesterday, the weekday within the last week, otherwise the numeric date.
+    func mailListLabel(locale: Locale, calendar: Calendar, style: ListDateStyle = .smart,
+                       time: ListTimeShown = .today, clock: ClockStyle = .system) -> String {
+        let isToday = calendar.isDateInToday(self)
+        if style == .relative {
+            let seconds = Date.now.timeIntervalSince(self)
+            if seconds >= 0, seconds < 7 * 86400 {
+                return ListDateText.relative(self, locale: locale, calendar: calendar)
+            }
+            return ListDateText.join(ListDateText.numeric(self, locale: locale, calendar: calendar),
+                                     time == .always ? ListDateText.time(self, clock, locale: locale, calendar: calendar) : nil)
         }
-        if let days = calendar.dateComponents([.day], from: self, to: .now).day, days < 6 {
-            return formatted(Date.FormatStyle(locale: locale, calendar: calendar).weekday(.abbreviated))
+        let clockText = ListDateText.time(self, clock, locale: locale, calendar: calendar)
+        if isToday && time != .never && (time == .today || style == .smart || style == .compact) {
+            return clockText
         }
-        return formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale, calendar: calendar))
+        let day: String
+        switch style {
+        case .smart:
+            if isToday {
+                day = String(localized: "Today")
+            } else if calendar.isDateInYesterday(self) {
+                day = String(localized: "Yesterday")
+            } else if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: self),
+                                                         to: calendar.startOfDay(for: .now)).day, days >= 0, days < 7 {
+                day = ListDateText.format(self, time == .always ? "EEE" : "EEEE", locale: locale, calendar: calendar)
+            } else {
+                day = ListDateText.numeric(self, locale: locale, calendar: calendar)
+            }
+        case .compact:
+            if isToday {
+                day = String(localized: "Today")
+            } else if calendar.component(.year, from: self) == calendar.component(.year, from: .now) {
+                day = ListDateText.format(self, "dMMM", locale: locale, calendar: calendar)
+            } else {
+                day = ListDateText.numeric(self, locale: locale, calendar: calendar)
+            }
+        case .numeric, .relative:
+            day = ListDateText.numeric(self, locale: locale, calendar: calendar)
+        case .medium:
+            day = ListDateText.format(self, "dMMMy", locale: locale, calendar: calendar)
+        case .weekday:
+            day = ListDateText.format(self, "EEEdMMMy", locale: locale, calendar: calendar)
+        }
+        return ListDateText.join(day, time == .always ? clockText : nil)
+    }
+}
+
+/// Formatters for list dates; making them is slow, so each kind is made once.
+enum ListDateText {
+    private static var formatters: [String: DateFormatter] = [:]
+    private static var relativeFormatters: [String: RelativeDateTimeFormatter] = [:]
+    private static let lock = NSLock()
+
+    private static func key(_ template: String, _ locale: Locale, _ calendar: Calendar) -> String {
+        "\(template)|\(locale.identifier)|\(calendar.identifier)|\(calendar.timeZone.identifier)"
+    }
+
+    /// A date from a template ("EEEdMMMy"): the order and punctuation follow the language.
+    static func format(_ date: Date, _ template: String, locale: Locale, calendar: Calendar) -> String {
+        let k = key(template, locale, calendar)
+        lock.lock()
+        defer { lock.unlock() }
+        let f: DateFormatter
+        if let cached = formatters[k] {
+            f = cached
+        } else {
+            f = DateFormatter()
+            f.locale = locale
+            f.calendar = calendar
+            f.timeZone = calendar.timeZone
+            f.setLocalizedDateFormatFromTemplate(template)
+            if formatters.count > 64 { formatters.removeAll() }
+            formatters[k] = f
+        }
+        return f.string(from: date)
+    }
+
+    static func numeric(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        date.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale, calendar: calendar))
+    }
+
+    static func time(_ date: Date, _ clock: ClockStyle, locale: Locale, calendar: Calendar) -> String {
+        switch clock {
+        case .system: date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar))
+        case .h24: format(date, "Hm", locale: locale, calendar: calendar)
+        case .h12: format(date, "hm", locale: locale, calendar: calendar)
+        }
+    }
+
+    static func relative(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        if Date.now.timeIntervalSince(date) < 60 { return String(localized: "Now") }
+        let k = key("relative", locale, calendar)
+        lock.lock()
+        defer { lock.unlock() }
+        let f: RelativeDateTimeFormatter
+        if let cached = relativeFormatters[k] {
+            f = cached
+        } else {
+            f = RelativeDateTimeFormatter()
+            f.locale = locale
+            f.calendar = calendar
+            f.unitsStyle = .short
+            f.dateTimeStyle = .named
+            relativeFormatters[k] = f
+        }
+        return f.localizedString(for: date, relativeTo: .now)
+    }
+
+    static func join(_ day: String, _ time: String?) -> String {
+        guard let time else { return day }
+        return day + " " + time
     }
 }
 

@@ -231,7 +231,7 @@ struct NotesScreen: View {
                 BidiText(note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
                     .appFont(.headline)
                     .lineLimit(1)
-                Text(note.updatedAt.mailListLabel(locale: settings.locale, calendar: settings.calendar))
+                Text(settings.listDate(note.updatedAt))
                     .font(.system(size: 10)).foregroundStyle(theme.secondaryText.opacity(0.8))
                 Spacer(minLength: 0)
                 if folder.isEmpty && !note.folder.isEmpty {

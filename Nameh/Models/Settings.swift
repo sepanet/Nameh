@@ -103,6 +103,63 @@ enum MacBandColor: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How the mail list shows the day of an e-mail.
+enum ListDateStyle: String, Codable, CaseIterable, Identifiable {
+    /// Today's time, then Yesterday and weekday names for the last week, then the date (like Apple Mail).
+    case smart
+    /// Today's time, day and month this year, the numeric date before that (like Gmail).
+    case compact
+    /// Always the numeric date: 12/03/2026.
+    case numeric
+    /// Always the date with the month's name: 12 Mar 2026.
+    case medium
+    /// Weekday and date: Fri, 12 Mar 2026.
+    case weekday
+    /// How long ago: 5 min. ago, yesterday, 3 days ago; then the date.
+    case relative
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .smart: "Smart (Today, Yesterday, weekday)"
+        case .compact: "Short (day and month)"
+        case .numeric: "Date (numbers)"
+        case .medium: "Date (month name)"
+        case .weekday: "Weekday and date"
+        case .relative: "How long ago"
+        }
+    }
+}
+
+/// When the mail list shows the time of an e-mail.
+enum ListTimeShown: String, Codable, CaseIterable, Identifiable {
+    /// Only for today's e-mails, in place of the date.
+    case today
+    /// After the date of every e-mail.
+    case always
+    case never
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .today: "Today's e-mails only"
+        case .always: "Always, after the date"
+        case .never: "Never"
+        }
+    }
+}
+
+/// 12- or 24-hour clock.
+enum ClockStyle: String, Codable, CaseIterable, Identifiable {
+    case system, h24, h12
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "Like the system"
+        case .h24: "24-hour (14:30)"
+        case .h12: "12-hour (2:30 PM)"
+        }
+    }
+}
+
 /// Where an open e-mail goes after it is deleted, archived or moved.
 enum AfterRemoval: String, Codable, CaseIterable, Identifiable {
     case previous, next, list
@@ -426,6 +483,10 @@ struct SettingsData: Codable, Equatable {
     var hiddenCalendars: [String] = []
     /// Mac: the colour of the band at the top of the window.
     var macBandColor: MacBandColor = .accent
+    /// The mail list's date and time (Settings › Language & region).
+    var listDateStyle: ListDateStyle = .smart
+    var listTimeShown: ListTimeShown = .today
+    var clockStyle: ClockStyle = .system
     /// Microphone in text fields.
     var dictationEnabled = true
     /// Languages the iPhone cannot recognise are sent to an AI speech service.
@@ -546,6 +607,9 @@ extension SettingsData {
         d.workLanguage = c.value(.workLanguage) ?? d.workLanguage
         d.hiddenCalendars = c.value(.hiddenCalendars) ?? d.hiddenCalendars
         d.macBandColor = c.value(.macBandColor) ?? d.macBandColor
+        d.listDateStyle = c.value(.listDateStyle) ?? d.listDateStyle
+        d.listTimeShown = c.value(.listTimeShown) ?? d.listTimeShown
+        d.clockStyle = c.value(.clockStyle) ?? d.clockStyle
         d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
         d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
@@ -695,6 +759,12 @@ final class SettingsStore {
     func format(_ date: Date, date dateStyle: Date.FormatStyle.DateStyle = .abbreviated,
                 time: Date.FormatStyle.TimeStyle = .shortened) -> String {
         date.formatted(Date.FormatStyle(date: dateStyle, time: time, locale: locale, calendar: calendar))
+    }
+
+    /// The day (and time) of an e-mail, note or search hit in a list, as chosen in Settings › Language & region.
+    func listDate(_ date: Date) -> String {
+        date.mailListLabel(locale: locale, calendar: calendar, style: data.listDateStyle,
+                           time: data.listTimeShown, clock: data.clockStyle)
     }
 
     func languageName(_ code: String) -> String {

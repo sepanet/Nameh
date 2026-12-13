@@ -389,7 +389,7 @@ private struct UniversalSearchRow: View {
                 }
                 Spacer(minLength: 8)
                 if let date = hit.date {
-                    Text(date.mailListLabel(locale: settings.locale, calendar: settings.calendar))
+                    Text(settings.listDate(date))
                         .font(.caption2)
                         .foregroundStyle(theme.secondaryText)
                 }

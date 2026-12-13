@@ -125,6 +125,9 @@ struct LanguageSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
 
+    /// Example times for the date format: an hour ago, yesterday, four days, two months and over a year ago.
+    private static let samples: [TimeInterval] = [-3_600, -86_400 - 1_800, -4 * 86_400, -61 * 86_400, -400 * 86_400]
+
     var body: some View {
         @Bindable var s = settings
         Form {
@@ -150,6 +153,35 @@ struct LanguageSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
+            Section {
+                Picker("Date format", selection: $s.data.listDateStyle) {
+                    ForEach(ListDateStyle.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Show the time", selection: $s.data.listTimeShown) {
+                    ForEach(ListTimeShown.allCases) { Text($0.title).tag($0) }
+                }
+                .disabled(settings.data.listDateStyle == .relative && settings.data.listTimeShown != .always)
+                Picker("Clock", selection: $s.data.clockStyle) {
+                    ForEach(ClockStyle.allCases) { Text($0.title).tag($0) }
+                }
+                ForEach(Self.samples, id: \.self) { offset in
+                    let date = Date.now.addingTimeInterval(offset)
+                    LabeledContent {
+                        Text(verbatim: settings.listDate(date))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.text)
+                    } label: {
+                        Text(verbatim: settings.format(date, date: .abbreviated, time: .shortened))
+                            .font(.footnote)
+                            .foregroundStyle(theme.secondaryText)
+                    }
+                }
+            } header: {
+                Text("Dates in lists")
+            } footer: {
+                Text("How the mail list, notes and search results show when something came. The examples on the right show the choice.")
+            }
+            .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .navigationTitle("Language & region")

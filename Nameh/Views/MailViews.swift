@@ -650,26 +650,24 @@ struct MessageListView: View {
     @ViewBuilder
     private func listContent(_ groups: [MessageGroup]) -> some View {
             ForEach(groups) { group in
-                Section {
-                    ForEach(group.threads) { thread in
-                        if thread.messages.count > 1 {
-                            // The group's own row names only the sender; every e-mail of it (the newest too) is listed
-                            // inside, each with its subject, so the count matches what opens.
-                            DisclosureGroup(isExpanded: expansion(of: thread)) {
-                                ForEach(thread.messages) { row($0, inThread: true) }
-                            } label: {
-                                threadHeader(thread)
-                            }
-                            .listRowBackground(theme.surface)
-                        } else {
-                            row(thread.latest)
+                // The title of a group (Today, Yesterday, a sender) is an ordinary row with a thin line, not a section
+                // header: headers that stick to the top got a blurred backing that covered the e-mails under it.
+                if !group.title.isEmpty {
+                    GroupTitleRow(title: group.title, first: group.id == groups.first?.id)
+                        .id("group|" + group.id)
+                }
+                ForEach(group.threads) { thread in
+                    if thread.messages.count > 1 {
+                        // The group's own row names only the sender; every e-mail of it (the newest too) is listed
+                        // inside, each with its subject, so the count matches what opens.
+                        DisclosureGroup(isExpanded: expansion(of: thread)) {
+                            ForEach(thread.messages) { row($0, inThread: true) }
+                        } label: {
+                            threadHeader(thread)
                         }
-                    }
-                } header: {
-                    if !group.title.isEmpty {
-                        Text(verbatim: group.title)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(theme.secondaryText)
+                        .listRowBackground(theme.surface)
+                    } else {
+                        row(thread.latest)
                     }
                 }
             }
@@ -732,6 +730,7 @@ struct MessageListView: View {
         .listStyle(.plain)
         // Mac: the card around the list colours the bar above it.
         .themedList(theme, bars: !Platform.isMac)
+        .macNoScrollEdgeEffect()
         .overlay {
             if isEmpty {
                 if accounts.isEmpty {
@@ -761,6 +760,7 @@ struct MessageListView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                if Platform.isMac { macHeader }
                 if Platform.isMac && !selecting {
                     MacListSearchField(text: Binding(get: { search }, set: setSearch))
                 }
@@ -803,10 +803,13 @@ struct MessageListView: View {
         // Like search: when the filter finds little, older mail is fetched from the server.
         .task(id: advanced) { await loadForFilter() }
         .navigationTitle(title)
+        // Mac: the title and buttons sit inside the white card (macHeader), which then starts as high as the e-mail beside it.
+        .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
         // While picking, the arrow in the top bar leaves the selection (the way back to the folders is hidden).
         .navigationBarBackButtonHidden(selecting)
         .toolbar {
-            if selecting {
+            // Mac: these are in macHeader.
+            if !Platform.isMac && selecting {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { done() } label: {
                         HStack(spacing: 6) {
@@ -819,7 +822,7 @@ struct MessageListView: View {
                     .accessibilityValue(Text("\(picked.count) selected"))
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) { selectionActions }
-            } else {
+            } else if !Platform.isMac {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     viewMenu
                     if !Platform.isMac {
@@ -867,6 +870,64 @@ struct MessageListView: View {
         .sheet(isPresented: $addingAccount) {
             AccountSetupView().environment(\.theme, theme).appObjects()
         }
+    }
+
+    // MARK: Mac header
+
+    /// Mac: the folder's name with the view, filter and select buttons on the other side, inside the list's card.
+    private var macHeader: some View {
+        HStack(spacing: 4) {
+            if selecting {
+                Button { done() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.backward")
+                        Text(picked.count, format: .number).monospacedDigit()
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(Text("End selection"))
+                .accessibilityValue(Text("\(picked.count) selected"))
+                Spacer(minLength: 8)
+                HStack(spacing: 14) { selectionActions }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .padding(.trailing, 6)
+            } else {
+                title
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 8)
+                viewMenu
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .frame(width: 30, height: 28)
+                Button { showFilter = true } label: {
+                    Image(systemName: advanced.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        .frame(width: 30, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("Filter"))
+                .help(Text("Filter"))
+                Button { startSelecting(nil) } label: {
+                    Image(systemName: "checkmark.circle")
+                        .frame(width: 30, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("Select"))
+                .help(Text("Select"))
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 16, weight: .medium))
+        .foregroundStyle(theme.accent)
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
     }
 
     // MARK: Selection (like Gmail)
@@ -1317,7 +1378,7 @@ struct MessageRow: View {
                     if message.isFlagged {
                         Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange)
                     }
-                    Text(message.date.mailListLabel(locale: settings.locale, calendar: settings.calendar))
+                    Text(settings.listDate(message.date))
                         .font(.caption)
                         .foregroundStyle(theme.secondaryText)
                 }
@@ -1462,6 +1523,33 @@ private struct SystemMailSearch: ViewModifier {
 }
 
 /// Mac: the list's own search field (it never dims the list), with the last searches behind the clock.
+/// The title of a group in the mail list (Today, Yesterday, a sender): small text and a thin line, no colour of its own.
+struct GroupTitleRow: View {
+    let title: String
+    var first = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.secondaryText)
+                .lineLimit(1)
+                .layoutPriority(1)
+            Rectangle()
+                .fill(theme.separator)
+                .frame(height: 1)
+        }
+        .padding(.top, first ? 2 : 10)
+        .padding(.bottom, 0)
+        .accessibilityAddTraits(.isHeader)
+        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+        .listRowBackground(theme.surface)
+        .listRowSeparator(.hidden)
+        .selectionDisabled()
+    }
+}
+
 struct MacListSearchField: View {
     @Binding var text: String
     @AppStorage("search.history") private var historyRaw = ""
