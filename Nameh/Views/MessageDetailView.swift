@@ -565,19 +565,7 @@ struct MessageDetailView: View {
     @ViewBuilder
     private var attachments: some View {
         if let files = mail.attachments[message.uid], !files.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Attachments").font(.footnote.weight(.semibold)).foregroundStyle(theme.secondaryText)
-                ForEach(files) { file in
-                    if let url = file.fileURL {
-                        ShareLink(item: url) {
-                            Label(file.filename, systemImage: "paperclip")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                                .background(theme.surface, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                    }
-                }
-            }
+            AttachmentList(files: files)
         }
     }
 
