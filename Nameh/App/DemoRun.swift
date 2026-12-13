@@ -320,7 +320,9 @@ extension DemoRun {
         AISetupCenter.present(guide: AIGuide.all.first { $0.id == "openai" })
         await step("p15-ai-guide-openai")
         AISetupCenter.dismiss()
-        try? await Task.sleep(for: .seconds(1.5))
+        // The tour ended on another tab: back to the e-mail list.
+        CommandCenter.shared.send(.goMail)
+        try? await Task.sleep(for: .seconds(2))
         // Picking e-mails like Gmail: the count and the actions in the top bar, "Select all" under it.
         NotificationCenter.default.post(name: selectSome, object: nil)
         await step("p16-select")
