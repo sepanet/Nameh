@@ -67,6 +67,8 @@ final class MemoryService {
     private(set) var running = false
     /// New suggestions found by the last review (nil while none ran or after the note was closed).
     var lastFound: Int?
+    /// The suggestion opened from the task list (its preview sheet).
+    var previewing: TaskSuggestion?
     private var settings: SettingsStore { .shared }
 
     private var fileURL: URL {
@@ -95,7 +97,9 @@ final class MemoryService {
     /// Suggestions the user has not looked at yet (for the note shown when the app opens).
     func pendingCount(context: ModelContext) -> Int {
         guard settings.data.memoryEnabled else { return 0 }
-        return state.suggestions.count
+        // Those put away with "Hide all" are not announced again.
+        let hidden = SuggestionVisibility.ids(UserDefaults.standard.string(forKey: SuggestionVisibility.key) ?? "")
+        return state.suggestions.filter { !hidden.contains($0.id) }.count
     }
 
     func update(_ item: MemoryItem) {
@@ -134,13 +138,20 @@ final class MemoryService {
         save()
     }
 
+    /// Adds the suggestion as a task, as it is or as edited in its preview (same id).
     func accept(_ suggestion: TaskSuggestion, context: ModelContext) {
-        let task = TaskItem(title: suggestion.title, notes: suggestion.notes, dueDate: suggestion.due,
+        let title = suggestion.title.trimmed
+        guard !title.isEmpty else { return }
+        let task = TaskItem(title: title, notes: suggestion.notes, dueDate: suggestion.due,
                             sourceMessageUID: suggestion.emailUID, sourceSubject: suggestion.emailSubject)
         context.insert(task)
         try? context.save()
+        // The title the AI wrote is remembered too, so an edited suggestion does not come back.
+        if let original = state.suggestions.first(where: { $0.id == suggestion.id }), original.title != suggestion.title {
+            remember(original.title)
+        }
         state.suggestions.removeAll { $0.id == suggestion.id }
-        remember(suggestion.title)
+        remember(title)
         save()
     }
 

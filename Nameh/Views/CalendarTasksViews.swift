@@ -852,6 +852,12 @@ struct TasksScreen: View {
         return a.heat > b.heat
     }
 
+    @AppStorage(SuggestionVisibility.key) private var hiddenSuggestionsRaw = ""
+    private var hiddenSuggestions: Int {
+        let hidden = SuggestionVisibility.ids(hiddenSuggestionsRaw)
+        return MemoryService.shared.suggestions.filter { hidden.contains($0.id) }.count
+    }
+
     var body: some View {
         @Bindable var s = settings
         NavigationStack {
@@ -959,6 +965,14 @@ struct TasksScreen: View {
                                     Task { await MemoryService.shared.run(context: context, calendar: calendar, force: true) }
                                 } label: { Label("Suggest tasks", systemImage: "sparkles") }
                                 .disabled(MemoryService.shared.running)
+                                // Brings back the suggestions put away with "Hide all".
+                                if hiddenSuggestions > 0 {
+                                    Button {
+                                        withAnimation { SuggestionVisibility.showAll(); hiddenSuggestionsRaw = "" }
+                                    } label: {
+                                        Label("Show AI suggestions (\(hiddenSuggestions))", systemImage: "eye")
+                                    }
+                                }
                             }
                             Button { showBarSettings = true } label: { Label("Floating bar…", systemImage: "capsule") }
                             Button { withAnimation { editMode = .active; selection = [] } } label: {
@@ -993,6 +1007,7 @@ struct TasksScreen: View {
                 }
             }
             .toolbar(editMode.isEditing ? .hidden : .automatic, for: .tabBar)
+            .suggestionPreviews()
             .sheet(item: $editing) { TaskEditorSheet(draft: $0) }
             .sheet(item: $reporting) { prefill in
                 ReportEntrySheet(prefill: prefill)

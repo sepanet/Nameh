@@ -19,35 +19,11 @@ struct DictionaryLookupView: View {
 
     private var language: String { request.term.dominantLanguageCode ?? (request.term.isRTL ? "fa" : "en") }
 
-    /// Every enabled dictionary (for lookups by id).
-    private var allSources: [DictionarySource] { settings.data.dictionarySources.filter(\.enabled) }
-
-    /// Shown as chips: the dictionaries for the word's language, then universal ones;
-    /// the one used last for this language comes first.
+    /// Sources for the detected language first, then universal ones.
     private var sources: [DictionarySource] {
-        let fits = allSources.filter { Self.fits($0, language) }
-        let last = Self.lastUsed(for: language)
-        let ordered = fits.filter { $0.language != "*" } + fits.filter { $0.language == "*" }
-        guard let last, let i = ordered.firstIndex(where: { $0.id == last }) else { return ordered }
-        var list = ordered
-        list.insert(list.remove(at: i), at: 0)
-        return list
-    }
-
-    /// Dictionaries for other languages, behind “More”.
-    private var otherSources: [DictionarySource] { allSources.filter { !Self.fits($0, language) } }
-
-    private static func fits(_ source: DictionarySource, _ language: String) -> Bool {
-        let code = source.language.lowercased()
-        return code == "*" || code.isEmpty || language.lowercased().hasPrefix(code) || code.hasPrefix(language.lowercased())
-    }
-
-    private static func lastUsed(for language: String) -> UUID? {
-        UserDefaults.standard.string(forKey: "dictionary.last.\(language)").flatMap(UUID.init(uuidString:))
-    }
-
-    private func remember(_ id: UUID) {
-        UserDefaults.standard.set(id.uuidString, forKey: "dictionary.last.\(language)")
+        let enabled = settings.data.dictionarySources.filter(\.enabled)
+        let matching = enabled.filter { $0.language.hasPrefix(language) }
+        return matching + enabled.filter { !$0.language.hasPrefix(language) }
     }
 
     /// Text already in the target language is translated into the UI language (or English) instead.
@@ -82,7 +58,7 @@ struct DictionaryLookupView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { SpeechReader.shared.speak(request.term) } label: { Image(systemName: "speaker.wave.2") }
                         .accessibilityLabel(Text("Speak"))
-                    if case .source(let id) = tab, let source = allSources.first(where: { $0.id == id }),
+                    if case .source(let id) = tab, let source = sources.first(where: { $0.id == id }),
                        let url = source.url(for: request.term) {
                         Link(destination: url) { Image(systemName: "safari") }
                             .accessibilityLabel(Text("Open in Safari"))
@@ -116,27 +92,6 @@ struct DictionaryLookupView: View {
                 if hasSystemDefinition {
                     chip(Text("iOS Dictionary"), icon: "character.book.closed", tab: .system)
                 }
-                // A dictionary of another language picked from “More” stays visible as a chip.
-                if case .source(let id) = tab, let picked = otherSources.first(where: { $0.id == id }) {
-                    chip(Text(verbatim: picked.name), icon: "book", tab: .source(picked.id))
-                }
-                if !otherSources.isEmpty {
-                    Menu {
-                        ForEach(otherSources) { source in
-                            Button { tab = .source(source.id) } label: {
-                                Text(verbatim: "\(source.name) · \(source.language.uppercased())")
-                            }
-                        }
-                        Divider()
-                        Button { showSettings = true } label: { Label("Edit dictionaries…", systemImage: "slider.horizontal.3") }
-                    } label: {
-                        Label("More", systemImage: "ellipsis.circle")
-                            .font(.subheadline)
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .foregroundStyle(theme.text)
-                            .background(theme.background, in: Capsule())
-                    }
-                }
             }
         }
     }
@@ -145,7 +100,6 @@ struct DictionaryLookupView: View {
         let selected = tab == target
         return Button {
             tab = target
-            if case .source(let id) = target, sources.contains(where: { $0.id == id }) { remember(id) }
             if target == .ai, request.mode == .dictionary, aiText == nil, !aiLoading { Task { await runAI() } }
         } label: {
             Label { label } icon: { Image(systemName: icon) }
@@ -174,7 +128,7 @@ struct DictionaryLookupView: View {
                 .padding()
             }
         case .source(let id):
-            if let source = allSources.first(where: { $0.id == id }), let url = source.url(for: request.term) {
+            if let source = sources.first(where: { $0.id == id }), let url = source.url(for: request.term) {
                 WebView(url: url, isLoading: $webLoading)
                     .overlay(alignment: .top) { if webLoading { ProgressView().padding() } }
             } else {

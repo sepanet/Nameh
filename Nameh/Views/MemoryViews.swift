@@ -138,6 +138,8 @@ private struct MemoryItemEditor: View {
 
 /// The AI's task suggestions, at the top of the task list.
 struct TaskSuggestionsSection: View {
+    /// In the task list "Hide all" puts the suggestions away; the sheet opened from the note shows them all.
+    var hideable = true
     @Environment(\.modelContext) private var context
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
@@ -188,9 +190,9 @@ struct TaskSuggestionsSection: View {
             }
             .listRowBackground(theme.surface)
         }
-        if !memory.suggestions.isEmpty {
+        if !shown.isEmpty {
             Section {
-                ForEach(memory.suggestions) { s in
+                ForEach(shown) { s in
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             BidiText(s.title).appFont(.body, weight: .medium)
@@ -209,7 +211,10 @@ struct TaskSuggestionsSection: View {
                                 .buttonStyle(.borderless)
                             }
                         }
-                        Spacer(minLength: 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        // A tap opens the suggestion: read it in full, change it, then add it (or not).
+                        .onTapGesture { memory.previewing = s }
                         Button { withAnimation { memory.accept(s, context: context) } } label: {
                             Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(theme.accent)
                         }
@@ -222,12 +227,154 @@ struct TaskSuggestionsSection: View {
                         .accessibilityLabel(Text("Dismiss"))
                     }
                     .selectionDisabled()
+                    .accessibilityAction(named: Text("Open")) { memory.previewing = s }
                 }
             } header: {
-                Label("Suggested by AI", systemImage: "sparkles")
+                HStack {
+                    Label("Suggested by AI", systemImage: "sparkles")
+                    Spacer()
+                    if hideable {
+                        // Puts the whole list away; "Show AI suggestions" in the ⋯ menu brings it back.
+                        Button {
+                            withAnimation { SuggestionVisibility.hide(shown.map(\.id)) }
+                        } label: {
+                            Label("Hide all", systemImage: "eye.slash").font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.borderless)
+                        .textCase(nil)
+                        .accessibilityHint(Text("The suggestions can be shown again from the More menu."))
+                    }
+                }
             }
             .listRowBackground(theme.accent.opacity(0.07))
         }
+    }
+
+    @AppStorage(SuggestionVisibility.key) private var hiddenRaw = ""
+
+    /// Hidden ones stay out of the task list; new suggestions show again.
+    private var shown: [TaskSuggestion] {
+        guard hideable else { return memory.suggestions }
+        let hidden = SuggestionVisibility.ids(hiddenRaw)
+        return memory.suggestions.filter { !hidden.contains($0.id) }
+    }
+}
+
+extension View {
+    /// The preview of a task suggestion tapped in the list (on the list's screen, not inside the list).
+    func suggestionPreviews() -> some View { modifier(SuggestionPreviewHost()) }
+}
+
+private struct SuggestionPreviewHost: ViewModifier {
+    @Environment(\.theme) private var theme
+    @Environment(SettingsStore.self) private var settings
+
+    func body(content: Content) -> some View {
+        content.sheet(item: Bindable(MemoryService.shared).previewing) { s in
+            SuggestionPreview(suggestion: s)
+                .environment(\.theme, theme)
+                .environment(settings)
+        }
+    }
+}
+
+/// Suggestions put away with "Hide all" (on this device), until "Show AI suggestions" brings them back.
+@MainActor
+enum SuggestionVisibility {
+    static let key = "tasks.hiddenSuggestions"
+
+    static func ids(_ raw: String) -> Set<UUID> {
+        Set(raw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+    }
+
+    static func hide(_ list: [UUID]) {
+        let current = ids(UserDefaults.standard.string(forKey: key) ?? "")
+        // Only suggestions that still exist are kept, so the list does not grow.
+        let open = Set(MemoryService.shared.suggestions.map(\.id))
+        let all = current.union(list).intersection(open)
+        UserDefaults.standard.set(all.map(\.uuidString).sorted().joined(separator: ","), forKey: key)
+    }
+
+    static func showAll() { UserDefaults.standard.set("", forKey: key) }
+}
+
+/// One suggestion opened from the list: read in full, changed if needed, then added as a task or dismissed.
+struct SuggestionPreview: View {
+    @State private var draft: TaskSuggestion
+    @State private var hasDue: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @Environment(\.theme) private var theme
+    @Environment(SettingsStore.self) private var settings
+    private let original: TaskSuggestion
+
+    init(suggestion: TaskSuggestion) {
+        original = suggestion
+        _draft = State(initialValue: suggestion)
+        _hasDue = State(initialValue: suggestion.due != nil)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Title", text: $draft.title, axis: .vertical)
+                        .appFont(.body, weight: .semibold)
+                        .lineLimit(1...4)
+                    TextField("Notes", text: $draft.notes, axis: .vertical)
+                        .lineLimit(3...12)
+                } footer: {
+                    Text("Suggested by AI. Change anything before you add it.")
+                }
+                Section {
+                    Toggle(isOn: $hasDue.animation()) { Label("Due date", systemImage: "calendar") }
+                    if hasDue {
+                        DatePicker("Due", selection: Binding(get: { draft.due ?? .now }, set: { draft.due = $0 }))
+                            .labelsHidden()
+                    }
+                }
+                if let uid = draft.emailUID {
+                    Section {
+                        Button {
+                            dismiss()
+                            if let url = URL(string: DeepLink.mail(uid, subject: draft.emailSubject)) { NotificationRouter.shared.open(url) }
+                        } label: {
+                            Label(draft.emailSubject ?? String(localized: "E-mail"), systemImage: "envelope").lineLimit(2)
+                        }
+                    } header: {
+                        Text("From the e-mail")
+                    }
+                }
+                Section {
+                    Button {
+                        var task = draft
+                        task.due = hasDue ? (draft.due ?? .now) : nil
+                        MemoryService.shared.accept(task, context: context)
+                        dismiss()
+                    } label: {
+                        Label("Add task", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(draft.title.trimmed.isEmpty)
+                    .listRowBackground(Color.clear)
+                    Button(role: .destructive) {
+                        MemoryService.shared.dismiss(original)
+                        dismiss()
+                    } label: {
+                        Label("Dismiss suggestion", systemImage: "xmark.circle").frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(theme.background.ignoresSafeArea())
+            .navigationTitle("Suggestion")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -268,8 +415,9 @@ struct SuggestionsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List { TaskSuggestionsSection() }
+            List { TaskSuggestionsSection(hideable: false) }
                 .themedList(theme)
+                .suggestionPreviews()
                 .navigationTitle("For your day")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

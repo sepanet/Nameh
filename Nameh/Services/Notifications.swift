@@ -330,27 +330,35 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     // MARK: Delegate
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        // New mail is already on screen while the app is open (live updates); keep it in Notification Center only.
-        if notification.request.content.userInfo["kind"] as? String == "mail" {
-            return await MainActor.run { Self.appInFront } ? [.list] : [.banner, .list, .sound]
+    // The completion-handler forms, answered on the main thread: with the `async` forms iOS answered from a
+    // background thread after a tap on a notification, and UIKit stops the app for that (12.3).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let isMail = notification.request.content.userInfo["kind"] as? String == "mail"
+        DispatchQueue.main.async {
+            // New mail is already on screen while the app is open (live updates); keep it in Notification Center only.
+            let inFront = MainActor.assumeIsolated { Self.appInFront }
+            completionHandler(isMail && inFront ? [.list] : [.banner, .list, .sound])
         }
-        return [.banner, .list, .sound]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
         let kind = info["kind"] as? String
         let uid = info["uid"] as? String
         let taskID = (info["id"] as? String).flatMap(UUID.init(uuidString:))
-        await MainActor.run {
-            let router = NotificationRouter.shared
-            switch kind {
-            case "task": router.taskID = taskID; router.tabSection = "tasks"; router.tab = .tasks
-            case "suggestion": router.tab = .tasks; router.openSuggestions = true
-            case "event": router.tab = .calendar
-            default: router.keepMailbox = uid != nil; router.tab = .mail; router.messageUID = uid
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                let router = NotificationRouter.shared
+                switch kind {
+                case "task": router.taskID = taskID; router.tabSection = "tasks"; router.tab = .tasks
+                case "suggestion": router.tab = .tasks; router.openSuggestions = true
+                case "event": router.tab = .calendar
+                default: router.keepMailbox = uid != nil; router.tab = .mail; router.messageUID = uid
+                }
             }
+            completionHandler()
         }
     }
 }

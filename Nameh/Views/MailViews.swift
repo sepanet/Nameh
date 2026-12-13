@@ -643,10 +643,12 @@ struct MessageListView: View {
                 Section {
                     ForEach(group.threads) { thread in
                         if thread.messages.count > 1 {
-                            DisclosureGroup {
-                                ForEach(thread.messages.dropFirst()) { row($0, inThread: true) }
+                            // The group's own row names only the sender; every e-mail of it (the newest too) is listed
+                            // inside, each with its subject, so the count matches what opens.
+                            DisclosureGroup(isExpanded: expansion(of: thread)) {
+                                ForEach(thread.messages) { row($0, inThread: true) }
                             } label: {
-                                row(thread.latest, threadCount: thread.messages.count, members: thread.messages)
+                                threadHeader(thread)
                             }
                             .listRowBackground(theme.surface)
                         } else {
@@ -691,6 +693,8 @@ struct MessageListView: View {
             .onReceive(NotificationCenter.default.publisher(for: Self.reveal)) { note in
                 guard let uid = note.userInfo?["uid"] as? String,
                       let thread = groups.flatMap(\.threads).first(where: { $0.messages.contains { $0.uid == uid } }) else { return }
+                // Inside a conversation: it opens, so the e-mail can be seen.
+                if thread.messages.count > 1 { openThreads.insert(thread.id) }
                 withAnimation { proxy.scrollTo(thread.id, anchor: .center) }
             }
             #if NAMEH_DEMO
@@ -963,6 +967,75 @@ struct MessageListView: View {
             Image(systemName: "rectangle.grid.1x2")
         }
         .accessibilityLabel(Text("View options"))
+    }
+
+    // MARK: Conversations
+
+    /// Conversations opened in the list (by the id of their newest e-mail).
+    @State private var openThreads: Set<String> = []
+
+    private func expansion(of thread: Conversation) -> Binding<Bool> {
+        Binding {
+            openThreads.contains(thread.id)
+        } set: { open in
+            if open { openThreads.insert(thread.id) } else { openThreads.remove(thread.id) }
+        }
+    }
+
+    /// The row of a conversation: who wrote it and how many e-mails it holds; a tap opens or closes it.
+    private func threadHeader(_ thread: Conversation) -> some View {
+        let latest = thread.latest
+        var seen = Set<String>()
+        let names = thread.messages.map(\.senderDisplay).filter { seen.insert($0).inserted }
+        let unread = thread.messages.contains { !$0.isRead }
+        let isPicked = selecting && thread.messages.allSatisfy { picked.contains($0) }
+        return HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                if isPicked {
+                    Circle().fill(theme.accent)
+                        .overlay { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white) }
+                } else {
+                    Avatar(name: latest.senderDisplay, email: latest.fromAddress, size: 42)
+                        .overlay(alignment: .topLeading) {
+                            if unread {
+                                Circle().fill(theme.accent)
+                                    .frame(width: 11, height: 11)
+                                    .overlay(Circle().stroke(theme.surface, lineWidth: 2))
+                                    .offset(x: -3, y: -3)
+                            }
+                        }
+                        .overlay { if selecting { Circle().stroke(theme.accent.opacity(0.55), lineWidth: 2) } }
+                }
+            }
+            .frame(width: 42, height: 42)
+            .contentShape(Circle())
+            .onTapGesture { if selecting { toggle(thread.messages) } else { startSelecting(latest); picked.formUnion(thread.messages) } }
+            .onLongPressGesture(minimumDuration: 0.3) {
+                if selecting { toggle(thread.messages) } else { startSelecting(latest); picked.formUnion(thread.messages) }
+            }
+            Text(verbatim: names.prefix(3).joined(separator: ", "))
+                .appFont(.headline, weight: unread ? .semibold : .regular)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(thread.messages.count, format: .number)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(theme.accent.opacity(0.15), in: Capsule())
+                .foregroundStyle(theme.accent)
+                .accessibilityLabel(Text("\(thread.messages.count) messages"))
+        }
+        .foregroundStyle(theme.text)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.snappy(duration: 0.25)) { expansion(of: thread).wrappedValue.toggle() } }
+        .overlay(alignment: .leading) {
+            if accounts.count > 1, let color = accountColors[latest.accountID] {
+                Capsule().fill(color).frame(width: 3).padding(.vertical, 4).offset(x: -10)
+            }
+        }
+        .selectionDisabled()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 
     /// Mac: the e-mail in a window of its own.
