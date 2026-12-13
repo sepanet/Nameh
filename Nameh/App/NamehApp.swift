@@ -12,11 +12,7 @@ struct NamehApp: App {
     private let container: ModelContainer
 
     init() {
-        do {
-            container = try ModelContainer(for: MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self, Note.self, JournalEntry.self)
-        } catch {
-            fatalError("Could not open the database: \(error)")
-        }
+        container = Self.openDatabase()
         #if NAMEH_DEMO
         if DemoRun.preparing { DemoRun.seed(container) }
         #endif
@@ -24,6 +20,28 @@ struct NamehApp: App {
         CrashReports.shared.start()
         Self.styleNavigationTitles(language: SettingsStore.shared.uiLanguageCode)
     }
+
+    /// The database on the device. iCloud sync is Nameh's own (CloudSync, CKSyncEngine), so SwiftData must not mirror
+    /// the store to CloudKit itself: with the iCloud entitlement its default is `.automatic`, which refuses models with
+    /// unique attributes and made every launch of 12.1 crash. If the store still cannot be opened, the app starts with
+    /// an empty in-memory store and says so, instead of quitting; nothing on the device is deleted.
+    private static func openDatabase() -> ModelContainer {
+        let schema = Schema([MailAccount.self, MailMessage.self, MailComment.self, TaskItem.self, Note.self, JournalEntry.self])
+        do {
+            return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, cloudKitDatabase: .none))
+        } catch {
+            databaseError = String(describing: error)
+            do {
+                return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: true,
+                                                                                         cloudKitDatabase: .none))
+            } catch {
+                fatalError("Could not open the database: \(error)")
+            }
+        }
+    }
+
+    /// Set when the database could not be opened; the app then runs on an empty temporary store.
+    nonisolated(unsafe) static var databaseError: String?
 
     /// Persian and Arabic titles use Vazirmatn instead of the system's Arabic font.
     static func styleNavigationTitles(language: String) {
@@ -441,6 +459,17 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.3), value: mail.undoBanner?.id)
+        .safeAreaInset(edge: .top) {
+            if NamehApp.databaseError != nil {
+                Label("Nameh could not open its data on this device and is running with an empty, temporary store. Nothing was deleted. Please restart the app; if this stays, send the developer a crash report from Settings › Help.",
+                      systemImage: "exclamationmark.octagon.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.red)
+            }
+        }
         .modifier(SuggestionsNoteModifier(theme: theme))
         // The first start (terms, first account, tour) and the tour when it is replayed: over everything else.
         .overlay {

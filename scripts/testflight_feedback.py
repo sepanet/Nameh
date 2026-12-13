@@ -71,5 +71,22 @@ for s in shots:
                  f"{(a.get('comment') or '').strip() or '(no comment)'} ({count} screenshot(s))")
 
 (out / "feedback.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+# With SUMMARY=1: a short technical summary of each crash in the log (no comments, names, devices or user paths),
+# for when the artifact cannot be downloaded.
+if os.environ.get("SUMMARY") == "1":
+    import re
+    keep = re.compile(r"^(Version:|OS Version:|Exception Type:|Exception Codes:|Termination Reason:|Crashed Thread:)|Fatal error|"
+                      r"Could not open|_assertionFailure|NSInvalidArgument|reason:", re.I)
+    for f in sorted((out / "crashes").glob("*.txt"))[:8]:
+        text = f.read_text(encoding="utf-8")
+        body = text.split("\n\n", 1)[-1]
+        picked = [l.strip()[:400] for l in body.splitlines() if keep.search(l)][:12]
+        # The first frames of the crashed thread.
+        m = re.search(r"Thread \d+ Crashed:?\n((?:.*\n){1,14})", body)
+        frames = [l.strip()[:200] for l in (m.group(1).splitlines() if m else [])]
+        print("----", f.name[:19])
+        for l in picked + frames:
+            print("  ", re.sub(r"/Users/[^/]+/", "/Users/…/", l))
 # Only counts in the log: the repository (and its logs) are public.
 print(f"{len(crashes)} crash report(s), {len(shots)} screenshot feedback item(s).")

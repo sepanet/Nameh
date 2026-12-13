@@ -4,6 +4,11 @@ name: TestFlight feedback
 
 on:
   workflow_dispatch:
+    inputs:
+      summary:
+        description: "Print a short technical summary of each crash in the log"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           BUNDLE_ID: app.nameh.ios
+          SUMMARY: ${{ inputs.summary && '1' || '0' }}
         run: python scripts/testflight_feedback.py
       - uses: actions/upload-artifact@v4
         with:
