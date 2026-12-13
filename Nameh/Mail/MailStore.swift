@@ -588,16 +588,14 @@ final class MailStore {
             self.pending.removeValue(forKey: id)
             if self.undoBanner?.id == id { self.undoBanner = nil }
             do {
-                try await self.send(message, accountID: accountID)
+                try await Outbox.shared.send(message, accountID: accountID)
             } catch {
-                self.undoBanner = UndoBanner(id: UUID(), title: String(localized: "Sending failed: \(error.localizedDescription)"),
-                                             deadline: .now.addingTimeInterval(15), actionTitle: String(localized: "Edit")) { [weak self] in
-                    self?.reopenCompose = reopen
-                }
+                self.sendFailed(error)
             }
         }
-        pending[id] = PendingChange(finish: { [weak self] in
-            Task { try? await self?.send(message, accountID: accountID) }
+        pending[id] = PendingChange(finish: {
+            // Leaving the app: it goes out now, and stays in the outbox if that fails.
+            Task { try? await Outbox.shared.send(message, accountID: accountID) }
         }, task: task)
         undoBanner = UndoBanner(id: id, title: String(localized: "Sending…"), deadline: .now.addingTimeInterval(TimeInterval(delay))) { [weak self] in
             guard let self, let change = self.pending.removeValue(forKey: id) else { return }
@@ -606,6 +604,16 @@ final class MailStore {
         }
     }
 
+    /// A message could not be sent: it waits in the outbox; the bar says why and opens the outbox.
+    func sendFailed(_ error: Error) {
+        undoBanner = UndoBanner(id: UUID(),
+                                title: String(localized: "Not sent: \(error.localizedDescription) It is waiting in the Outbox."),
+                                deadline: .now.addingTimeInterval(20), actionTitle: String(localized: "Outbox")) {
+            NotificationRouter.shared.showOutbox = true
+        }
+    }
+
+    /// Sends right away, without the outbox (meeting answers; the composer goes through `Outbox`).
     func send(_ message: OutgoingMessage, accountID: UUID) async throws {
         guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
         try await provider.send(message)

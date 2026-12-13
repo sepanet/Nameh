@@ -74,6 +74,8 @@ final class NotificationRouter {
     var mailSearch: String?
     /// iPhone and iPad: open the search over everything.
     var showUniversalSearch = false
+    /// Show the e-mails that are waiting to be sent.
+    var showOutbox = false
 
     /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
     /// Returns false for any other URL.

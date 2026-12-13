@@ -60,7 +60,7 @@ struct BackupSettingsView: View {
             } header: {
                 Text("Create a backup")
             } footer: {
-                Text("Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe.")
+                Text("Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory, unsent e-mails in the Outbox and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe.")
             }
             .listRowBackground(theme.surface)
 
@@ -496,6 +496,9 @@ private struct RestoreSheet: View {
                     Toggle(isOn: $options.reports) { Text("Reports (\(file.journal?.count ?? 0))") }
                     Toggle(isOn: $options.messages) { Text("E-mails with notes, translations or summaries (\(file.messages.count))") }
                     Toggle(isOn: $options.chats) { Text("Assistant chats (\(file.chats.count))") }
+                    if let waiting = file.outbox, !waiting.isEmpty {
+                        Toggle(isOn: $options.outbox) { Text("Unsent e-mails in the Outbox (\(waiting.count))") }
+                    }
                     if let memory = file.memory {
                         Toggle(isOn: $options.memory) { Text("AI memory (\(memory.items.count + memory.suggestions.count))") }
                     }

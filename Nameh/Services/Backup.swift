@@ -38,6 +38,8 @@ struct BackupFile: Codable {
     var memory: MemoryState? = nil
     /// Report timers that were running (not logged as an entry yet).
     var timers: [ReportTimer]? = nil
+    /// E-mails that were waiting in the outbox (not sent yet).
+    var outbox: [Outbox.Item]? = nil
     /// Passwords and API keys; only written into password-protected backups.
     var secrets: [String: String]?
 
@@ -276,6 +278,7 @@ final class BackupService {
         }
         file.memory = MemoryService.shared.state
         file.timers = ReportTimers.shared.running
+        file.outbox = Outbox.shared.items.isEmpty ? nil : Outbox.shared.items
         // When something new is stored on the device, it is added here and in `restore` (see CLAUDE.md).
         return file
     }
@@ -405,6 +408,7 @@ final class BackupService {
         var messages = true
         var chats = true
         var memory = true
+        var outbox = true
     }
 
     /// Adds what is missing and updates what exists; nothing on the device is deleted.
@@ -507,6 +511,11 @@ final class BackupService {
             for t in file.timers ?? [] {
                 ReportTimers.shared.restore(t, colorHex: SettingsStore.shared.journalCategory(t.categoryID).colorHex)
             }
+        }
+
+        if options.outbox, let waiting = file.outbox, !waiting.isEmpty {
+            // Added, not sent by itself: the user decides in the outbox (they may have been sent elsewhere since).
+            Outbox.shared.restore(waiting.map { var item = $0; item.attempts = max(item.attempts, Outbox.automaticAttempts); return item })
         }
 
         if options.messages {

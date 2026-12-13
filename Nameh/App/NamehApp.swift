@@ -110,6 +110,8 @@ struct NamehApp: App {
                 }
                 mail.attach(container.mainContext)
                 mail.startLiveUpdates()
+                // What could not be sent goes out again.
+                Outbox.shared.start(mail: mail)
                 Trash.purge(container.mainContext)
                 // iCloud (Apple's service; Nameh has no server): the Drive folder for backups, and sync when it is on.
                 CloudDrive.shared.start()
@@ -143,6 +145,7 @@ struct NamehApp: App {
     /// New mail check while the app is in the background.
     @MainActor private func backgroundCheck() async {
         mail.attach(container.mainContext)
+        Outbox.shared.start(mail: mail)
         await NotificationService.shared.refreshStatus()
         await mail.refreshAll()
         await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
@@ -449,6 +452,12 @@ struct RootView: View {
                 .environment(\.calendar, settings.calendar)
                 .environment(settings)
                 .environment(lookup)
+        }
+        .sheet(isPresented: Bindable(router).showOutbox) {
+            OutboxView()
+                .environment(\.theme, theme)
+                .environment(settings)
+                .environment(mail)
         }
         .sheet(isPresented: Bindable(router).showUniversalSearch) {
             UniversalSearchSheet(text: UniversalSearch.consumePending())

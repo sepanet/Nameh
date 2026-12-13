@@ -163,6 +163,24 @@ struct MailboxSidebar: View {
             Section {
                 Label("All Inboxes", systemImage: "tray.2").tag(MailboxSelection.allInboxes)
                 Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
+                if !Outbox.shared.items.isEmpty {
+                    // E-mails waiting to be sent (they could not go out yet).
+                    Button { NotificationRouter.shared.showOutbox = true } label: {
+                        HStack {
+                            Label("Outbox", systemImage: "tray.and.arrow.up")
+                            Spacer()
+                            let failed = Outbox.shared.failedCount
+                            Text(Outbox.shared.items.count, format: .number)
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(failed > 0 ? Color.white : theme.secondaryText)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(failed > 0 ? Color.orange : Color.clear, in: Capsule())
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.text)
+                }
             }
             .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
 

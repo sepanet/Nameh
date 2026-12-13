@@ -305,7 +305,7 @@ struct MessageBody: Sendable {
 }
 
 /// A file sent with a message; `contentID` makes it an inline image referenced as cid: in the HTML.
-struct OutgoingPart: Sendable, Identifiable {
+struct OutgoingPart: Sendable, Identifiable, Codable {
     var id = UUID()
     var filename: String
     var mimeType: String
@@ -313,7 +313,7 @@ struct OutgoingPart: Sendable, Identifiable {
     var contentID: String?
 }
 
-struct OutgoingMessage: Sendable {
+struct OutgoingMessage: Sendable, Codable {
     var from: String
     var fromName: String
     var to: [String]

@@ -882,10 +882,12 @@ struct ComposeView: View {
         sending = true
         errorText = nil
         do {
-            try await mail.send(buildMessage(account), accountID: account.id)
+            try await Outbox.shared.send(buildMessage(account), accountID: account.id)
             close()
         } catch {
-            errorText = error.localizedDescription
+            // Nothing is lost: the e-mail waits in the outbox, which tries again and can be opened from the bar.
+            close()
+            mail.sendFailed(error)
         }
         sending = false
     }
