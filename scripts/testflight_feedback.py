@@ -22,13 +22,20 @@ def get(path, params=None):
     url = path if path.startswith("http") else API + path
     if params:
         url += "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token()})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        print(f"HTTP {e.code} for {urllib.parse.urlsplit(url).path}: {e.read()[:300].decode(errors='replace')}", file=sys.stderr)
-        return None
+    # Apple's service sometimes stalls on one request: try again, then go on without it.
+    for attempt in range(3):
+        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token()})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            print(f"HTTP {e.code} for {urllib.parse.urlsplit(url).path}: {e.read()[:300].decode(errors='replace')}", file=sys.stderr)
+            if e.code < 500:
+                return None
+        except (TimeoutError, urllib.error.URLError, ConnectionError, OSError) as e:
+            print(f"{type(e).__name__} for {urllib.parse.urlsplit(url).path} (try {attempt + 1} of 3)", file=sys.stderr)
+        time.sleep(5 * (attempt + 1))
+    return None
 
 
 def all_pages(path, params):
@@ -52,9 +59,12 @@ SAFE = ["createdDate", "comment", "deviceModel", "osVersion", "appPlatform", "de
 lines = ["# TestFlight feedback\n"]
 crashes = all_pages(f"/v1/apps/{app_id}/betaFeedbackCrashSubmissions", {"limit": 50, "sort": "-createdDate"})
 lines.append(f"## Crashes ({len(crashes)})\n")
-for c in crashes:
+# The summary needs only the newest reports; the full run keeps them all.
+for i, c in enumerate(crashes):
     a = c.get("attributes", {})
     info = {k: a[k] for k in SAFE if a.get(k) is not None}
+    if os.environ.get("SUMMARY") == "1" and i >= 12:
+        break
     log = get(f"/v1/betaFeedbackCrashSubmissions/{c['id']}/crashLog")
     text = (log or {}).get("data", {}).get("attributes", {}).get("logText") or "(no crash log)"
     name = f"{a.get('createdDate', 'unknown')[:19].replace(':', '-')}_{c['id'][:8]}.txt"
