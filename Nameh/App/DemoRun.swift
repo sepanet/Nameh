@@ -257,6 +257,8 @@ extension DemoRun {
         onboarding.tourStep = nil
         onboarding.demoPhase = .terms
         await step("19c-terms-fa")
+        onboarding.demoPhase = .icloud
+        await step("19d-icloud-fa")
         settings.data.appLanguage = .system
         onboarding.demoPhase = nil
         center.send(.goMail)

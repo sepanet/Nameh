@@ -323,9 +323,17 @@ struct BackupLocationSection: View {
                 case .iCloud:
                     Text("Backups go into iCloud Drive › Nameh › Backups. This is Apple’s iCloud service: the file goes from this device straight into your own iCloud account. Nameh has no server of its own and never stores your data on any server. They stay when the app is deleted, and a new device finds them.")
                 case .device:
+                    #if targetEnvironment(macCatalyst)
+                    Text("Backups are kept in Nameh’s own folder on this Mac. Deleting the app also deletes them, so share or copy important backups somewhere else (swipe or right-click one in the list).")
+                    #else
                     Text("Backups are kept in the Files app under On My iPhone › Nameh › Backups. Deleting the app also deletes them, so copy important backups somewhere else.")
+                    #endif
                 case .folder:
+                    #if targetEnvironment(macCatalyst)
+                    Text("Any folder on this Mac or a connected drive: iCloud Drive, Google Drive, Dropbox, OneDrive, a USB drive or a server. The file goes from this Mac straight into that folder; Nameh has no server of its own.")
+                    #else
                     Text("Any folder from the Files app: iCloud Drive, Google Drive, Dropbox, OneDrive, a USB drive or a server. The file goes from this device straight into that folder; Nameh has no server of its own.")
+                    #endif
                 }
                 if ICloud.builtIn && !ICloud.signedIn {
                     Text("Not signed in to iCloud on this device: Nameh works fully without it. Backups stay on this device or go into a folder you choose.")
