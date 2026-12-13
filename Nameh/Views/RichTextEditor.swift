@@ -82,6 +82,8 @@ final class RichTextController {
     ]
 
     weak var textView: UITextView?
+    /// Files (not text or pictures) dropped on the text: the composer attaches them instead of putting them in the text.
+    @ObservationIgnored var onDropFiles: (([NSItemProvider]) -> Void)?
     var isFocused = false
     /// Bumped on every edit so SwiftUI can react (empty check, autosave…).
     var revision = 0
@@ -535,6 +537,7 @@ struct RichTextEditor: UIViewRepresentable {
     func makeUIView(context: Context) -> UITextView {
         let tv = UITextView()
         tv.delegate = context.coordinator
+        tv.textDropDelegate = context.coordinator
         tv.isScrollEnabled = false
         tv.allowsEditingTextAttributes = true
         tv.backgroundColor = .clear
@@ -563,9 +566,34 @@ struct RichTextEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(controller) }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UITextDropDelegate {
         let controller: RichTextController
         init(_ c: RichTextController) { controller = c }
+
+        /// True when something dragged is a file other than a picture (pictures and text go into the text).
+        private func carriesFiles(_ session: UIDropSession) -> Bool {
+            session.items.contains { item in
+                let p = item.itemProvider
+                let isFile = p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || p.suggestedName != nil
+                return isFile && !p.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+                    && p.registeredTypeIdentifiers.contains { UTType($0)?.conforms(to: .data) == true }
+            }
+        }
+
+        func textDroppableView(_ textDroppableView: UIView & UITextDroppable,
+                               proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
+            let handlesFiles = MainActor.assumeIsolated { controller.onDropFiles != nil }
+            guard handlesFiles, carriesFiles(drop.dropSession) else { return drop.suggestedProposal }
+            let proposal = UITextDropProposal(operation: .copy)
+            proposal.dropPerformer = .delegate
+            return proposal
+        }
+
+        func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+            guard carriesFiles(drop.dropSession) else { return }
+            let providers = drop.dropSession.items.map(\.itemProvider)
+            MainActor.assumeIsolated { controller.onDropFiles?(providers) }
+        }
 
         func textViewDidChange(_ textView: UITextView) {
             MainActor.assumeIsolated {

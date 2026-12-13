@@ -100,6 +100,8 @@ struct AssistantScreen: View {
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showPhotos = false
     @State private var showFiles = false
+    /// Files are being dragged over the chat.
+    @State private var dropTargeted = false
     /// The e-mail this chat is about, if it was opened from one.
     @State private var linkedUID: String?
 
@@ -236,6 +238,15 @@ struct AssistantScreen: View {
             }
             .background(theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) { inputBar }
+            // Files dragged onto the chat go along with the next question.
+            .onDrop(of: DroppedFiles.types, isTargeted: $dropTargeted) { providers in
+                guard DroppedFiles.hasFiles(providers) else { return false }
+                Task {
+                    for file in await DroppedFiles.load(providers) { addChatFile(name: file.name, mimeType: file.mimeType, data: file.data) }
+                }
+                return true
+            }
+            .modifier(DropHighlight(active: dropTargeted, title: "Drop to add to the question"))
             .navigationTitle("Assistant")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -497,12 +508,17 @@ struct AssistantScreen: View {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 guard let data = try? Data(contentsOf: url) else { continue }
                 let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                if mime.hasPrefix("image/"), let image = UIImage(data: data), let jpeg = image.resizedForAI().jpegData(compressionQuality: 0.8) {
-                    pendingFiles.append(ChatAttachment(name: url.lastPathComponent, mimeType: "image/jpeg", data: jpeg))
-                } else {
-                    pendingFiles.append(ChatAttachment(name: url.lastPathComponent, mimeType: mime, data: data))
-                }
+                addChatFile(name: url.lastPathComponent, mimeType: mime, data: data)
             }
+        }
+    }
+
+    /// Adds a file to the next question; pictures are made smaller for the AI.
+    private func addChatFile(name: String, mimeType: String, data: Data) {
+        if mimeType.hasPrefix("image/"), let image = UIImage(data: data), let jpeg = image.resizedForAI().jpegData(compressionQuality: 0.8) {
+            pendingFiles.append(ChatAttachment(name: name, mimeType: "image/jpeg", data: jpeg))
+        } else {
+            pendingFiles.append(ChatAttachment(name: name, mimeType: mimeType, data: data))
         }
     }
 
@@ -555,13 +571,6 @@ struct AssistantScreen: View {
             }
             .disabled((input.trimmed.isEmpty && pendingFiles.isEmpty) || busy)
             .accessibilityLabel(Text("Send"))
-            if inputFocused {
-                Button { inputFocused = false } label: {
-                    Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 20))
-                }
-                .padding(.bottom, 6)
-                .accessibilityLabel(Text("Hide keyboard"))
-            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)

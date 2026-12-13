@@ -143,6 +143,8 @@ struct ComposeView: View {
     @State private var showPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showFiles = false
+    /// Files are being dragged over the composer.
+    @State private var dropTargeted = false
     @State private var pickContactsFor: Field?
     /// The signature block currently in the text ("-- \n…"), so another one can replace it.
     @State private var insertedSignature: String?
@@ -209,6 +211,13 @@ struct ComposeView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(theme.readingBackground.ignoresSafeArea())
+            // Files dragged onto the message (from Finder, Files, Photos or another app) are attached.
+            .onDrop(of: DroppedFiles.types, isTargeted: $dropTargeted) { providers in
+                guard DroppedFiles.hasFiles(providers) else { return false }
+                Task { addParts(await DroppedFiles.load(providers)) }
+                return true
+            }
+            .modifier(DropHighlight(active: dropTargeted, title: "Drop to attach"))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     Divider()
@@ -305,6 +314,12 @@ struct ComposeView: View {
                 }
             }
             .onChange(of: editor.revision) { draftSaved = false }
+            // Files dropped on the text itself are attached too (pictures still go into the text).
+            .onAppear {
+                editor.onDropFiles = { providers in
+                    Task { addParts(await DroppedFiles.load(providers)) }
+                }
+            }
             // Forward with AI: write the note when the user leaves the To field with recipients in it.
             .onChange(of: focus) { old, new in
                 if draft.aiForward, old == .to, new != .to, draft.to.contains("@"), ownTextEmpty, !aiBusy {
@@ -783,12 +798,24 @@ struct ComposeView: View {
     // MARK: Files
 
     private func addFiles(_ urls: [URL]) {
+        var files: [DroppedFiles.File] = []
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let data = try? Data(contentsOf: url) else { continue }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            attachments.append(OutgoingPart(filename: url.lastPathComponent, mimeType: mime, data: data))
+            files.append(DroppedFiles.File(name: url.lastPathComponent, mimeType: mime, data: data))
+        }
+        addParts(files)
+    }
+
+    /// Attaches files (chosen, or dropped on the composer).
+    private func addParts(_ files: [DroppedFiles.File]) {
+        guard !files.isEmpty else { return }
+        withAnimation {
+            for file in files {
+                attachments.append(OutgoingPart(filename: file.name, mimeType: file.mimeType, data: file.data))
+            }
         }
         let total = attachments.reduce(0) { $0 + $1.data.count }
         if total > 20_000_000 {
