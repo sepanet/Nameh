@@ -1,5 +1,9 @@
 # Changelog
 
+## 12.3
+- Fixed: Nameh quit as soon as iCloud sync was turned on – in the first-start step "iCloud" or later in Settings › iCloud. When sync starts for the first time, Apple's iCloud sync engine reports "signed in to iCloud", and Nameh answered by starting a new round of sync right there, from inside that report. Apple's engine does not allow this and stops the app on purpose. Nameh now starts that round separately, after the report, and never runs two rounds at once. Nothing was lost: the data on the device was not touched, and sync (Apple's iCloud service; Nameh has no server of its own and stores no data on any server) can be turned on again in Settings › iCloud or in the system Settings › [your name] › iCloud.
+- TestFlight feedback: the crash summary now shows the newest crash reports first, from iPhone, iPad and Mac.
+
 ## 12.2
 - Fixed: 12.0 and 12.1 quit right after starting, on iPhone, iPad and Mac. They were the first builds with iCloud turned on, and with iCloud the system's database layer tried to copy Nameh's database to iCloud by itself – which it cannot do for Nameh's data, so the database did not open. Nameh keeps its iCloud sync in its own code, so the database is now opened without that automatic copy. Nothing was lost: the data on the device was never touched. Should the database ever fail to open again, Nameh starts anyway (with a warning) instead of quitting.
 - iCloud is in this build: Settings › iCloud (Apple's iCloud service; Nameh has no server of its own and stores no data on any server; it can be turned on or off there and in the system Settings › [your name] › iCloud).

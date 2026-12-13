@@ -52,6 +52,9 @@ final class CloudSync {
     @ObservationIgnored private weak var context: ModelContext?
     @ObservationIgnored private weak var mail: MailStore?
     @ObservationIgnored private var booting = false
+    /// A round of fetch and send is running; another request waits for it and then runs once more.
+    @ObservationIgnored private var syncing = false
+    @ObservationIgnored private var syncAgain = false
     @ObservationIgnored private var applying = false
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -125,7 +128,7 @@ final class CloudSync {
         if engine == nil {
             Task { await boot() }
         } else {
-            Task { await syncNow() }
+            requestSync()
         }
         // Without push notifications from iCloud, changes from the other devices are fetched every few minutes.
         pollTask?.cancel()
@@ -213,19 +216,39 @@ final class CloudSync {
     }
 
     /// Fetches what changed in iCloud, then sends what changed here.
+    ///
+    /// Never call this (or `fetchChanges` / `sendChanges`) from inside a CKSyncEngine delegate callback or a
+    /// `Task` started there: the engine stops the app on purpose when it is called back into from its own
+    /// callback ("cannot guarantee serial delegate callbacks if you recurse") – that made turning on iCloud
+    /// crash in 12.0–12.2. Use `requestSync()` instead.
     func syncNow() async {
         guard enabled else { return }
         guard let engine else { await boot(); return }
-        status = .syncing
-        do {
-            try await engine.fetchChanges()
-            initialFetchDone = true
-            scan()
-            try await engine.sendChanges()
-            lastSync = .now
-            if case .paused = status {} else if case .failed = status {} else { status = .upToDate }
-        } catch {
-            report(error)
+        if syncing { syncAgain = true; return }
+        syncing = true
+        defer { syncing = false }
+        repeat {
+            syncAgain = false
+            status = .syncing
+            do {
+                try await engine.fetchChanges()
+                initialFetchDone = true
+                scan()
+                try await engine.sendChanges()
+                lastSync = .now
+                if case .paused = status {} else if case .failed = status {} else { status = .upToDate }
+            } catch {
+                report(error)
+                syncAgain = false
+            }
+        } while syncAgain && enabled && self.engine === engine
+    }
+
+    /// Starts a sync outside of whatever task is running now (a detached task carries nothing of the
+    /// CKSyncEngine callback it may have been asked from).
+    nonisolated func requestSync() {
+        Task.detached(priority: .utility) {
+            await CloudSync.shared.syncNow()
         }
     }
 
@@ -852,7 +875,8 @@ extension CloudSync: CKSyncEngineDelegate {
                 initialFetchDone = false
                 saveMeta()
                 syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
-                Task { await syncNow() }
+                // Not from inside this callback: the engine would stop the app.
+                requestSync()
             case .signOut:
                 stop(resetState: true)
                 status = .noAccount
