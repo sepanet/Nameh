@@ -207,6 +207,9 @@ struct MessageDetailView: View {
                 if aiBlocked { aiBlockedNote }
                 if let summary = message.aiSummary { summaryCard(summary) }
                 if !message.liveComments.isEmpty { commentsPreview }
+                if let invitation = Invitation.find(in: mail.attachments[message.uid] ?? []) {
+                    InvitationCard(invitation: invitation, message: message)
+                }
                 sectionHeader("Message", icon: "envelope.open", color: theme.secondaryText)
                 if isTranslated { translatedLabel }
                 bodyContent

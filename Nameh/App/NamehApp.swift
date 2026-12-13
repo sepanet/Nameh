@@ -100,6 +100,7 @@ struct NamehApp: App {
                     await MemoryService.shared.runIfDue(context: container.mainContext, calendar: calendar)
                 }
                 Task { await PushService.shared.registerIfEnabled(context: container.mainContext) }
+                if !Onboarding.shared.coversApp { Task { await NotificationService.shared.askOnce() } }
             }
             guard phase == .background else { return }
             mail.flushPending()

@@ -223,6 +223,8 @@ final class TaskItem {
     var importance: Double? = nil
     /// When the task was done or cancelled (nil for tasks finished before this was kept).
     var completedAt: Date? = nil
+    /// When to ring and show a reminder for this task (the bell); nil for none.
+    var remindAt: Date? = nil
 
     init(title: String, notes: String = "", dueDate: Date? = nil, priority: Int = 0,
          sourceMessageUID: String? = nil, sourceSubject: String? = nil) {

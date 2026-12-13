@@ -426,7 +426,16 @@ enum ICS {
         let map = ["Iran Standard Time": "Asia/Tehran", "W. Europe Standard Time": "Europe/Berlin",
                    "Central European Standard Time": "Europe/Warsaw", "GMT Standard Time": "Europe/London",
                    "Pacific Standard Time": "America/Los_Angeles", "Eastern Standard Time": "America/New_York",
-                   "Romance Standard Time": "Europe/Paris", "UTC": "UTC"]
+                   "Romance Standard Time": "Europe/Paris", "UTC": "UTC", "Coordinated Universal Time": "UTC",
+                   "Central Europe Standard Time": "Europe/Budapest", "E. Europe Standard Time": "Europe/Chisinau",
+                   "FLE Standard Time": "Europe/Kiev", "GTB Standard Time": "Europe/Bucharest",
+                   "Turkey Standard Time": "Europe/Istanbul", "Russian Standard Time": "Europe/Moscow",
+                   "Arabian Standard Time": "Asia/Dubai", "Arab Standard Time": "Asia/Riyadh",
+                   "India Standard Time": "Asia/Kolkata", "China Standard Time": "Asia/Shanghai",
+                   "Tokyo Standard Time": "Asia/Tokyo", "AUS Eastern Standard Time": "Australia/Sydney",
+                   "Central Standard Time": "America/Chicago", "Mountain Standard Time": "America/Denver",
+                   "Afghanistan Standard Time": "Asia/Kabul", "Pakistan Standard Time": "Asia/Karachi",
+                   "W. Central Africa Standard Time": "Africa/Lagos", "Egypt Standard Time": "Africa/Cairo"]
         return map[id].flatMap(TimeZone.init(identifier:))
     }
 

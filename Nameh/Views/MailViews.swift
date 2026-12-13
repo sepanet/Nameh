@@ -145,12 +145,20 @@ struct MailRootView: View {
         if found.mailboxRole != MailboxRole.inbox.rawValue {
             mail.selection = .mailbox(account: found.accountID, id: found.mailbox,
                                       role: MailboxRole(rawValue: found.mailboxRole) ?? .other)
+        } else if mail.selection != .allInboxes
+                    && mail.selection != .mailbox(account: found.accountID, id: found.mailbox, role: .inbox) {
+            mail.selection = .allInboxes
         }
+        // A search or sender filter would hide it.
+        if !search.isEmpty { search = "" }
         // Wait for the tab switch and the list to settle, then open it.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             selectedMessage = found
             compactColumn = .detail
+            // The list shows where it is: scrolled to it and highlighted (also when it is inside a conversation).
+            try? await Task.sleep(for: .milliseconds(250))
+            NotificationCenter.default.post(name: MessageListView.reveal, object: nil, userInfo: ["uid": found.uid])
         }
     }
 }
@@ -316,6 +324,8 @@ struct MessageListView: View {
     @Query private var messages: [MailMessage]
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
     @Binding var selectedMessage: MailMessage?
+    /// Scrolls the list to an e-mail opened from a task, notification or link.
+    static let reveal = Notification.Name("Nameh.revealMessage")
     let selection: MailboxSelection
     let search: String
     @Binding var selecting: Bool
@@ -678,6 +688,11 @@ struct MessageListView: View {
         let isEmpty = groups.allSatisfy { $0.threads.isEmpty }
         ScrollViewReader { proxy in
             List(selection: $selectedMessage) { listContent(groups) }
+            .onReceive(NotificationCenter.default.publisher(for: Self.reveal)) { note in
+                guard let uid = note.userInfo?["uid"] as? String,
+                      let thread = groups.flatMap(\.threads).first(where: { $0.messages.contains { $0.uid == uid } }) else { return }
+                withAnimation { proxy.scrollTo(thread.id, anchor: .center) }
+            }
             #if NAMEH_DEMO
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectFirst)) { _ in
                 selectedMessage = groups.first?.threads.first?.latest
@@ -970,7 +985,8 @@ struct MessageListView: View {
             .selectionDisabled(selecting)
             .modifier(TapWhen(active: selecting) { toggle(group) })
             .listRowBackground(isPicked ? theme.accent.opacity(0.18)
-                               : (selectedMessage == message && !selecting ? theme.accent.opacity(0.14) : theme.surface))
+                               : (!selecting && selectedMessage.map { s in group.contains(s) } == true
+                                  ? theme.accent.opacity(0.14) : theme.surface))
             .listRowSeparatorTint(theme.separator)
             // Mac: a double click opens the e-mail in a window of its own; one click shows it beside the list.
             .background { if Platform.isMac && !selecting { DoubleClickCatcher { openInWindow(message) } } }

@@ -292,6 +292,29 @@ struct AppleIntelligenceClient: AIClient {
     }
 }
 
+/// Whether the on-device model can be used now.
+enum AppleIntelligenceState {
+    case ready, downloading, notEnabled, notEligible, needsNewerSystem
+
+    static var current: AppleIntelligenceState {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available: return .ready
+            case .unavailable(let reason):
+                switch reason {
+                case .deviceNotEligible: return .notEligible
+                case .appleIntelligenceNotEnabled: return .notEnabled
+                case .modelNotReady: return .downloading
+                @unknown default: return .notEligible
+                }
+            }
+        }
+        #endif
+        return .needsNewerSystem
+    }
+}
+
 #if canImport(FoundationModels)
 @available(iOS 26.0, *)
 enum AppleIntelligenceRunner {
@@ -302,7 +325,7 @@ enum AppleIntelligenceRunner {
             let text: String = switch reason {
             case .deviceNotEligible: String(localized: "This device does not support Apple Intelligence.")
             case .appleIntelligenceNotEnabled: String(localized: "Turn on Apple Intelligence in the iOS Settings app.")
-            case .modelNotReady: String(localized: "Apple Intelligence is still downloading. Try again later.")
+            case .modelNotReady: String(localized: "Apple Intelligence is still being downloaded to this device. Keep it on Wi-Fi and charging; this can take a while. Nameh uses it as soon as it is ready.")
             @unknown default: String(localized: "Apple Intelligence is not available.")
             }
             throw AIError.unavailable(text)

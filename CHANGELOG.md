@@ -1,5 +1,15 @@
 # Changelog
 
+## 12.1
+- Notifications: Nameh now asks once for permission to show notifications (without it iOS shows nothing). New e-mails, task suggestions, due tasks and calendar events now notify; calendar alerts are on by default. New e-mails are not announced only while Nameh is in front (on the Mac too, where a window in the background no longer counts as in front).
+- Tasks: a small bell button on every open task sets a reminder – in 1 hour, this evening, tomorrow morning or a time of your choice. At that time Nameh rings and shows the task, like a calendar alert (also in the task editor and the task's menu). The due date is now only a date, without a time.
+- Meeting invitations: e-mails with an invitation show a card above the text – title, time, place, the online-meeting link, the organizer, the invited people with their answers, and whether you are free at that time. Accept, Maybe or Decline answers the organizer and puts the meeting in your calendar (or takes it out); "Answer without telling the organizer…" only changes your calendar. Cancelled meetings can be removed from the calendar. Microsoft 365 / Outlook.com accounts now load the invitation as well.
+- AI task suggestions from e-mails now always link to the e-mail they come from.
+- Mac: opening an e-mail from a task selects it in the list too – the list scrolls to it and highlights it.
+- Microsoft accounts: sign-in with Microsoft works without entering an app ID; Nameh has its own built in (a different one can still be entered in Settings › Accounts › Advanced).
+- Apple Intelligence: clearer guide (supported devices, language of the device and Siri, where to turn it on, the download on Wi-Fi). While the model is still downloading it is kept and used as soon as it is ready, instead of an error.
+- Dictionaries: the lookup shows the dictionaries for the word's language first (and the one you used last for that language), the others are under "More".
+
 ## 12.0
 - iCloud sync (new, Settings › iCloud): tasks, notes, reports and running timers, notes on e-mails, accounts (without their passwords), settings, the AI memory and the assistant's chats are kept the same on every iPhone, iPad and Mac signed in to the same Apple Account. The e-mails themselves are not copied – they stay on the mail server and every device loads them from there. Sync is Apple's own iCloud service, in your private iCloud database; the content is end-to-end encrypted by iCloud. Nameh has no server of its own: nothing is sent to the developer or to anyone else, and no data is stored on any server of Nameh. It can be turned on or off in Settings › iCloud and in the system Settings › [your name] › iCloud. Turning it off never deletes anything on the device; "Delete Nameh's data in iCloud…" removes the copy in iCloud.
 - Without iCloud (not signed in, iCloud Drive off, or iCloud full) Nameh works exactly as before and keeps everything on the device. Sync starts by itself as soon as iCloud is available, and pauses while iCloud is full.

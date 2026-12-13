@@ -582,7 +582,7 @@ final class CloudSync {
             t.title = r.title; t.notes = r.notes; t.dueDate = r.dueDate; t.isDone = r.isDone; t.priority = r.priority
             t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject
             t.category = r.category; t.isCancelled = r.isCancelled ?? false; t.importance = r.importance
-            t.completedAt = r.completedAt; t.deletedAt = r.deletedAt
+            t.completedAt = r.completedAt; t.deletedAt = r.deletedAt; t.remindAt = r.remindAt
         case .note:
             guard let r = try? d.decode(BackupFile.NoteRecord.self, from: data) else { return .skipped }
             let rid = r.id
@@ -751,7 +751,7 @@ final class CloudSync {
     private static func taskRecord(_ t: TaskItem) -> BackupFile.TaskRecord {
         .init(id: t.id, title: t.title, notes: t.notes, dueDate: t.dueDate, isDone: t.isDone, priority: t.priority,
               createdAt: t.createdAt, sourceMessageUID: t.sourceMessageUID, sourceSubject: t.sourceSubject, category: t.category,
-              isCancelled: t.isCancelled ? true : nil, importance: t.importance, completedAt: t.completedAt, deletedAt: t.deletedAt)
+              isCancelled: t.isCancelled ? true : nil, importance: t.importance, completedAt: t.completedAt, deletedAt: t.deletedAt, remindAt: t.remindAt)
     }
 
     private static func journalRecord(_ e: JournalEntry) -> BackupFile.JournalRecord {

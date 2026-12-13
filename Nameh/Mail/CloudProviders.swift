@@ -273,6 +273,14 @@ actor GraphProvider: MailProvider {
     }
 
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
+        // The whole message as MIME keeps everything the JSON leaves out: meeting invitations (.ics), attachments, signatures.
+        if let token = try? await OAuthManager.shared.accessToken(for: account.id, provider: .microsoft),
+           let url = URL(string: base + "messages/\(Self.escape(remoteID))/$value"),
+           let req = try? HTTP.request(url, bearer: token),
+           let raw = try? await HTTP.data(req), !raw.isEmpty {
+            let parsed = MIME.parse(raw)
+            if parsed.plain != nil || parsed.html != nil { return MessageBody(parsed: parsed) }
+        }
         let m = try await call("messages/\(Self.escape(remoteID))", query: [.init(name: "$select", value: "body")])
         let body = m.dict("body")
         let content = body?.str("content") ?? ""
@@ -336,6 +344,15 @@ actor GraphProvider: MailProvider {
     }
 
     func send(_ message: OutgoingMessage) async throws {
+        if message.calendarReply != nil {
+            // Answers to invitations need their text/calendar part: Graph accepts the whole message as MIME (base64).
+            let token = try await OAuthManager.shared.accessToken(for: account.id, provider: .microsoft)
+            var req = try HTTP.request(URL(string: base + "sendMail")!, method: "POST", bearer: token)
+            req.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+            req.httpBody = MIMEBuilder.build(message).base64EncodedData()
+            _ = try await HTTP.data(req)
+            return
+        }
         _ = try await call("sendMail", method: "POST", body: ["message": Self.graphMessage(message), "saveToSentItems": true])
     }
 

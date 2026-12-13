@@ -82,6 +82,7 @@ struct BackupFile: Codable {
         var importance: Double? = nil
         var completedAt: Date? = nil
         var deletedAt: Date? = nil
+        var remindAt: Date? = nil
     }
 
     struct CommentRecord: Codable {
@@ -245,7 +246,7 @@ final class BackupService {
                 .init(id: $0.id, title: $0.title, notes: $0.notes, dueDate: $0.dueDate, isDone: $0.isDone, priority: $0.priority,
                       createdAt: $0.createdAt, sourceMessageUID: $0.sourceMessageUID, sourceSubject: $0.sourceSubject, category: $0.category,
                       isCancelled: $0.isCancelled ? true : nil, importance: $0.importance, completedAt: $0.completedAt,
-                      deletedAt: $0.deletedAt)
+                      deletedAt: $0.deletedAt, remindAt: $0.remindAt)
             },
             messages: messages.map { m in
                 let full = pop3.contains(m.accountID)
@@ -461,6 +462,7 @@ final class BackupService {
                 t.createdAt = r.createdAt; t.sourceMessageUID = r.sourceMessageUID; t.sourceSubject = r.sourceSubject; t.category = r.category; t.isCancelled = r.isCancelled ?? false
                 if let v = r.importance { t.importance = v }
                 if let v = r.completedAt { t.completedAt = v }
+                if let v = r.remindAt { t.remindAt = v }
                 t.deletedAt = r.deletedAt
             }
         }

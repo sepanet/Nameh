@@ -35,8 +35,15 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
     private var currentSession: ASWebAuthenticationSession?
     private var refreshTasks: [String: Task<String, Error>] = [:]
 
+    /// Nameh's own Microsoft app registration (a public client ID, not a secret). A value typed in Settings wins.
+    static let builtInMicrosoftClientID = "88ddb907-3f50-4b0e-a1a2-17e3f0e130d6"
+
     func config(for provider: OAuthProvider) throws -> Config {
-        let s = SettingsStore.shared.data
+        var s = SettingsStore.shared.data
+        if s.microsoftClientID.trimmingCharacters(in: .whitespaces).isEmpty { s.microsoftClientID = Self.builtInMicrosoftClientID }
+        s.microsoftClientID = s.microsoftClientID.trimmingCharacters(in: .whitespaces)
+        s.googleClientID = s.googleClientID.trimmingCharacters(in: .whitespaces)
+        if s.microsoftRedirectURI.trimmingCharacters(in: .whitespaces).isEmpty { s.microsoftRedirectURI = "nameh://oauth" }
         switch provider {
         case .google, .googleDAV:
             guard !s.googleClientID.isEmpty else {

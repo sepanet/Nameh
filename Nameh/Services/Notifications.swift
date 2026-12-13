@@ -136,6 +136,20 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         return ok
     }
 
+    /// Asks once for permission (after the first start's terms and account step), and turns calendar reminders on
+    /// for everyone who never chose (they were off before 12.1). Without permission nothing can be announced at all.
+    func askOnce() async {
+        let migrated = "notify.v121"
+        if !UserDefaults.standard.bool(forKey: migrated) {
+            UserDefaults.standard.set(true, forKey: migrated)
+            SettingsStore.shared.data.notifications.events = true
+        }
+        await refreshStatus()
+        guard status == .notDetermined, !UserDefaults.standard.bool(forKey: "notify.asked") else { return }
+        UserDefaults.standard.set(true, forKey: "notify.asked")
+        _ = await requestPermission()
+    }
+
     var allowed: Bool { status == .authorized || status == .provisional || status == .ephemeral }
 
     // MARK: Mail
@@ -156,7 +170,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
               !settings.mutedAccounts.contains(account.id),
               !SettingsStore.shared.isHidden(account: account.id),
               !(PushService.shared.enabled && PushService.shared.coveredAccounts.contains(account.id)),
-              UIApplication.shared.applicationState != .active else { return }
+              !Self.appInFront else { return }
 
         for m in fresh.prefix(fresh.count > 4 ? 0 : 4) {
             let content = UNMutableNotificationContent()
@@ -180,6 +194,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             content.userInfo = ["kind": "mail"]
             post("mail.batch.\(account.id.uuidString)", content)
         }
+    }
+
+    /// A window of Nameh is in front and active (on the Mac: Nameh is the frontmost app).
+    static var appInFront: Bool {
+        UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive }
     }
 
     /// "The AI has new task suggestions" after a memory review.
@@ -221,7 +240,24 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     /// iOS keeps at most 64 scheduled notifications per app, so tasks and events get 30 each.
     func rescheduleTasks(context: ModelContext?) async {
         await removePending(prefix: "task.")
-        guard settings.tasks, allowed, let context else { return }
+        guard allowed, let context else { return }
+        // The bell on a task: always rings at the chosen time, whatever the settings for due tasks say.
+        let open = (try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isDone }))) ?? []
+        let reminders = open.filter { $0.deletedAt == nil && ($0.remindAt ?? .distantPast) > .now }
+            .sorted { ($0.remindAt ?? .now) < ($1.remindAt ?? .now) }.prefix(30)
+        for t in reminders {
+            guard let at = t.remindAt else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = t.title.isEmpty ? String(localized: "Task") : t.title
+            var body = String(localized: "Reminder")
+            if let due = t.dueDate { body += " · " + String(localized: "Due \(due.formatted(date: .abbreviated, time: .omitted))") }
+            if !t.notes.trimmed.isEmpty { body += " · " + String(t.notes.trimmed.prefix(120)) }
+            content.body = body
+            content.sound = .default
+            content.userInfo = ["kind": "task", "id": t.id.uuidString]
+            post("task.remind.\(t.id.uuidString)", content, trigger: calendarTrigger(at))
+        }
+        guard settings.tasks else { return }
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isDone && $0.dueDate != nil },
                                                                    sortBy: [SortDescriptor(\.dueDate)]))) ?? []
         let cal = Calendar.current
@@ -236,9 +272,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             guard fire > .now else { continue }
             let content = UNMutableNotificationContent()
             content.title = t.title.isEmpty ? String(localized: "Task") : t.title
-            content.body = settings.taskLead == 0
-                ? String(localized: "Due now")
-                : String(localized: "Due \(due.formatted(date: .omitted, time: .shortened))")
+            content.body = cal.isDate(fire, inSameDayAs: due) ? String(localized: "Due today")
+                : String(localized: "Due \(due.formatted(date: .abbreviated, time: .omitted))")
             if !t.notes.trimmed.isEmpty { content.body += " · " + String(t.notes.trimmed.prefix(120)) }
             content.sound = settings.sound ? .default : nil
             content.userInfo = ["kind": "task", "id": t.id.uuidString]
@@ -297,7 +332,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         // New mail is already on screen while the app is open (live updates); keep it in Notification Center only.
-        if notification.request.content.userInfo["kind"] as? String == "mail" { return [.list] }
+        if notification.request.content.userInfo["kind"] as? String == "mail" {
+            return await MainActor.run { Self.appInFront } ? [.list] : [.banner, .list, .sound]
+        }
         return [.banner, .list, .sound]
     }
 
@@ -305,10 +342,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         let kind = info["kind"] as? String
         let uid = info["uid"] as? String
+        let taskID = (info["id"] as? String).flatMap(UUID.init(uuidString:))
         await MainActor.run {
             let router = NotificationRouter.shared
             switch kind {
-            case "task": router.tab = .tasks
+            case "task": router.taskID = taskID; router.tabSection = "tasks"; router.tab = .tasks
             case "suggestion": router.tab = .tasks; router.openSuggestions = true
             case "event": router.tab = .calendar
             default: router.keepMailbox = uid != nil; router.tab = .mail; router.messageUID = uid

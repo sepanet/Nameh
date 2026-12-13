@@ -366,6 +366,14 @@ struct AIGuideView: View {
         }
         // The key is needed by the calls below; it is removed again if the connection fails.
         if !key.isEmpty { Keychain.set(key, for: config.keychainKey) }
+        // Apple Intelligence that is still downloading: kept, it works by itself once the model is on the device.
+        if config.kind == .appleIntelligence && AppleIntelligenceState.current == .downloading {
+            settings.data.aiProviders.append(config)
+            if settings.data.defaultAIProviderID == nil { settings.data.defaultAIProviderID = config.id }
+            connected = config
+            error = String(localized: "Apple Intelligence is still being downloaded to this device. Keep it on Wi-Fi and charging; this can take a while. Nameh uses it as soon as it is ready.")
+            return
+        }
         do {
             if config.kind != .appleIntelligence {
                 let models = try await AIModelCatalog.list(config, key: key)

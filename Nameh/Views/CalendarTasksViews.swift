@@ -618,6 +618,8 @@ struct TaskDraft: Identifiable {
     var hasDue = false
     var due: Date = Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
     var heat = 0.0
+    var hasReminder = false
+    var remindAt: Date = Calendar.current.date(byAdding: .hour, value: 1, to: .now) ?? .now
     var sourceUID: String?
     var sourceSubject: String?
     var existing: TaskItem?
@@ -634,6 +636,8 @@ struct TaskDraft: Identifiable {
         notes = task.notes
         hasDue = task.dueDate != nil
         due = task.dueDate ?? due
+        hasReminder = task.remindAt != nil
+        remindAt = task.remindAt ?? remindAt
         heat = task.heat
         sourceUID = task.sourceMessageUID
         sourceSubject = task.sourceSubject
@@ -916,6 +920,12 @@ struct TasksScreen: View {
         .buttonStyle(.plain)
     }
 
+    private func setReminder(_ task: TaskItem, _ date: Date?) {
+        task.remindAt = date
+        try? context.save()
+        TaskReminders.changed(context: context)
+    }
+
     private func row(_ task: TaskItem) -> some View {
         HStack(alignment: .top, spacing: 12) {
             // One tap: done. Two taps: cancelled. Tapping a finished task opens it again.
@@ -939,8 +949,13 @@ struct TasksScreen: View {
                     .foregroundStyle(task.isDone || (sizeByImportance && task.heat < 0.15) ? theme.secondaryText : theme.text)
                 HStack(spacing: 10) {
                     if let due = task.dueDate, !task.isDone {
-                        Label(settings.format(due), systemImage: "calendar")
-                            .foregroundStyle(due < .now ? .red : theme.secondaryText)
+                        Label(settings.format(due, time: .omitted), systemImage: "calendar")
+                            .foregroundStyle(due < Calendar.current.startOfDay(for: .now) ? .red : theme.secondaryText)
+                    }
+                    if let at = task.remindAt, !task.isDone, at > .now {
+                        Label(settings.format(at, date: Calendar.current.isDateInToday(at) ? .omitted : .abbreviated),
+                              systemImage: "bell.fill")
+                            .foregroundStyle(theme.accent)
                     }
                 }
                 .font(.caption)
@@ -976,6 +991,27 @@ struct TasksScreen: View {
                 }
             }
             Spacer(minLength: 0)
+            if !editMode.isEditing && !task.isDone {
+                // The small bell: a reminder that rings at the chosen time.
+                Menu {
+                    ForEach(ReminderPreset.allCases) { preset in
+                        Button(preset.title) { setReminder(task, preset.date) }
+                    }
+                    Button("Choose time…") { var d = TaskDraft(editing: task); d.hasReminder = true; editing = d }
+                    if task.remindAt != nil {
+                        Button("No reminder", role: .destructive) { setReminder(task, nil) }
+                    }
+                } label: {
+                    let on = (task.remindAt ?? .distantPast) > .now
+                    Image(systemName: on ? "bell.fill" : "bell")
+                        .font(.subheadline)
+                        .foregroundStyle(on ? theme.accent : theme.secondaryText.opacity(0.6))
+                        .frame(width: 28, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Reminder"))
+            }
             if !editMode.isEditing {
                 FlameKnob(heat: task.heat, enabled: !task.isDone) { value in
                     withAnimation(.spring(duration: 0.35)) { task.heat = value }
@@ -997,6 +1033,17 @@ struct TasksScreen: View {
                     }
                 }
             } label: { Label("Importance", systemImage: "flame") }
+            if !task.isDone {
+                Menu {
+                    ForEach(ReminderPreset.allCases) { preset in
+                        Button(preset.title) { setReminder(task, preset.date) }
+                    }
+                    Button("Choose time…") { var d = TaskDraft(editing: task); d.hasReminder = true; editing = d }
+                    if task.remindAt != nil {
+                        Button("No reminder", role: .destructive) { setReminder(task, nil) }
+                    }
+                } label: { Label("Remind me", systemImage: "bell") }
+            }
             Button { reporting = Self.prefill(task) } label: { Label("Add to report", systemImage: "chart.pie") }
             Button(role: .destructive) { remove([task]) } label: { Label("Delete", systemImage: "trash") }
         }
@@ -1109,8 +1156,26 @@ struct TaskEditorSheet: View {
                 Section {
                     Toggle("Due date", isOn: $draft.hasDue.animation())
                     if draft.hasDue {
-                        DatePicker("Due", selection: $draft.due)
+                        DatePicker("Due", selection: $draft.due, displayedComponents: .date)
                     }
+                }
+                .listRowBackground(theme.surface)
+                Section {
+                    Toggle(isOn: $draft.hasReminder.animation()) {
+                        Label("Reminder", systemImage: "bell")
+                    }
+                    if draft.hasReminder {
+                        DatePicker("Remind me", selection: $draft.remindAt)
+                        HStack {
+                            ForEach(ReminderPreset.allCases) { preset in
+                                Button(preset.title) { draft.remindAt = preset.date }
+                                    .buttonStyle(.bordered)
+                                    .font(.caption)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("At that time Nameh rings and shows the task, like a calendar alert.")
                 }
                 .listRowBackground(theme.surface)
                 Section {
@@ -1167,7 +1232,8 @@ struct TaskEditorSheet: View {
         let task = draft.existing ?? TaskItem(title: "")
         task.title = draft.title.trimmed
         task.notes = draft.notes
-        task.dueDate = draft.hasDue ? draft.due : nil
+        task.dueDate = draft.hasDue ? Calendar.current.startOfDay(for: draft.due) : nil
+        task.remindAt = draft.hasReminder ? draft.remindAt : nil
         if draft.existing == nil || abs(draft.heat - task.heat) > 0.001 { task.heat = draft.heat }
         task.sourceMessageUID = draft.sourceUID
         task.sourceSubject = draft.sourceSubject
@@ -1178,6 +1244,45 @@ struct TaskEditorSheet: View {
             }
         }
         try? context.save()
+        if task.remindAt != nil { TaskReminders.changed(context: context) }
         dismiss()
+    }
+}
+
+/// Quick times for a task's reminder.
+enum ReminderPreset: String, CaseIterable, Identifiable {
+    case hour, evening, tomorrow
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .hour: "In 1 hour"
+        case .evening: "This evening"
+        case .tomorrow: "Tomorrow morning"
+        }
+    }
+    var date: Date {
+        let cal = Calendar.current
+        switch self {
+        case .hour: return Date.now.addingTimeInterval(3600)
+        case .evening:
+            let e = cal.date(bySettingHour: 18, minute: 0, second: 0, of: .now) ?? .now
+            return e > .now ? e : Date.now.addingTimeInterval(3600)
+        case .tomorrow:
+            let t = cal.date(byAdding: .day, value: 1, to: .now) ?? .now
+            return cal.date(bySettingHour: 9, minute: 0, second: 0, of: t) ?? t
+        }
+    }
+}
+
+/// Asks for permission when needed and plans the reminders again after a change.
+@MainActor
+enum TaskReminders {
+    static func changed(context: ModelContext) {
+        Task {
+            let service = NotificationService.shared
+            await service.refreshStatus()
+            if service.status == .notDetermined { await service.requestPermission() }
+            await service.rescheduleTasks(context: context)
+        }
     }
 }

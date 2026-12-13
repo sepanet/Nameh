@@ -371,7 +371,11 @@ enum MIMEBuilder {
         if !m.inlineImages.isEmpty {
             html = multipart("related; type=\"text/html\"", [html] + m.inlineImages.map(filePart))
         }
-        var root = multipart("alternative", [text, html])
+        var alternatives = [text, html]
+        if let ics = m.calendarReply {
+            alternatives.append(leaf("text/calendar; charset=utf-8; method=REPLY", base64(ics)))
+        }
+        var root = multipart("alternative", alternatives)
         if !m.attachments.isEmpty {
             root = multipart("mixed", [root] + m.attachments.map(filePart))
         }

@@ -242,14 +242,16 @@ final class MemoryService {
             if !fresh.isEmpty {
                 // The full text of at most 15 personal e-mails per review keeps the request small.
                 var fullTexts = 0
-                sections.append("NEW E-MAILS (PERSONAL ones include their text):\n" + fresh.map { m in
-                    mailByID[m.uid] = m
+                // Short ids ("m1", "m2" …): the AI copies them back reliably, so each suggestion links to its e-mail.
+                sections.append("NEW E-MAILS (PERSONAL ones include their text):\n" + fresh.enumerated().map { index, m in
+                    let shortID = "m\(index + 1)"
+                    mailByID[shortID] = m
                     let personal = Self.looksPersonal(m) && m.hasBody && fullTexts < 15
                     if personal { fullTexts += 1 }
                     let text = personal ? MailContent(m.bodyText).main : (m.preview.isEmpty ? m.bodyText : m.preview)
                     let excerpt = String(text.collapsedWhitespace.prefix(personal ? 900 : 220))
                     let direction = m.mailboxRole == MailboxRole.sent.rawValue ? "SENT to \(m.toAddresses.prefix(3).joined(separator: ", "))" : "from \(m.senderDisplay) <\(m.fromAddress)>"
-                    return "[id \(m.uid)]\(personal ? " PERSONAL" : "") \(FlexibleDate.string(m.date)) \(direction) — \(m.subject)\n  \(excerpt)"
+                    return "[id \(shortID)]\(personal ? " PERSONAL" : "") \(FlexibleDate.string(m.date)) \(direction) — \(m.subject)\n  \(excerpt)"
                 }.joined(separator: "\n"))
             }
         }
@@ -356,7 +358,7 @@ final class MemoryService {
         Write everything in \(Prompts.languageName(settings.uiLanguageCode)). For Persian use correct ی/ک and zero-width non-joiners.
         Respond ONLY with JSON:
         {"add": [{"topic": string, "text": string}], "update": [{"id": string, "text": string}], "remove": [string],
-         "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": string or null}]}\(Prompts.profile(.tasks))
+         "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": the e-mail's id such as "m3", whenever the task comes from an e-mail, else null}]}\(Prompts.profile(.tasks))
         """
         let prompt = "CURRENT MEMORY:\n\(memory.isEmpty ? "(empty)" : memory)\n\n" + sections.joined(separator: "\n\n")
 
@@ -379,6 +381,16 @@ final class MemoryService {
             lastFound = 0
             save()
         }
+    }
+
+    /// The e-mail a suggestion is about when the AI gave no id: one whose subject or sender appears in its text.
+    private static func mentioned(in text: String, mail: [String: MailMessage]) -> MailMessage? {
+        let t = text.lowercased()
+        let hits = mail.values.filter { m in
+            let subject = m.subject.lowercased().trimmed
+            return (subject.count >= 8 && t.contains(subject)) || (!m.senderDisplay.isEmpty && t.contains(m.senderDisplay.lowercased()))
+        }
+        return hits.count == 1 ? hits.first : nil
     }
 
     /// E-mail from a person rather than a newsletter, shop or robot.
@@ -428,7 +440,11 @@ final class MemoryService {
             guard let title = s.str("title")?.trimmed, !title.isEmpty, !exact.contains(title.lowercased()) else { continue }
             let words = Self.words(title)
             guard !known.contains(where: { Self.similar($0, words) }) else { continue }
-            let m = s.str("email_id").flatMap { mail[$0] }
+            let m = s.str("email_id").flatMap { raw -> MailMessage? in
+                let id = raw.lowercased().replacingOccurrences(of: "id", with: "")
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "[] :#"))
+                return mail[id] ?? mail["m" + id] ?? mail.values.first { $0.uid == raw }
+            } ?? Self.mentioned(in: title + " " + (s.str("notes") ?? ""), mail: mail)
             if let uid = m?.uid, dismissedEmails.contains(uid) { continue }
             fresh.append(TaskSuggestion(title: title, notes: s.str("notes") ?? "", due: FlexibleDate.parse(s.str("due")),
                                         emailUID: m?.uid, emailSubject: m?.subject))

@@ -330,6 +330,8 @@ struct OutgoingMessage: Sendable {
     /// Used when rebuilding a stored message for export; new mail gets the current time and a fresh ID.
     var date: Date? = nil
     var messageID: String? = nil
+    /// An iCalendar answer to a meeting invitation (METHOD:REPLY), sent as a text/calendar alternative.
+    var calendarReply: String? = nil
 
     var allRecipients: [String] { to + cc + bcc }
     /// HTML alternative with dir="auto" so Persian text renders right-to-left in every recipient's client.

@@ -164,6 +164,7 @@ struct OnboardingLayer: View {
             let covers = new == .terms || new == .icloud || new == .account
             onboarding.coversApp = covers
             MacChrome.cover(covers)
+            if !covers && !DemoRun.isOn { Task { await NotificationService.shared.askOnce() } }
         }
         .onChange(of: tourIsDue, initial: true) { _, due in
             if due { onboarding.startTour() }
