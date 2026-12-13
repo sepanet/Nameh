@@ -391,6 +391,85 @@ struct AccountFormView: View {
     }
 }
 
+// MARK: - Sign in again
+
+/// Signs an account in again on this device. Accounts come to other devices through iCloud without their password or
+/// sign-in; those travel only through iCloud Keychain (Settings › iCloud).
+@MainActor
+enum AccountSignIn {
+    /// True when this device has the account's password or sign-in.
+    static func hasCredentials(_ account: MailAccount) -> Bool {
+        guard let secret = Keychain.get(account.secretKey) else { return false }
+        return !secret.isEmpty
+    }
+
+    static func signIn(_ account: MailAccount, mail: MailStore) async throws {
+        let provider: OAuthProvider = account.kind == .gmail ? .google : .microsoft
+        let token = try await OAuthManager.shared.signIn(provider)
+        if let address = token.email, !address.isEmpty, !account.email.isEmpty,
+           address.lowercased() != account.email.lowercased() {
+            throw MailError.auth(String(localized: "You signed in as \(address), but this account is \(account.email). Sign in with \(account.email)."))
+        }
+        OAuthManager.shared.save(token, for: account.id)
+        mail.resetProvider(account.id)
+        await mail.refresh(accountID: account.id)
+    }
+}
+
+/// The section of the account screen about the sign-in on this device.
+struct AccountSignInSection: View {
+    let account: MailAccount
+    @Binding var newPassword: String
+    @Environment(MailStore.self) private var mail
+    @Environment(\.theme) private var theme
+    @State private var working = false
+    @State private var errorText: String?
+    @State private var refreshed = 0
+
+    var body: some View {
+        let has = AccountSignIn.hasCredentials(account) || !newPassword.isEmpty
+        Section {
+            Label {
+                Text(has ? "Signed in on this device" : "Not signed in on this device")
+            } icon: {
+                Image(systemName: has ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(has ? Color.green : Color.orange)
+            }
+            .id(refreshed)
+            if account.kind.usesOAuth {
+                Button {
+                    Task {
+                        working = true
+                        errorText = nil
+                        do { try await AccountSignIn.signIn(account, mail: mail); refreshed += 1 }
+                        catch { errorText = error.localizedDescription }
+                        working = false
+                    }
+                } label: {
+                    HStack {
+                        Label(account.kind == .gmail ? "Sign in with Google again" : "Sign in with Microsoft again",
+                              systemImage: "person.badge.key")
+                        if working { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(working)
+            }
+            if let errorText {
+                Text(errorText).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text("Sign-in")
+        } footer: {
+            if !has {
+                Text(account.kind.usesOAuth
+                     ? "This account came through iCloud, but its sign-in did not: sign-ins stay on the device where they were made. Sign in again here, or turn on iCloud Keychain in Settings › iCloud on both devices so sign-ins come along."
+                     : "This account came through iCloud, but its password did not: passwords stay on the device where they were typed. Enter it under Server › New password, or turn on iCloud Keychain in Settings › iCloud on both devices so passwords come along.")
+            }
+        }
+        .listRowBackground(theme.surface)
+    }
+}
+
 // MARK: - Edit
 
 struct AccountEditView: View {
@@ -425,6 +504,8 @@ struct AccountEditView: View {
                 }
             }
             .listRowBackground(theme.surface)
+
+            AccountSignInSection(account: account, newPassword: $newPassword)
 
             Section {
                 Toggle(isOn: Binding(get: { settings.aiAllowed(account.id) },
@@ -482,8 +563,10 @@ struct AccountEditView: View {
         .themedList(theme)
         .navigationTitle(Text(verbatim: account.email))
         .onDisappear {
-            if !newPassword.isEmpty { Keychain.set(newPassword, for: account.secretKey) }
+            let typed = !newPassword.isEmpty
+            if typed { Keychain.set(newPassword, for: account.secretKey) }
             mail.resetProvider(account.id)
+            if typed { let id = account.id; Task { await mail.refresh(accountID: id) } }
         }
         .confirmationDialog("Delete this account and its downloaded mail?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {

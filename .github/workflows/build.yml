@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,7 @@ jobs:
       - name: Use the newest Xcode (iOS 27 SDK and later when installed)
         run: |
           echo "Installed:"; ls -d /Applications/Xcode*.app 2>/dev/null || true
-          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          V=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sed -n 's|.*/Xcode_\([0-9.]*\)\.app$|\1|p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1); X=${V:+/Applications/Xcode_$V.app}
           if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos || true
@@ -44,13 +44,13 @@ jobs:
           path: build.log
 
   build-mac:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode (iOS 27 SDK and later when installed)
         run: |
-          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          V=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sed -n 's|.*/Xcode_\([0-9.]*\)\.app$|\1|p' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1); X=${V:+/Applications/Xcode_$V.app}
           if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos || true

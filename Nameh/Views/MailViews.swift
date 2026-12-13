@@ -154,6 +154,7 @@ struct MailboxSidebar: View {
     @Environment(\.theme) private var theme
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
     @State private var addingAccount = false
+    @State private var editingAccount: MailAccount?
     @AppStorage("sidebar.toggledSections") private var toggledSections = ""
     @Environment(SettingsStore.self) private var settings
 
@@ -208,6 +209,21 @@ struct MailboxSidebar: View {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(.orange)
+                        if !AccountSignIn.hasCredentials(account) {
+                            Button {
+                                if account.kind.usesOAuth {
+                                    Task {
+                                        do { try await AccountSignIn.signIn(account, mail: mail) }
+                                        catch { mail.errors[account.id] = error.localizedDescription }
+                                    }
+                                } else {
+                                    editingAccount = account
+                                }
+                            } label: {
+                                Label(account.kind.usesOAuth ? "Sign in again" : "Enter password", systemImage: "person.badge.key")
+                                    .font(.footnote.weight(.semibold))
+                            }
+                        }
                     }
                 } header: {
                     let hidden = settings.isHidden(account: account.id)
@@ -249,6 +265,17 @@ struct MailboxSidebar: View {
         .refreshable { await mail.refreshAll() }
         .sheet(isPresented: $addingAccount) {
             AccountSetupView().environment(\.theme, theme).environment(mail).environment(settings)
+        }
+        .sheet(item: $editingAccount) { account in
+            NavigationStack {
+                AccountEditView(account: account)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { editingAccount = nil }
+                        }
+                    }
+            }
+            .environment(\.theme, theme).environment(mail).environment(settings)
         }
     }
 
