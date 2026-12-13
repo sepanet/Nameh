@@ -502,7 +502,7 @@ final class CloudSync {
             meta[name, default: Meta()].system = Self.encodeSystemFields(record)
             if keepLocal {
                 // This device's newer change goes to iCloud on top of the record just received.
-                meta[name]?.pendingSince = meta[name]?.pendingSince ?? .now
+                if meta[name]?.pendingSince == nil { meta[name]?.pendingSince = .now }
                 engine?.state.add(pendingRecordZoneChanges: [.saveRecord(record.recordID)])
                 continue
             }
