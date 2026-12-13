@@ -76,17 +76,66 @@ for s in shots:
 # for when the artifact cannot be downloaded.
 if os.environ.get("SUMMARY") == "1":
     import re
-    keep = re.compile(r"^(Version:|OS Version:|Exception Type:|Exception Codes:|Termination Reason:|Crashed Thread:)|Fatal error|"
-                      r"Could not open|_assertionFailure|NSInvalidArgument|reason:", re.I)
-    for f in sorted((out / "crashes").glob("*.txt"))[:8]:
+
+    def clean(line):
+        line = re.sub(r"/Users/[^/]+/", "/Users/…/", line)
+        return re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<e-mail>", line)
+
+    keep = re.compile(r"^(Version:|OS Version:|Code Type:|Exception Type:|Exception Codes:|Exception Reason:|Termination Reason:|"
+                      r"Triggered by Thread:|Crashed Thread:)|Fatal error|Could not open|_assertionFailure|reason:", re.I)
+    # The newest first.
+    for f in sorted((out / "crashes").glob("*.txt"), reverse=True)[:6]:
         text = f.read_text(encoding="utf-8")
         body = text.split("\n\n", 1)[-1]
-        picked = [l.strip()[:400] for l in body.splitlines() if keep.search(l)][:12]
-        # The first frames of the crashed thread.
-        m = re.search(r"Thread \d+ Crashed:?\n((?:.*\n){1,14})", body)
-        frames = [l.strip()[:200] for l in (m.group(1).splitlines() if m else [])]
-        print("----", f.name[:19])
-        for l in picked + frames:
-            print("  ", re.sub(r"/Users/[^/]+/", "/Users/…/", l))
+        print("====", f.name[:19])
+        js = None
+        try:
+            start = body.index("{", body.index("\n") if body.lstrip().startswith("{") and "\n" in body else 0)
+            js = json.loads(body[start:]) if body.lstrip().startswith("{") else None
+        except Exception:
+            js = None
+        if js is None and body.lstrip().startswith("{"):
+            # .ips: a header line of JSON, then the report as JSON.
+            parts = body.split("\n", 1)
+            try:
+                head = json.loads(parts[0])
+                js = json.loads(parts[1])
+                print("   ", head.get("app_version"), head.get("build_version"), head.get("os_version"))
+            except Exception:
+                js = None
+        if js:
+            print("   exception", json.dumps(js.get("exception", {}))[:300])
+            print("   termination", json.dumps(js.get("termination", {}))[:400])
+            for k, v in (js.get("asi") or {}).items():
+                print("   asi", k, clean(json.dumps(v))[:900])
+            images = js.get("usedImages", [])
+            leb = js.get("lastExceptionBacktrace") or []
+            threads = js.get("threads", [])
+            crashed = next((t for t in threads if t.get("triggered")), None)
+            for title, frames in (("last exception backtrace", leb), ("crashed thread", (crashed or {}).get("frames", []))):
+                if not frames:
+                    continue
+                print("  ", title)
+                for fr in frames[:28]:
+                    img = images[fr.get("imageIndex", 0)].get("name", "?") if fr.get("imageIndex") is not None and fr.get("imageIndex") < len(images) else "?"
+                    print("     ", img, clean(str(fr.get("symbol", ""))), fr.get("sourceFile", ""), fr.get("sourceLine", ""))
+            continue
+        lines = body.splitlines()
+        for l in lines:
+            if keep.search(l):
+                print("  ", clean(l.strip())[:400])
+        for title in ("Application Specific Information:", "Last Exception Backtrace:"):
+            if title in body:
+                i = next(i for i, l in enumerate(lines) if l.startswith(title))
+                print("  ", title)
+                for l in lines[i + 1:i + 26]:
+                    if not l.strip():
+                        break
+                    print("     ", clean(l.strip())[:220])
+        m = re.search(r"Thread \d+ Crashed:?\n((?:.*\n){1,26})", body)
+        if m:
+            print("   crashed thread")
+            for l in m.group(1).splitlines():
+                print("     ", clean(l.strip())[:220])
 # Only counts in the log: the repository (and its logs) are public.
 print(f"{len(crashes)} crash report(s), {len(shots)} screenshot feedback item(s).")
