@@ -334,11 +334,13 @@ final class MailStore {
 
     /// Looks for every message from `address` on the servers and stores what is found.
     func searchSender(_ address: String) async {
-        for account in accounts() {
+        for account in accounts() where !SettingsStore.shared.isHidden(account: account.id) {
             guard let provider = provider(for: account.id) else { continue }
             if mailboxes[account.id] == nil { await refresh(accountID: account.id) }
+            if Task.isCancelled { break }
             let boxes = (mailboxes[account.id] ?? []).filter { [.inbox, .archive, .all].contains($0.role) }
-            if let found = try? await provider.search(from: address, in: boxes, limit: 100) {
+            // A slow or stuck server must not keep the search running forever.
+            if let found = try? await withTimeout(40, { try await provider.search(from: address, in: boxes, limit: 100) }) {
                 insert(found, accountID: account.id)
             }
         }

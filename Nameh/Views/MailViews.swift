@@ -7,6 +7,8 @@ struct MailRootView: View {
     @State private var selectedMessage: MailMessage?
     @State private var compactColumn: NavigationSplitViewColumn = .content
     @State private var search = ""
+    /// Picking several e-mails (like Gmail): the list's top bar shows the count and the actions instead.
+    @State private var selecting = false
     @State private var composing: ComposeContext?
     @Environment(\.theme) private var theme
     @AppStorage("search.history") private var historyRaw = ""
@@ -29,7 +31,8 @@ struct MailRootView: View {
             MailboxSidebar(selection: $mail.selection)
                 .macColumnWidth(min: 200, ideal: 240, max: 340)
         } content: {
-            MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search)
+            MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search,
+                            selecting: $selecting, setSearch: { search = $0 })
                 // Mac: the search field stays in sight, as in desktop mail programs.
                 .searchable(text: $search,
                             placement: Platform.isMac ? SearchFieldPlacement.navigationBarDrawer(displayMode: .always)
@@ -65,8 +68,8 @@ struct MailRootView: View {
                 .onSubmit(of: .search) { remember(search) }
                 .onChange(of: selectedMessage) { _, new in if new != nil, !search.trimmed.isEmpty { remember(search) } }
                 .toolbar {
-                    // On a Mac "New message" sits in the window toolbar.
-                    if !Platform.isMac {
+                    // On a Mac "New message" sits in the window toolbar; while picking e-mails the bar shows their actions.
+                    if !Platform.isMac && !selecting {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
                             Button { composing = ComposeContext() } label: { Label("New message", systemImage: "square.and.pencil") }
@@ -96,6 +99,12 @@ struct MailRootView: View {
             }
         }
         .composer(item: $composing)
+        #if NAMEH_DEMO
+        .onReceive(NotificationCenter.default.publisher(for: DemoRun.senderSearch)) { note in
+            selecting = false
+            search = "from:" + (note.userInfo?["address"] as? String ?? "")
+        }
+        #endif
         .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
         .onAppCommand(pending: [.newMessage, .newMessageAI, .refresh]) { command in
             switch command {
@@ -309,8 +318,12 @@ struct MessageListView: View {
     @Binding var selectedMessage: MailMessage?
     let selection: MailboxSelection
     let search: String
-    @State private var senderQuery: SenderQuery?
-    @State private var selecting = false
+    @Binding var selecting: Bool
+    /// Puts text into the search field ("Messages from …" writes "from:address").
+    var setSearch: (String) -> Void
+    /// The address part of a "from:" search: the list then shows that sender's e-mails from every folder.
+    let sender: String?
+    @State private var senderSearching = false
     @State private var picked: Set<MailMessage> = []
     @State private var moving: [MailMessage]?
     @State private var advanced = MailFilter()
@@ -319,11 +332,21 @@ struct MessageListView: View {
     /// The wizard for the first account, from the empty list.
     @State private var addingAccount = false
 
-    init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String) {
+    init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String,
+         selecting: Binding<Bool>, setSearch: @escaping (String) -> Void) {
         self.selection = selection
         self._selectedMessage = selectedMessage
         self.search = search
+        self._selecting = selecting
+        self.setSearch = setSearch
+        let sender = Self.senderToken(search)
+        self.sender = sender
         let predicate: Predicate<MailMessage>
+        if let sender {
+            // Every folder except the trash: what was deleted should not come back in the results.
+            let trash = MailboxRole.trash.rawValue
+            predicate = #Predicate { $0.fromAddress.localizedStandardContains(sender) && $0.mailboxRole != trash }
+        } else {
         switch selection {
         case .allInboxes:
             predicate = #Predicate { $0.mailboxRole == "inbox" }
@@ -334,6 +357,7 @@ struct MessageListView: View {
         case .tag:
             // Tags are a list; SwiftData cannot search inside it, so the filtering happens below.
             predicate = #Predicate { !$0.tags.isEmpty }
+        }
         }
         // The list needs only these: the bodies (often large HTML) load when an e-mail is opened,
         // so refreshing the list stays fast however much mail is stored. To and Cc come along (they are small):
@@ -346,13 +370,35 @@ struct MessageListView: View {
         _messages = Query(descriptor)
     }
 
+    /// "from:someone@example.com more words" → "someone@example.com"; nil when the search is not a sender search.
+    static func senderToken(_ search: String) -> String? {
+        let text = search.trimmed
+        guard text.lowercased().hasPrefix("from:") else { return nil }
+        let rest = text.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        let token = rest.prefix { !$0.isWhitespace }
+        return token.isEmpty ? nil : String(token)
+    }
+
+    /// The words of the search, without a leading "from:address".
+    private var searchWords: String {
+        guard sender != nil else { return search.trimmed }
+        let rest = search.trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        return String(rest.drop { !$0.isWhitespace }).trimmed
+    }
+
     private var filtered: [MailMessage] {
-        let q = search.trimmed.persianNormalized
+        let q = searchWords.persianNormalized
         // Hidden accounts/folders stay out of combined views and search; opening the folder itself still shows it.
         var base: [MailMessage]
         let hiddenAccounts = Set(settings.data.hiddenAccounts)
         let hiddenBoxes = Set(settings.data.hiddenMailboxes)
-        if case .mailbox(let a, let id, _) = selection, settings.isHidden(account: a, mailbox: id) {
+        if sender != nil {
+            base = messages.filter { m in
+                !hiddenAccounts.contains(m.accountID)
+                    && (hiddenBoxes.isEmpty || !hiddenBoxes.contains("\(m.accountID.uuidString)|\(m.mailbox)"))
+            }
+            base = Self.oneCopyEach(base.filter(\.isLive))
+        } else if case .mailbox(let a, let id, _) = selection, settings.isHidden(account: a, mailbox: id) {
             base = messages
         } else if hiddenAccounts.isEmpty && hiddenBoxes.isEmpty {
             base = messages
@@ -365,7 +411,7 @@ struct MessageListView: View {
         base = base.filter(\.isLive)
         let undoable = mail.hiddenUIDs
         if !undoable.isEmpty { base = base.filter { !undoable.contains($0.uid) } }
-        if case .tag(let id) = selection {
+        if sender == nil, case .tag(let id) = selection {
             guard let tag = settings.data.mailTags.first(where: { $0.id == id }) else { return [] }
             return base.filter { m in m.tags.contains { tag.matches($0) } }.filter { m in
                 q.isEmpty || [m.subject, m.senderDisplay, m.fromAddress, m.preview].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
@@ -375,6 +421,26 @@ struct MessageListView: View {
         return base.filter { m in
             [m.subject, m.senderDisplay, m.fromAddress, m.preview].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
         }
+    }
+
+    /// The same e-mail can be stored under two folders (Gmail labels: Inbox and All Mail). Shows it once,
+    /// preferring the copy in the inbox, then any folder but "All Mail", so actions work as in that folder.
+    static func oneCopyEach(_ list: [MailMessage]) -> [MailMessage] {
+        func rank(_ m: MailMessage) -> Int {
+            m.mailboxRole == MailboxRole.inbox.rawValue ? 0 : (m.mailboxRole == MailboxRole.all.rawValue ? 2 : 1)
+        }
+        var best: [String: MailMessage] = [:]
+        var order: [String] = []
+        for m in list {
+            let key = m.messageIDHeader.map { "\(m.accountID)|\($0)" } ?? m.uid
+            if let current = best[key] {
+                if rank(m) < rank(current) { best[key] = m }
+            } else {
+                best[key] = m
+                order.append(key)
+            }
+        }
+        return order.compactMap { best[$0] }
     }
 
     private var filterSummary: String {
@@ -415,6 +481,9 @@ struct MessageListView: View {
     }
 
     private var title: Text {
+        if let sender {
+            return Text(verbatim: messages.first?.senderDisplay ?? sender)
+        }
         switch selection {
         case .allInboxes: Text("All Inboxes")
         case .flagged: Text("Flagged")
@@ -562,7 +631,7 @@ struct MessageListView: View {
                             DisclosureGroup {
                                 ForEach(thread.messages.dropFirst()) { row($0, inThread: true) }
                             } label: {
-                                row(thread.latest, threadCount: thread.messages.count)
+                                row(thread.latest, threadCount: thread.messages.count, members: thread.messages)
                             }
                             .listRowBackground(theme.surface)
                         } else {
@@ -603,14 +672,7 @@ struct MessageListView: View {
         let groups = self.groups
         let isEmpty = groups.allSatisfy { $0.threads.isEmpty }
         ScrollViewReader { proxy in
-            Group {
-                if selecting {
-                    List(selection: $picked) { listContent(groups) }
-                        .environment(\.editMode, .constant(.active))
-                } else {
-                    List(selection: $selectedMessage) { listContent(groups) }
-                }
-            }
+            List(selection: $selectedMessage) { listContent(groups) }
             #if NAMEH_DEMO
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectFirst)) { _ in
                 selectedMessage = groups.first?.threads.first?.latest
@@ -624,6 +686,12 @@ struct MessageListView: View {
             .onChange(of: selectedMessage) { _, new in print("DEMO selected: \(new?.subject ?? "-")") }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
                 if let last = groups.last?.threads.last { proxy.scrollTo(last.id, anchor: .bottom) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectSome)) { note in
+                let list = groups.flatMap(\.threads).map(\.latest)
+                guard let first = list.first else { return }
+                startSelecting(first)
+                if note.userInfo?["all"] as? Bool == true { picked = Set(visible) } else { picked.formUnion(list.prefix(2)) }
             }
             #endif
         }
@@ -644,6 +712,8 @@ struct MessageListView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     }
+                } else if sender != nil && senderSearching {
+                    ProgressView("Searching…")
                 } else if !search.isEmpty {
                     ContentUnavailableView.search(text: search)
                 } else if view.listFilter != .all || advanced.isActive {
@@ -655,10 +725,16 @@ struct MessageListView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if advanced.isActive || view.listFilter != .all {
-                MailFilterBar(summary: filterSummary, loading: filterLoading,
-                              onEdit: { showFilter = true },
-                              onClear: { advanced = MailFilter(); settings.data.listFilter = .all })
+            VStack(spacing: 0) {
+                if let sender {
+                    SenderSearchBar(name: messages.first?.senderDisplay ?? sender, searching: senderSearching) { setSearch("") }
+                }
+                if advanced.isActive || view.listFilter != .all {
+                    MailFilterBar(summary: filterSummary, loading: filterLoading,
+                                  onEdit: { showFilter = true },
+                                  onClear: { advanced = MailFilter(); settings.data.listFilter = .all })
+                }
+                if selecting { selectAllBar }
             }
         }
         .sheet(isPresented: $showFilter) {
@@ -670,99 +746,165 @@ struct MessageListView: View {
         // Like search: when the filter finds little, older mail is fetched from the server.
         .task(id: advanced) { await loadForFilter() }
         .navigationTitle(title)
+        // While picking, the arrow in the top bar leaves the selection (the way back to the folders is hidden).
+        .navigationBarBackButtonHidden(selecting)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                viewMenu
-                Button { showFilter = true } label: {
-                    Image(systemName: advanced.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            if selecting {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { done() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.backward")
+                            Text(picked.count, format: .number).monospacedDigit()
+                        }
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityLabel(Text("End selection"))
+                    .accessibilityValue(Text("\(picked.count) selected"))
                 }
-                .accessibilityLabel(Text("Filter"))
-                Button { withAnimation { selecting.toggle(); picked = [] } } label: {
-                    if selecting { Text("Done").bold() } else { Image(systemName: "checkmark.circle") }
+                ToolbarItemGroup(placement: .topBarTrailing) { selectionActions }
+            } else {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    viewMenu
+                    Button { showFilter = true } label: {
+                        Image(systemName: advanced.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel(Text("Filter"))
+                    Button { startSelecting(nil) } label: { Image(systemName: "checkmark.circle") }
+                        .accessibilityLabel(Text("Select"))
                 }
-                .accessibilityLabel(selecting ? Text("Done") : Text("Select"))
             }
         }
-        .safeAreaInset(edge: .bottom) { if selecting { bulkBar } }
         .sheet(isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } })) {
-            MoveToFolderSheet(messages: moving ?? []) { picked = []; selecting = false }
+            MoveToFolderSheet(messages: moving ?? []) { done() }
                 .environment(\.theme, theme)
                 .environment(mail)
                 .environment(settings)
         }
-        .onChange(of: selection) { selecting = false; picked = [] }
+        .onChange(of: selection) { done() }
+        // Picking the last one off ends the selection, as in Gmail.
+        .onChange(of: picked) { _, new in if new.isEmpty && selecting && !keepEmptySelection { withAnimation { selecting = false } } }
+        // "from:" searches the sender on the server too (older e-mails and other folders), shortly after typing stops.
+        .task(id: sender) {
+            guard let sender, sender.count >= 3 else { senderSearching = false; return }
+            senderSearching = true
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await mail.searchSender(sender)
+            if !Task.isCancelled { senderSearching = false }
+        }
         .refreshable { await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
         // The order on screen, for "previous / next e-mail" in the message view.
         .onChange(of: groups.flatMap { $0.threads.flatMap { $0.messages.map(\.uid) } }, initial: true) { _, order in
             mail.listOrder = order
         }
-        .sheet(item: $senderQuery) {
-            SenderMessagesView(query: $0).environment(\.theme, theme).environment(mail).environment(settings)
-        }
         .sheet(isPresented: $addingAccount) {
             AccountSetupView().environment(\.theme, theme).appObjects()
         }
     }
 
-    private var bulkBar: some View {
-        let items = Array(picked).filter(\.isLive)
-        let allRead = !items.isEmpty && items.allSatisfy(\.isRead)
-        return VStack(spacing: 6) {
-            HStack {
-                Button(picked.count == visible.count ? "Deselect all" : "Select all") {
-                    picked = picked.count == visible.count ? [] : Set(visible)
-                }
-                Spacer()
-                Text("\(picked.count) selected").font(.subheadline).foregroundStyle(theme.secondaryText)
-            }
-            .font(.subheadline)
-            HStack {
-                bulkButton(allRead ? "envelope.badge" : "envelope.open", allRead ? "Mark as unread" : "Mark as read") {
-                    for m in items { mail.setRead(m, !allRead) }
-                }
-                Spacer()
-                bulkButton("flag", "Flag") {
-                    let flag = !items.allSatisfy(\.isFlagged)
-                    for m in items where m.isFlagged != flag { mail.toggleFlag(m) }
-                }
-                Spacer()
-                bulkButton("folder", "Move to…") { moving = items }
-                Spacer()
-                if !settings.data.mailTags.isEmpty {
-                    Menu { TagMenuItems(messages: items) } label: {
-                        Label { Text("Tags") } icon: { Image(systemName: "tag").font(.system(size: 20)) }
-                            .labelStyle(.detailStacked)
-                    }
-                    .accessibilityLabel(Text("Tags"))
-                    Spacer()
-                }
-                bulkButton("archivebox", "Archive") { mail.archive(items); done() }
-                Spacer()
-                bulkButton("trash", "Delete", role: .destructive) {
-                    if let s = selectedMessage, picked.contains(s) { selectedMessage = nil }
-                    mail.delete(items)
-                    done()
-                }
-            }
-            .disabled(items.isEmpty)
+    // MARK: Selection (like Gmail)
+
+    /// The select button of the top bar starts with nothing picked; that must not end the selection at once.
+    @State private var keepEmptySelection = false
+
+    private var pickedLive: [MailMessage] { Array(picked).filter(\.isLive) }
+
+    private func startSelecting(_ message: MailMessage?) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.snappy) {
+            keepEmptySelection = message == nil
+            if let message { picked = [message] } else { picked = [] }
+            selecting = true
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(.bar)
     }
 
-    private func done() { picked = []; selecting = false }
-
-    private func bulkButton(_ icon: String, _ label: LocalizedStringKey, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
-        Button(role: role, action: action) {
-            Label { Text(label) } icon: { Image(systemName: icon).font(.system(size: 20)) }
-                .labelStyle(.detailStacked)
-                .frame(minWidth: 52, minHeight: 34)
-                .accessibilityLabel(Text(label))
+    /// Picks or unpicks e-mails (a conversation counts as all its e-mails).
+    private func toggle(_ messages: [MailMessage]) {
+        keepEmptySelection = false
+        withAnimation(.snappy(duration: 0.2)) {
+            if messages.allSatisfy({ picked.contains($0) }) {
+                picked.subtract(messages)
+            } else {
+                picked.formUnion(messages)
+            }
         }
-        .buttonStyle(.borderless)
-        .tint(role == .destructive ? .red : theme.accent)
+    }
+
+    private func done() {
+        withAnimation(.snappy) {
+            picked = []
+            selecting = false
+            keepEmptySelection = false
+        }
+    }
+
+    /// Under the top bar while picking: select all (or none) and how many are picked.
+    private var selectAllBar: some View {
+        let all = !visible.isEmpty && picked.count >= visible.count
+        return HStack(spacing: 10) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    if all { picked = [] } else { keepEmptySelection = false; picked = Set(visible) }
+                }
+            } label: {
+                Label(all ? "Deselect all" : "Select all", systemImage: all ? "checkmark.square.fill" : "square")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(theme.surface, in: Capsule())
+                    .overlay(Capsule().stroke(theme.separator))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.accent)
+            Spacer()
+            Text("\(picked.count) selected")
+                .font(.footnote)
+                .foregroundStyle(theme.secondaryText)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    /// The actions for the picked e-mails, in the top bar: archive, delete, read or unread, and more.
+    @ViewBuilder private var selectionActions: some View {
+        let items = pickedLive
+        let allRead = !items.isEmpty && items.allSatisfy(\.isRead)
+        Button { mail.archive(items); done() } label: { Image(systemName: "archivebox") }
+            .accessibilityLabel(Text("Archive"))
+            .disabled(items.isEmpty)
+        Button(role: .destructive) {
+            if let s = selectedMessage, picked.contains(s) { selectedMessage = nil }
+            mail.delete(items)
+            done()
+        } label: { Image(systemName: "trash") }
+            .accessibilityLabel(Text("Delete"))
+            .disabled(items.isEmpty)
+        Button { for m in items { mail.setRead(m, !allRead) } } label: {
+            Image(systemName: allRead ? "envelope.badge" : "envelope.open")
+        }
+        .accessibilityLabel(allRead ? Text("Mark as unread") : Text("Mark as read"))
+        .disabled(items.isEmpty)
+        Menu {
+            Button {
+                let flag = !items.allSatisfy(\.isFlagged)
+                for m in items where m.isFlagged != flag { mail.toggleFlag(m) }
+            } label: {
+                items.allSatisfy(\.isFlagged) ? Label("Unflag", systemImage: "flag.slash") : Label("Flag", systemImage: "flag")
+            }
+            Button { moving = items } label: { Label("Move to…", systemImage: "folder") }
+            if !settings.data.mailTags.isEmpty {
+                Menu { TagMenuItems(messages: items) } label: { Label("Tags", systemImage: "tag") }
+            }
+            Divider()
+            Button { withAnimation { keepEmptySelection = false; picked = Set(visible) } } label: {
+                Label("Select all", systemImage: "checkmark.circle")
+            }
+            Button { done() } label: { Label("End selection", systemImage: "xmark") }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityLabel(Text("More"))
     }
 
     private var viewMenu: some View {
@@ -807,21 +949,55 @@ struct MessageListView: View {
         openWindow(id: MessageWindow.sceneID, value: message.uid)
     }
 
-    private func row(_ message: MailMessage, threadCount: Int = 1, inThread: Bool = false) -> some View {
-        MessageRow(message: message,
+    private func row(_ message: MailMessage, threadCount: Int = 1, inThread: Bool = false, members: [MailMessage]? = nil) -> some View {
+        let group = members ?? [message]
+        let isPicked = picked.contains(message)
+        return MessageRow(message: message,
                    accountColor: accounts.count > 1 ? accountColors[message.accountID] : nil,
-                   threadCount: threadCount, previewLines: view.listPreviewLines, compact: inThread)
+                   threadCount: threadCount, previewLines: view.listPreviewLines, compact: inThread,
+                   selecting: selecting, picked: isPicked,
+                   onAvatar: { if selecting { toggle(group) } else { startSelecting(message); picked.formUnion(group) } },
+                   menu: selecting ? nil : AnyView(menuItems(message)))
             .tag(message)
-            .listRowBackground(selectedMessage == message ? theme.accent.opacity(0.14) : theme.surface)
+            // While picking, a tap picks the e-mail instead of opening it.
+            .selectionDisabled(selecting)
+            .modifier(TapWhen(active: selecting) { toggle(group) })
+            .listRowBackground(isPicked ? theme.accent.opacity(0.18)
+                               : (selectedMessage == message && !selecting ? theme.accent.opacity(0.14) : theme.surface))
             .listRowSeparatorTint(theme.separator)
             // Mac: a double click opens the e-mail in a window of its own; one click shows it beside the list.
-            .background { if Platform.isMac { DoubleClickCatcher { openInWindow(message) } } }
-            .contextMenu {
+            .background { if Platform.isMac && !selecting { DoubleClickCatcher { openInWindow(message) } } }
+            .swipeActions(edge: .leading) {
+                if !selecting {
+                    Button { mail.setRead(message, !message.isRead) } label: {
+                        message.isRead
+                            ? Label("Unread", systemImage: "envelope.badge")
+                            : Label("Read", systemImage: "envelope.open")
+                    }
+                    .tint(theme.accent)
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                if !selecting {
+                    Button(role: .destructive) {
+                        if selectedMessage == message { selectedMessage = nil }
+                        mail.delete(message)
+                    } label: { Label("Delete", systemImage: "trash") }
+                    Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
+                        .tint(.indigo)
+                    Button { mail.toggleFlag(message) } label: { Label("Flag", systemImage: "flag") }
+                        .tint(.orange)
+                }
+            }
+    }
+
+    /// The e-mail's context menu (on its text; holding the avatar starts the selection instead).
+    @ViewBuilder private func menuItems(_ message: MailMessage) -> some View {
                 if Platform.isMac {
                     Button { openInWindow(message) } label: { Label("Open in new window", systemImage: "arrow.up.forward.square") }
                     Divider()
                 }
-                Button { senderQuery = SenderQuery(address: message.fromAddress, name: message.senderDisplay) } label: {
+                Button { setSearch("from:" + message.fromAddress) } label: {
                     Label("Messages from \(message.senderDisplay)", systemImage: "person.crop.rectangle.stack")
                 }
                 Divider()
@@ -847,28 +1023,52 @@ struct MessageListView: View {
                     mail.delete(message)
                 } label: { Label("Delete", systemImage: "trash") }
                 Divider()
-                Button { withAnimation { selecting = true; picked = [message] } } label: {
+                Button { startSelecting(message) } label: {
                     Label("Select", systemImage: "checkmark.circle")
                 }
+    }
+}
+
+/// A tap that only exists while `active` (picking e-mails); otherwise the row behaves as usual.
+private struct TapWhen: ViewModifier {
+    let active: Bool
+    let action: () -> Void
+    func body(content: Content) -> some View {
+        if active {
+            content.contentShape(Rectangle()).onTapGesture(perform: action)
+        } else {
+            content
+        }
+    }
+}
+
+/// Above the list while it shows one sender's e-mails ("from:" search): who, whether the server is still searched, and ✕.
+struct SenderSearchBar: View {
+    let name: String
+    var searching: Bool
+    var onClear: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "person.crop.rectangle.stack")
+            Text("Messages from \(name)").fontWeight(.semibold).lineLimit(1)
+            if searching {
+                ProgressView().controlSize(.mini)
+                Text("Searching the server…").foregroundStyle(theme.secondaryText).lineLimit(1)
             }
-            .swipeActions(edge: .leading) {
-                Button { mail.setRead(message, !message.isRead) } label: {
-                    message.isRead
-                        ? Label("Unread", systemImage: "envelope.badge")
-                        : Label("Read", systemImage: "envelope.open")
-                }
-                .tint(theme.accent)
+            Spacer(minLength: 0)
+            Button { withAnimation { onClear() } } label: {
+                Image(systemName: "xmark.circle.fill").font(.body)
             }
-            .swipeActions(edge: .trailing) {
-                Button(role: .destructive) {
-                    if selectedMessage == message { selectedMessage = nil }
-                    mail.delete(message)
-                } label: { Label("Delete", systemImage: "trash") }
-                Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
-                    .tint(.indigo)
-                Button { mail.toggleFlag(message) } label: { Label("Flag", systemImage: "flag") }
-                    .tint(.orange)
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Show all messages"))
+        }
+        .font(.footnote)
+        .foregroundStyle(theme.accent)
+        .padding(.horizontal, 16).padding(.vertical, 7)
+        .background(theme.accent.opacity(0.1))
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.accent.opacity(0.35)).frame(height: 1) }
     }
 }
 
@@ -878,6 +1078,13 @@ struct MessageRow: View {
     var threadCount = 1
     var previewLines = 2
     var compact = false
+    /// Picking several e-mails (like Gmail): a picked e-mail shows a check mark instead of its avatar.
+    var selecting = false
+    var picked = false
+    /// A tap or a hold on the avatar: starts the selection, or picks and unpicks while selecting.
+    var onAvatar: (() -> Void)? = nil
+    /// The context menu, on the text only, so holding the avatar can start the selection.
+    var menu: AnyView? = nil
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
 
@@ -886,17 +1093,68 @@ struct MessageRow: View {
         if message.isLive { content } else { Color.clear.frame(height: 1) }
     }
 
+    @ViewBuilder private var avatar: some View {
+        let size: CGFloat = compact ? 30 : 42
+        let face = ZStack {
+            if picked {
+                Circle().fill(theme.accent)
+                    .frame(width: size, height: size)
+                    .overlay {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: size * 0.42, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            } else {
+                Avatar(name: message.senderDisplay, email: message.fromAddress, size: size)
+                    .overlay(alignment: .topLeading) {
+                        if !message.isRead && settings.data.unreadMark != .envelope {
+                            Circle().fill(theme.accent)
+                                .frame(width: 11, height: 11)
+                                .overlay(Circle().stroke(theme.surface, lineWidth: 2))
+                                .offset(x: -3, y: -3)
+                        }
+                    }
+                    .overlay {
+                        // While picking, the e-mails not picked yet show an empty ring around the avatar.
+                        if selecting {
+                            Circle().stroke(theme.accent.opacity(0.55), lineWidth: 2)
+                        }
+                    }
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        if let onAvatar {
+            face
+                .onTapGesture(perform: onAvatar)
+                .onLongPressGesture(minimumDuration: 0.3, perform: onAvatar)
+                .accessibilityAddTraits(.isButton)
+        } else {
+            face
+        }
+    }
+
     private var content: some View {
         HStack(alignment: .top, spacing: 12) {
-            Avatar(name: message.senderDisplay, email: message.fromAddress, size: compact ? 30 : 42)
-                .overlay(alignment: .topLeading) {
-                    if !message.isRead && settings.data.unreadMark != .envelope {
-                        Circle().fill(theme.accent)
-                            .frame(width: 11, height: 11)
-                            .overlay(Circle().stroke(theme.surface, lineWidth: 2))
-                            .offset(x: -3, y: -3)
-                    }
-                }
+            avatar
+            texts
+                .modifier(OptionalContextMenu(menu: menu))
+        }
+        .foregroundStyle(theme.text)
+        .padding(.vertical, 6)
+        .overlay(alignment: .leading) {
+            if let accountColor {
+                Capsule().fill(accountColor).frame(width: 3).padding(.vertical, 4).offset(x: -10)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(picked ? .isSelected : [])
+        .accessibilityAction(named: Text("Select")) { onAvatar?() }
+    }
+
+    private var texts: some View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if !message.isRead && settings.data.unreadMark != .dot {
@@ -949,93 +1207,18 @@ struct MessageRow: View {
                     .foregroundStyle(theme.secondaryText)
                 }
             }
-        }
-        .foregroundStyle(theme.text)
-        .padding(.vertical, 6)
-        .overlay(alignment: .leading) {
-            if let accountColor {
-                Capsule().fill(accountColor).frame(width: 3).padding(.vertical, 4).offset(x: -10)
-            }
-        }
-        .accessibilityElement(children: .combine)
+            .contentShape(Rectangle())
     }
 }
 
-// MARK: - All messages from one sender
-
-struct SenderQuery: Identifiable {
-    var address: String
-    var name: String
-    var id: String { address }
-}
-
-struct SenderMessagesView: View {
-    let query: SenderQuery
-    @Environment(MailStore.self) private var mail
-    @Environment(SettingsStore.self) private var settings
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
-    @Query private var messages: [MailMessage]
-    @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
-    @State private var searching = true
-    @State private var onlyAttachments = false
-
-    init(query: SenderQuery) {
-        self.query = query
-        let address = query.address
-        _messages = Query(filter: #Predicate<MailMessage> { $0.fromAddress == address }, sort: \MailMessage.date, order: .reverse)
-    }
-
-    /// The same message can be stored under two folders (e.g. Gmail labels); show it once.
-    private var unique: [MailMessage] {
-        var seen = Set<String>()
-        return messages.filter { m in
-            let key = m.messageIDHeader.map { "\(m.accountID)|\($0)" } ?? m.uid
-            return !settings.isHidden(m) && seen.insert(key).inserted && (!onlyAttachments || m.hasAttachments)
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(unique) { m in
-                        NavigationLink {
-                            MessageDetailView(message: m)
-                        } label: {
-                            MessageRow(message: m, previewLines: settings.data.listPreviewLines)
-                        }
-                        .listRowBackground(theme.surface)
-                    }
-                } header: {
-                    HStack {
-                        Text("\(unique.count) messages")
-                        Spacer()
-                        if searching { ProgressView().controlSize(.small) }
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .themedList(theme)
-            .overlay {
-                if unique.isEmpty && !searching {
-                    ContentUnavailableView("No messages", systemImage: "tray")
-                }
-            }
-            .navigationTitle(Text(verbatim: query.name))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Toggle(isOn: $onlyAttachments) { Image(systemName: "paperclip") }
-                        .toggleStyle(.button)
-                        .accessibilityLabel(Text("Only with attachments"))
-                }
-            }
-            .task {
-                await mail.searchSender(query.address)
-                searching = false
-            }
+/// A context menu only when there is one (none while e-mails are being picked).
+private struct OptionalContextMenu: ViewModifier {
+    let menu: AnyView?
+    func body(content: Content) -> some View {
+        if let menu {
+            content.contextMenu { menu }
+        } else {
+            content
         }
     }
 }

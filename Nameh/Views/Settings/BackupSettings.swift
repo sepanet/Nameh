@@ -60,7 +60,7 @@ struct BackupSettingsView: View {
             } header: {
                 Text("Create a backup")
             } footer: {
-                Text("Contains settings, themes, accounts (server settings), tasks, notes on e-mails, translations, summaries, assistant chats and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe.")
+                Text("Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe.")
             }
             .listRowBackground(theme.surface)
 
@@ -269,8 +269,13 @@ private struct RestoreSheet: View {
                     Toggle("Settings and themes", isOn: $options.settings)
                     Toggle(isOn: $options.accounts) { Text("Accounts (\(file.accounts.count))") }
                     Toggle(isOn: $options.tasks) { Text("Tasks (\(file.tasks.count))") }
-                    Toggle(isOn: $options.messages) { Text("Messages and notes (\(file.messages.count))") }
+                    Toggle(isOn: $options.notes) { Text("Notes (\(file.notes?.count ?? 0))") }
+                    Toggle(isOn: $options.reports) { Text("Reports (\(file.journal?.count ?? 0))") }
+                    Toggle(isOn: $options.messages) { Text("E-mails with notes, translations or summaries (\(file.messages.count))") }
                     Toggle(isOn: $options.chats) { Text("Assistant chats (\(file.chats.count))") }
+                    if let memory = file.memory {
+                        Toggle(isOn: $options.memory) { Text("AI memory (\(memory.items.count + memory.suggestions.count))") }
+                    }
                 }
                 .listRowBackground(theme.surface)
             }

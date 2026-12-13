@@ -38,11 +38,12 @@ struct MacSettingsScreen: View {
 }
 
 enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
-    case general, accounts, work
+    case general, accounts
+    case tasks, reports
     case themes, reading, buttons, mailList
     case signatures, tags, undo
     case language, translation, speech, microphone, dictionaries
-    case aiProviders, aboutMe, memory, reports, mcp
+    case aiProviders, aboutMe, memory, mcp
     case notifications, backup, crashReports
     case help
 
@@ -55,11 +56,12 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     }
 
     static let groups: [Group] = [
-        Group(title: "General", topics: [.general, .accounts, .work]),
+        Group(title: "General", topics: [.general, .accounts]),
+        Group(title: "Tasks & Reports", topics: [.tasks, .reports]),
         Group(title: "Appearance & reading", topics: [.themes, .reading, .buttons, .mailList]),
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
         Group(title: "Language", topics: [.language, .translation, .speech, .microphone, .dictionaries]),
-        Group(title: "Intelligence", topics: [.aiProviders, .aboutMe, .memory, .reports, .mcp]),
+        Group(title: "Intelligence", topics: [.aiProviders, .aboutMe, .memory, .mcp]),
         Group(title: "Notifications & backup", topics: [.notifications, .backup, .crashReports]),
         Group(title: "Help", topics: [.help]),
     ]
@@ -68,7 +70,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: "General"
         case .accounts: "Accounts"
-        case .work: "Tasks & Reports"
+        case .tasks: "Tasks"
         case .themes: "Themes"
         case .reading: "Reading & accessibility"
         case .buttons: "Toolbar & shortcuts"
@@ -97,7 +99,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: "gearshape"
         case .accounts: "person.crop.circle"
-        case .work: "checklist"
+        case .tasks: "checklist"
         case .themes: "paintpalette"
         case .reading: "textformat.size"
         case .buttons: "menubar.rectangle"
@@ -127,7 +129,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: MacGeneralSettingsView()
         case .accounts: AccountsSettingsView()
-        case .work: WorkSettingsView()
+        case .tasks: TaskSettingsView()
         case .themes: ThemeSettingsView()
         case .reading: ReadingSettingsView()
         case .buttons: MacToolbarSettingsView()
@@ -361,16 +363,8 @@ struct MacGeneralSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
-            Section("Privacy & tasks") {
+            Section("Privacy") {
                 Toggle(isOn: $s.data.loadRemoteImages) { Label("Load remote images", systemImage: "photo") }
-                Toggle(isOn: $s.data.syncTasksToReminders) { Label("Sync tasks with Reminders", systemImage: "checklist") }
-                Picker(selection: $s.data.tasksSizeByImportance) {
-                    Text("Off").tag(0)
-                    Text("Long lists").tag(1)
-                    Text("Always").tag(2)
-                } label: {
-                    Label("Size tasks by importance", systemImage: "textformat.size")
-                }
             }
             .listRowBackground(theme.surface)
 

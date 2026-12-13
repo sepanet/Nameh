@@ -864,7 +864,7 @@ struct TasksScreen: View {
                 }
             }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
-            .sheet(isPresented: $showBarSettings) { WorkSettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(isPresented: $showBarSettings) { WorkSettingsSheet(page: .tasks).environment(\.theme, theme).environment(settings) }
             .sheet(isPresented: $showTrash) {
                 TrashListView(items: trashed.map { TrashItem(id: $0.id, title: $0.title, deletedAt: $0.deletedAt ?? .now) },
                               restore: { id in tasks.first { $0.id == id }?.deletedAt = nil; try? context.save() },

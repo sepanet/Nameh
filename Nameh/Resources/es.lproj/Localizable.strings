@@ -1236,3 +1236,14 @@
 /* 11.1: the account step and the tour can be skipped */
 "Skip for now" = "Omitir por ahora";
 "Skip tour" = "Saltar el recorrido";
+
+/* 11.1: backup of everything, selection like Gmail, sender search in the list */
+"Notes (%lld)" = "Notas (%lld)";
+"Reports (%lld)" = "Informes (%lld)";
+"E-mails with notes, translations or summaries (%lld)" = "Correos con notas, traducciones o resúmenes (%lld)";
+"AI memory (%lld)" = "Memoria de la IA (%lld)";
+"Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe." = "Contiene todo lo que has creado en Nameh: ajustes, temas, cuentas (ajustes del servidor), tareas, notas, informes y temporizadores en marcha, notas en correos, traducciones, resúmenes, etiquetas, chats del asistente, la memoria de la IA y todos los mensajes POP3. Las contraseñas solo se incluyen en una copia protegida con contraseña, que entonces se cifra (AES-256). Sin la contraseña no se puede abrir la copia: guárdala en un lugar seguro.";
+"Searching…" = "Buscando…";
+"Searching the server…" = "Buscando en el servidor…";
+"End selection" = "Terminar selección";
+"Show all messages" = "Mostrar todos los mensajes";

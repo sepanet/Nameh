@@ -122,9 +122,10 @@ extension View {
     }
 }
 
-// MARK: - Settings: Tasks & Reports
+// MARK: - Settings: Tasks
 
-struct WorkSettingsView: View {
+/// Settings › Tasks: the floating bar, sizes and Reminders. Reports have a page of their own (`ReportSettingsView`).
+struct TaskSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
 
@@ -140,23 +141,7 @@ struct WorkSettingsView: View {
                     }
                 }
             } header: {
-                Text("Tasks")
-            }
-            .listRowBackground(theme.surface)
-
-            Section {
-                Toggle("Show the floating bar", isOn: $s.data.showReportsBar)
-                if settings.data.showReportsBar {
-                    ButtonListEditor(items: $s.data.reportsBar, allowed: ReportBarAction.allCases.map(\.rawValue)) { id in
-                        let a = ReportBarAction(rawValue: id) ?? .add
-                        return (a.title, a.icon)
-                    }
-                }
-                Toggle("Finished tasks go into Reports", isOn: $s.data.finishedTasksToReports)
-            } header: {
-                Text("Reports")
-            } footer: {
-                Text("A task you tick off is also logged in Reports, with a link to the task.")
+                Text("Floating bar")
             }
             .listRowBackground(theme.surface)
 
@@ -171,21 +156,33 @@ struct WorkSettingsView: View {
                 Toggle(isOn: $s.data.syncTasksToReminders) {
                     Label("Sync tasks with Reminders", systemImage: "checklist")
                 }
+                Toggle(isOn: $s.data.finishedTasksToReports) {
+                    Label("Finished tasks go into Reports", systemImage: "chart.bar.xaxis")
+                }
+            } footer: {
+                Text("A task you tick off is also logged in Reports, with a link to the task.")
             }
             .listRowBackground(theme.surface)
         }
         .themedList(theme)
-        .navigationTitle("Tasks & Reports")
+        .navigationTitle("Tasks")
     }
 }
 
-/// The same settings as a sheet, opened by holding a button of a floating bar.
+/// The settings of Tasks or of Reports as a sheet, opened by holding a button of a floating bar.
 struct WorkSettingsSheet: View {
+    enum Page { case tasks, reports }
+    var page: Page = .tasks
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            WorkSettingsView()
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            Group {
+                switch page {
+                case .tasks: TaskSettingsView()
+                case .reports: ReportSettingsView()
+                }
+            }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }

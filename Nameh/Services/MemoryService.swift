@@ -440,3 +440,16 @@ final class MemoryService {
         }
     }
 }
+
+extension MemoryService {
+    /// Restore from a backup: adds what the backup has and this device does not; nothing here is removed.
+    func merge(_ other: MemoryState) {
+        let items = Set(state.items.map(\.id))
+        state.items += other.items.filter { !items.contains($0.id) }
+        let suggestions = Set(state.suggestions.map(\.id))
+        state.suggestions += other.suggestions.filter { !suggestions.contains($0.id) }
+        state.handled += other.handled.filter { !state.handled.contains($0) }
+        state.dismissedEmails += other.dismissedEmails.filter { !state.dismissedEmails.contains($0) }
+        save()
+    }
+}

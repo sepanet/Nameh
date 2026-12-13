@@ -268,7 +268,7 @@ struct ReportsScreen: View {
                 }
             }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
-            .sheet(isPresented: $showBarSettings) { WorkSettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(isPresented: $showBarSettings) { WorkSettingsSheet(page: .reports).environment(\.theme, theme).environment(settings) }
             .sheet(isPresented: $startingTimer) { StartTimerSheet().environment(\.theme, theme).environment(settings) }
             .alert("Logged", isPresented: Binding(get: { ended != nil }, set: { if !$0 { ended = nil } })) {
                 Button("Edit") { editing = ended; ended = nil }
@@ -912,7 +912,7 @@ struct DescribeDayView: View {
 
 // MARK: - Settings
 
-/// Report categories (name, colour, kind of time) and the AI switches for Reports.
+/// Settings › Reports: the floating bar, categories (name, colour, kind of time) and the AI switches.
 struct ReportSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
@@ -920,6 +920,19 @@ struct ReportSettingsView: View {
     var body: some View {
         @Bindable var s = settings
         List {
+            Section {
+                Toggle("Show the floating bar", isOn: $s.data.showReportsBar)
+                if settings.data.showReportsBar {
+                    ButtonListEditor(items: $s.data.reportsBar, allowed: ReportBarAction.allCases.map(\.rawValue)) { id in
+                        let a = ReportBarAction(rawValue: id) ?? .add
+                        return (a.title, a.icon)
+                    }
+                }
+            } header: {
+                Text("Floating bar")
+            }
+            .listRowBackground(theme.surface)
+
             Section {
                 ForEach($s.data.journalCategories) { $c in
                     HStack(spacing: 10) {

@@ -31,6 +31,10 @@ enum DemoRun {
     static let openWindow = Notification.Name("nameh.demo.openWindow")
     /// Scrolls the e-mail list down.
     static let scrollList = Notification.Name("nameh.demo.scrollList")
+    /// Picks e-mails as holding an avatar would: the first two, or all with userInfo["all"] = true.
+    static let selectSome = Notification.Name("nameh.demo.selectSome")
+    /// Shows one sender's e-mails, as "Messages from …" in an e-mail's menu does (userInfo["address"]).
+    static let senderSearch = Notification.Name("nameh.demo.senderSearch")
     /// Opens (or, with userInfo["show"] = false, closes) the technical details (</>) of the e-mail in the window
     /// whose scope is the notification's object ("main" when there is none).
     static let showTechnical = Notification.Name("nameh.demo.showTechnical")
@@ -316,6 +320,14 @@ extension DemoRun {
         AISetupCenter.present(guide: AIGuide.all.first { $0.id == "openai" })
         await step("p15-ai-guide-openai")
         AISetupCenter.dismiss()
+        try? await Task.sleep(for: .seconds(1.5))
+        // Picking e-mails like Gmail: the count and the actions in the top bar, "Select all" under it.
+        NotificationCenter.default.post(name: selectSome, object: nil)
+        await step("p16-select")
+        NotificationCenter.default.post(name: senderSearch, object: nil, userInfo: ["address": senders[0].1])
+        await step("p17-sender", wait: 4)
+        NotificationCenter.default.post(name: selectSome, object: nil, userInfo: ["all": true])
+        await step("p18-sender-select-all")
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)

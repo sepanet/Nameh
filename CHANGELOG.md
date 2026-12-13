@@ -4,6 +4,10 @@
 - First start: adding an e-mail account can be skipped ("Skip for now"); add one later in Settings › Accounts or from Mail.
 - The tour can be left at every step ("Skip tour", or Esc on the Mac); replay it at any time in Settings › Help.
 - Tasks: the + next to the quick field adds the task (with an empty field it puts the cursor there).
+- Mail: picking several e-mails works like in Gmail. Tap or hold an e-mail's round picture to start; picked e-mails show a check mark, a tap picks or unpicks more. The top bar shows ‹ and how many are picked (‹ ends the selection), with Archive, Delete, Read/Unread and ••• (flag, move, tags); "Select all" sits under it. The list stays where it was, and the empty "No message selected" page no longer appears.
+- Mail: "Messages from …" (hold an e-mail) shows that sender's e-mails right in the list, from every folder except the trash, with "from:address" in the search field – pick them all to delete or move them at once. The server is searched too; the little indicator stops when it is done. ✕ shows the folder again. "from:" also works when typed into the search.
+- Backup: now really everything – reports (and running timers), notes, the AI memory, deleted items in Recently deleted, tags and translations in the e-mail's layout. The restore sheet lists tasks, notes, reports, e-mails and chats separately with their counts. Restoring still only adds and updates; nothing on the device is deleted.
+- Settings: Tasks and Reports each have their own page, in a section of their own (on the Mac too); Reports is no longer listed twice, and the task settings are no longer under Privacy.
 - Mail: the error "Too many simultaneous connections" (Gmail and other IMAP servers). Several jobs at once – sync, opening an e-mail, search, flags – could mix their commands on one connection; each failure opened a new connection without closing the old one, until the server refused more. Now each account's jobs take turns on one connection, a broken connection is closed before a new one is opened, and connections are closed when the app goes to the background, when an account is changed or removed, and after the account test.
 
 ## 11.0
