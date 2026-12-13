@@ -788,6 +788,8 @@ struct MessageListView: View {
         .onChange(of: selection) { done() }
         // Picking the last one off ends the selection, as in Gmail.
         .onChange(of: picked) { _, new in if new.isEmpty && selecting && !keepEmptySelection { withAnimation { selecting = false } } }
+        // Ended from outside (another folder, a sender search): nothing stays picked.
+        .onChange(of: selecting) { _, on in if !on { picked = []; keepEmptySelection = false } }
         // "from:" searches the sender on the server too (older e-mails and other folders), shortly after typing stops.
         .task(id: sender) {
             guard let sender, sender.count >= 3 else { senderSearching = false; return }
@@ -956,7 +958,7 @@ struct MessageListView: View {
 
     private func row(_ message: MailMessage, threadCount: Int = 1, inThread: Bool = false, members: [MailMessage]? = nil) -> some View {
         let group = members ?? [message]
-        let isPicked = picked.contains(message)
+        let isPicked = selecting && picked.contains(message)
         return MessageRow(message: message,
                    accountColor: accounts.count > 1 ? accountColors[message.accountID] : nil,
                    threadCount: threadCount, previewLines: view.listPreviewLines, compact: inThread,
