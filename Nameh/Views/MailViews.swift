@@ -482,8 +482,13 @@ struct MessageListView: View {
 
     private var title: Text {
         if let sender {
-            return Text(verbatim: messages.first?.senderDisplay ?? sender)
+            Text(verbatim: messages.first?.senderDisplay ?? sender)
+        } else {
+            folderTitle
         }
+    }
+
+    private var folderTitle: Text {
         switch selection {
         case .allInboxes: Text("All Inboxes")
         case .flagged: Text("Flagged")
