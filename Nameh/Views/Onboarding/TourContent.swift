@@ -168,9 +168,24 @@ enum OnboardingCopy {
         "Añade la cuenta de correo que quieres leer y escribir en Nameh. Gmail, Outlook y Microsoft 365, iCloud, Yahoo y Fastmail se configuran en pocos pasos; cualquier otro proveedor funciona con IMAP, POP3 o JMAP. A menudo basta con tu dirección: Nameh encuentra los servidores por sí mismo. También puedes saltarte este paso y añadir una cuenta más tarde.")
 
     static let accountNote = T(
-        "Passwords and sign-ins stay in the Keychain of this device. More accounts, calendars and contacts can be added later under Settings › Accounts.",
-        "رمزها و ورودها در Keychain همین دستگاه می‌مانند. حساب‌ها، تقویم‌ها و مخاطبان بیشتر را بعداً می‌توانید از تنظیمات › حساب‌ها اضافه کنید.",
-        "Passwörter und Anmeldungen bleiben im Schlüsselbund dieses Geräts. Weitere Konten, Kalender und Kontakte kannst du später unter Einstellungen › Accounts hinzufügen.",
-        "Les mots de passe et les connexions restent dans le trousseau de cet appareil. D’autres comptes, calendriers et contacts peuvent être ajoutés plus tard dans Réglages › Comptes.",
-        "Las contraseñas y los inicios de sesión se quedan en el llavero de este dispositivo. Más adelante puedes añadir más cuentas, calendarios y contactos en Ajustes › Cuentas.")
+        "Passwords and sign-ins stay in the Keychain of this device, or in Apple’s iCloud Keychain if you turned it on. More accounts, calendars and contacts can be added later under Settings › Accounts.",
+        "رمزها و ورودها در Keychain همین دستگاه می‌مانند، یا اگر روشنش کرده باشید در iCloud Keychain اپل. حساب‌ها، تقویم‌ها و مخاطبان بیشتر را بعداً می‌توانید از تنظیمات › حساب‌ها اضافه کنید.",
+        "Passwörter und Anmeldungen bleiben im Schlüsselbund dieses Geräts oder, wenn du ihn eingeschaltet hast, in Apples iCloud-Schlüsselbund. Weitere Konten, Kalender und Kontakte kannst du später unter Einstellungen › Accounts hinzufügen.",
+        "Les mots de passe et les connexions restent dans le trousseau de cet appareil, ou dans le trousseau iCloud d’Apple si vous l’avez activé. D’autres comptes, calendriers et contacts peuvent être ajoutés plus tard dans Réglages › Comptes.",
+        "Las contraseñas y los inicios de sesión se quedan en el llavero de este dispositivo, o en el llavero de iCloud de Apple si lo activaste. Más adelante puedes añadir más cuentas, calendarios y contactos en Ajustes › Cuentas.")
+
+    static let icloudTitle = T(
+        "Your data in iCloud",
+        "داده‌های شما در iCloud",
+        "Deine Daten in iCloud",
+        "Vos données dans iCloud",
+        "Tus datos en iCloud")
+
+    /// "{date}" is replaced with the date of the backup.
+    static let icloudFound = T(
+        "There is a backup from {date} in your iCloud Drive. Restore it to bring your accounts, tasks, notes, reports and settings to this device.",
+        "یک پشتیبان از {date} در iCloud Drive شما هست. با بازگرداندن آن، حساب‌ها، کارها، یادداشت‌ها، گزارش‌ها و تنظیمات شما به این دستگاه می‌آیند.",
+        "In deinem iCloud Drive liegt ein Backup vom {date}. Stelle es wieder her, um deine Konten, Aufgaben, Notizen, Berichte und Einstellungen auf dieses Gerät zu holen.",
+        "Votre iCloud Drive contient une sauvegarde du {date}. Restaurez-la pour retrouver vos comptes, tâches, notes, rapports et réglages sur cet appareil.",
+        "Hay una copia del {date} en tu iCloud Drive. Restáurala para traer tus cuentas, tareas, notas, informes y ajustes a este dispositivo.")
 }

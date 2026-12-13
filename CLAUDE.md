@@ -17,3 +17,13 @@
   (a SwiftData model or field, a JSON file, a UserDefaults list), add it to `BackupFile`, `makeFile` and `restore`
   in `Nameh/Services/Backup.swift`, and show it in the restore sheet (`BackupSettings.swift`). Restoring only adds and
   updates; it never deletes what is on the device.
+- iCloud sync (requested by the owner): everything the user makes is also kept in step through iCloud
+  (`Nameh/Services/CloudSync.swift`, CKSyncEngine, record type `NamehItem`). When a feature stores something new,
+  add it there too: a `Kind`, `localSignatures`, `localPayload`, `applyRecord` and `removeLocal`, and call
+  `CloudSync.shared.noteLocalChange()` where it is saved outside SwiftData. E-mails themselves are never synced.
+  The app must keep working fully without iCloud.
+- Wording about iCloud (requested by the owner): wherever sync or iCloud backups are mentioned (UI, terms, help),
+  say that it is Apple's iCloud service, that Nameh has no server of its own and stores no data on any server, and that
+  it can be turned on or off in Settings › iCloud and in the system Settings › [name] › iCloud.
+- Signed builds get the iCloud entitlements only when the repository variable `ENABLE_ICLOUD` is `true`
+  (`testflight.yml`); without them `ICloud.builtIn` is false and every iCloud feature stays hidden.

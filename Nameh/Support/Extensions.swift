@@ -245,32 +245,92 @@ extension Date {
 
 enum Keychain {
     private static let service = "app.nameh.secrets"
+    private static let syncKey = "icloud.keychain"
+
+    /// Passwords and API keys go into iCloud Keychain, Apple's end-to-end encrypted keychain sync, when this is on
+    /// (Settings › iCloud). Off: they stay in the keychain of this device only.
+    static var syncsWithICloud: Bool { UserDefaults.standard.bool(forKey: syncKey) }
+
+    private static func query(_ key: String?, synced: Bool) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service,
+                                kSecAttrSynchronizable as String: synced ? kCFBooleanTrue! : kCFBooleanFalse!]
+        if let key { q[kSecAttrAccount as String] = key }
+        return q
+    }
 
     static func set(_ value: String?, for key: String) {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: key]
-        SecItemDelete(query as CFDictionary)
+        let synced = syncsWithICloud
+        SecItemDelete(query(key, synced: false) as CFDictionary)
+        if synced { SecItemDelete(query(key, synced: true) as CFDictionary) }
         guard let value, !value.isEmpty else { return }
-        var add = query
+        add(value, for: key, synced: synced)
+    }
+
+    private static func add(_ value: String, for key: String, synced: Bool) {
+        var add = query(key, synced: synced)
         add[kSecValueData as String] = Data(value.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        // Items that sync cannot be tied to this device.
+        add[kSecAttrAccessible as String] = synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(add as CFDictionary, nil)
     }
 
+    /// The copy kept on this device comes first; then the one from iCloud Keychain.
     static func get(_ key: String) -> String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                    kSecAttrService as String: service,
-                                    kSecAttrAccount as String: key,
-                                    kSecReturnData as String: true,
-                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        read(key, synced: false) ?? read(key, synced: true)
+    }
+
+    private static func read(_ key: String, synced: Bool) -> String? {
+        var q = query(key, synced: synced)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    static func delete(_ key: String) { set(nil, for: key) }
+    /// With iCloud Keychain off, only the copy on this device is removed: other devices may still use theirs.
+    static func delete(_ key: String) {
+        SecItemDelete(query(key, synced: false) as CFDictionary)
+        if syncsWithICloud { SecItemDelete(query(key, synced: true) as CFDictionary) }
+    }
+
+    /// The names of the stored items and when each was last changed.
+    private static func items(synced: Bool) -> [(key: String, changed: Date?)] {
+        var q = query(nil, synced: synced)
+        q[kSecReturnAttributes as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitAll
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
+              let list = result as? [[String: Any]] else { return [] }
+        return list.compactMap { a in
+            (a[kSecAttrAccount as String] as? String).map { ($0, a[kSecAttrModificationDate as String] as? Date) }
+        }
+    }
+
+    /// Turns iCloud Keychain on or off for Nameh's passwords and keys.
+    /// On: each one moves into iCloud Keychain (where both exist, the newer copy wins).
+    /// Off: each one from iCloud Keychain is copied to this device; the copies in iCloud Keychain stay for the other devices.
+    static func setSyncsWithICloud(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: syncKey)
+        if on {
+            let remote = Dictionary(items(synced: true).map { ($0.key, $0.changed) }, uniquingKeysWith: { a, _ in a })
+            for item in items(synced: false) {
+                guard let value = read(item.key, synced: false) else { continue }
+                let theirs = remote[item.key]
+                if theirs == nil || (item.changed ?? .distantPast) > (theirs! ?? .distantPast) {
+                    SecItemDelete(query(item.key, synced: true) as CFDictionary)
+                    add(value, for: item.key, synced: true)
+                }
+                SecItemDelete(query(item.key, synced: false) as CFDictionary)
+            }
+        } else {
+            for item in items(synced: true) where read(item.key, synced: false) == nil {
+                if let value = read(item.key, synced: true) { add(value, for: item.key, synced: false) }
+            }
+        }
+    }
 }
 
 // MARK: - HTTP

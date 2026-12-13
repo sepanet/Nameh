@@ -130,24 +130,78 @@ final class BackupService {
     var progress: Double?
     var status = ""
 
-    static let fileExtension = "nameh"
-    private static let magic = Data("NAMEHENC1".utf8)
+    nonisolated static let fileExtension = "nameh"
+    nonisolated private static let magic = Data("NAMEHENC1".utf8)
 
     /// Documents/Backups – visible in the Files app under On My iPhone › Nameh.
-    static var folder: URL {
+    nonisolated static var folder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Backups", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
 
-    static var savedBackups: [URL] {
-        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        return urls.filter { $0.pathExtension == fileExtension }
-            .sorted { (date($0) ?? .distantPast) > (date($1) ?? .distantPast) }
+    /// Backups kept on this device.
+    nonisolated static var localBackups: [BackupEntry] {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
+        return urls.filter { $0.pathExtension == fileExtension }.map { url in
+            let v = try? url.resourceValues(forKeys: Set(keys))
+            return BackupEntry(url: url, place: .device, date: v?.contentModificationDate, size: v?.fileSize.map { Int64($0) })
+        }
     }
 
-    static func date(_ url: URL) -> Date? {
-        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    // MARK: Where backups are saved
+
+    /// Where new backups go. iCloud Drive when it can be used, otherwise this device; or a folder the user chose
+    /// in the Files app (Google Drive, Dropbox, OneDrive, a USB drive …). Kept on this device only.
+    enum Location: String, CaseIterable, Identifiable {
+        case iCloud, device, folder
+        var id: String { rawValue }
+    }
+
+    private static let locationKey = "backup.location"
+
+    var location: Location {
+        get {
+            _ = locationVersion
+            if let raw = UserDefaults.standard.string(forKey: Self.locationKey), let l = Location(rawValue: raw) { return l }
+            return CloudDrive.shared.available ? .iCloud : .device
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.locationKey)
+            locationVersion += 1
+        }
+    }
+    private var locationVersion = 0
+
+    /// Where the next backup really goes: iCloud Drive or the chosen folder when they can be reached, else this device.
+    var effectiveLocation: Location {
+        switch location {
+        case .iCloud: CloudDrive.shared.backupFolder != nil ? .iCloud : .device
+        case .folder: BackupFolder.isSet ? .folder : .device
+        case .device: .device
+        }
+    }
+
+    /// Every backup Nameh can see: in iCloud Drive, on this device and in the chosen folder, newest first.
+    func allBackups() async -> [BackupEntry] {
+        let cloud = CloudDrive.shared.backupFolder
+        return await Task.detached(priority: .userInitiated) { () -> [BackupEntry] in
+            var list = BackupService.localBackups
+            if let cloud { list += CloudDrive.list(cloud) }
+            if BackupFolder.isSet { list += BackupFolder.list() }
+            return list.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        }.value
+    }
+
+    func delete(_ entry: BackupEntry) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            switch entry.place {
+            case .iCloud: try CloudDrive.remove(entry.url)
+            case .device: try FileManager.default.removeItem(at: entry.url)
+            case .folder: try BackupFolder.access { _ in try CloudDrive.remove(entry.url) }
+            }
+        }.value
     }
 
     var lastAutoBackup: Date? {
@@ -222,8 +276,13 @@ final class BackupService {
         return file
     }
 
-    /// Writes a backup to Documents/Backups and returns its URL. A password encrypts the whole file (AES-256-GCM).
-    func create(context: ModelContext, password: String?, includeSecrets: Bool, automatic: Bool = false) throws -> URL {
+    /// Where the last backup was saved, when it was not where the user asked (iCloud Drive or the folder could not be reached).
+    private(set) var lastFallback: String?
+
+    /// Writes a backup where the user chose (iCloud Drive, this device or a folder) and returns its URL.
+    /// A password encrypts the whole file (AES-256-GCM). When iCloud Drive or the folder cannot be written,
+    /// the backup is saved on this device instead.
+    func create(context: ModelContext, password: String?, includeSecrets: Bool, automatic: Bool = false) async throws -> URL {
         let file = makeFile(context: context, includeSecrets: includeSecrets && !(password ?? "").isEmpty)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -235,33 +294,96 @@ final class BackupService {
         f.dateFormat = "yyyy-MM-dd_HH-mm-ss"
         let stamp = f.string(from: .now)
         let name = "Nameh-\(automatic ? "auto" : "backup")-\(stamp).\(Self.fileExtension)"
-        let url = Self.folder.appendingPathComponent(name)
-        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        return url
+        let place = effectiveLocation
+        let cloud = CloudDrive.shared.backupFolder
+        let payload = data
+        lastFallback = nil
+        do {
+            return try await Task.detached(priority: .userInitiated) { () throws -> URL in
+                switch place {
+                case .iCloud:
+                    guard let cloud else { throw CocoaError(.fileNoSuchFile) }
+                    try FileManager.default.createDirectory(at: cloud, withIntermediateDirectories: true)
+                    let url = cloud.appendingPathComponent(name)
+                    try CloudDrive.write(payload, to: url)
+                    return url
+                case .folder:
+                    return try BackupFolder.access { folder in
+                        let url = folder.appendingPathComponent(name)
+                        try CloudDrive.write(payload, to: url)
+                        return url
+                    }
+                case .device:
+                    let url = BackupService.folder.appendingPathComponent(name)
+                    try payload.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    return url
+                }
+            }.value
+        } catch let error where place != .device {
+            // iCloud Drive or the folder could not be written: keep the backup on this device instead.
+            lastFallback = error.localizedDescription
+            let url = Self.folder.appendingPathComponent(name)
+            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return url
+        }
     }
 
-    /// Runs when the chosen interval has passed. Automatic backups never contain passwords; the newest 5 are kept.
-    func autoBackupIfDue(context: ModelContext?) {
-        guard let context, let interval = SettingsStore.shared.data.autoBackup.seconds else { return }
+    @ObservationIgnored private var autoRunning = false
+
+    /// Runs when the chosen interval has passed. Automatic backups never contain passwords; in each place the
+    /// newest 5 are kept.
+    func autoBackupIfDue(context: ModelContext?) async {
+        guard !autoRunning, let context, let interval = SettingsStore.shared.data.autoBackup.seconds else { return }
         if let last = lastAutoBackup, Date.now.timeIntervalSince(last) < interval { return }
-        guard (try? create(context: context, password: nil, includeSecrets: false, automatic: true)) != nil else { return }
+        autoRunning = true
+        defer { autoRunning = false }
+        guard let url = try? await create(context: context, password: nil, includeSecrets: false, automatic: true) else { return }
         lastAutoBackup = .now
-        let autos = Self.savedBackups.filter { $0.lastPathComponent.hasPrefix("Nameh-auto-") }
-        for old in autos.dropFirst(5) { try? FileManager.default.removeItem(at: old) }
+        let folder = url.deletingLastPathComponent()
+        let place = effectiveLocation
+        await Task.detached(priority: .utility) {
+            let all: [BackupEntry]
+            switch place {
+            case .iCloud: all = CloudDrive.list(folder)
+            case .folder: all = BackupFolder.list()
+            case .device: all = BackupService.localBackups
+            }
+            let autos = all.filter { $0.url.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL
+                && $0.url.lastPathComponent.hasPrefix("Nameh-auto-") }
+                .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+            for old in autos.dropFirst(5) {
+                switch place {
+                case .folder: try? BackupFolder.access { _ in try CloudDrive.remove(old.url) }
+                default: try? CloudDrive.remove(old.url)
+                }
+            }
+        }.value
     }
 
     // MARK: Read & restore
 
-    static func isEncrypted(_ data: Data) -> Bool { data.starts(with: magic) }
+    nonisolated static func isEncrypted(_ data: Data) -> Bool { data.starts(with: magic) }
 
-    static func read(_ url: URL, password: String?) throws -> BackupFile {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        var data = try Data(contentsOf: url)
-        if isEncrypted(data) {
-            guard let password, !password.isEmpty else { throw BackupError.needsPassword }
-            data = try decrypt(data, password: password)
-        }
+    /// Reads a backup file from anywhere (downloading it from iCloud Drive first when needed).
+    static func readData(_ url: URL) async throws -> Data {
+        try await Task.detached(priority: .userInitiated) {
+            if BackupFolder.isSet, let folder = BackupFolder.url, url.path.hasPrefix(folder.path) {
+                return try BackupFolder.access { _ in try CloudDrive.read(url) }
+            }
+            return try CloudDrive.read(url)
+        }.value
+    }
+
+    static func read(_ url: URL, password: String?) async throws -> BackupFile {
+        let raw = try await readData(url)
+        guard isEncrypted(raw) else { return try decode(raw) }
+        guard let password, !password.isEmpty else { throw BackupError.needsPassword }
+        // The key takes a moment to derive: not on the main thread.
+        let plain = try await Task.detached(priority: .userInitiated) { try BackupService.decrypt(raw, password: password) }.value
+        return try decode(plain)
+    }
+
+    static func decode(_ data: Data) throws -> BackupFile {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let file = try? decoder.decode(BackupFile.self, from: data), file.format == "nameh-backup" else {
@@ -426,7 +548,7 @@ final class BackupService {
 
     // MARK: Encryption
 
-    private static func key(_ password: String, salt: Data) -> SymmetricKey {
+    nonisolated private static func key(_ password: String, salt: Data) -> SymmetricKey {
         var key = [UInt8](repeating: 0, count: 32)
         let pw = Array(password.utf8)
         _ = salt.withUnsafeBytes { s in
@@ -437,7 +559,7 @@ final class BackupService {
         return SymmetricKey(data: key)
     }
 
-    static func encrypt(_ data: Data, password: String) throws -> Data {
+    nonisolated static func encrypt(_ data: Data, password: String) throws -> Data {
         var salt = Data(count: 16)
         _ = salt.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 16, $0.baseAddress!) }
         let sealed = try AES.GCM.seal(data, using: key(password, salt: salt))
@@ -445,7 +567,7 @@ final class BackupService {
         return magic + salt + combined
     }
 
-    static func decrypt(_ data: Data, password: String) throws -> Data {
+    nonisolated static func decrypt(_ data: Data, password: String) throws -> Data {
         let body = data.dropFirst(magic.count)
         guard body.count > 16 + 28 else { throw BackupError.notABackup }
         let salt = Data(body.prefix(16))

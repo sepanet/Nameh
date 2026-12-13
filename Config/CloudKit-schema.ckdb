@@ -1,0 +1,34 @@
+DEFINE SCHEMA
+
+    // Nameh's iCloud sync (CloudSync.swift). One record type in the private database, zone "Nameh".
+    // "kind" and "data" are encrypted fields (end-to-end encrypted by iCloud); "asset" holds large items.
+    // Create it in CloudKit Console (Development), then "Deploy Schema Changes…" to Production,
+    // or import this file: xcrun cktool import-schema --team-id <TEAM> --container-id iCloud.app.nameh.ios --environment development --file Config/CloudKit-schema.ckdb
+
+    RECORD TYPE NamehItem (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE QUERYABLE,
+        "kind"          ENCRYPTED STRING,
+        "data"          ENCRYPTED BYTES,
+        "asset"         ASSET,
+        "changedAt"     TIMESTAMP,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Users (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        roles           LIST<INT64>,
+        GRANT WRITE TO "_creator",
+        GRANT READ TO "_world"
+    );

@@ -558,6 +558,7 @@ final class SettingsStore {
             UserDefaults.standard.set(raw, forKey: Self.storageKey)
         }
         applyBundleLanguage()
+        Task { @MainActor in CloudSync.shared.noteLocalChange() }
     }
 
     /// Texts built in code (String(localized:)) follow the bundle's language, not SwiftUI's locale.

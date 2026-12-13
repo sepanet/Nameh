@@ -78,11 +78,11 @@ extension AIGuide {
             "Una suscripción a ChatGPT, Claude o Gemini no la pueden usar otras apps: necesitan una clave de API, que se factura aparte.")
 
         static let keySafety = T(
-            "Treat the key like a password: do not share it. It is stored only in the Keychain of this device. You can delete it any time on the provider’s website.",
-            "کلید را مثل رمز نگه دارید و به کسی ندهید. فقط در Keychain همین دستگاه ذخیره می‌شود. هر وقت بخواهید می‌توانید آن را در سایت ارائه‌دهنده حذف کنید.",
-            "Behandle den Schlüssel wie ein Passwort und gib ihn nicht weiter. Er wird nur im Schlüsselbund dieses Geräts gespeichert. Du kannst ihn jederzeit auf der Website des Anbieters löschen.",
-            "Traitez la clé comme un mot de passe : ne la partagez pas. Elle est enregistrée uniquement dans le trousseau de cet appareil. Vous pouvez la supprimer à tout moment sur le site du fournisseur.",
-            "Trata la clave como una contraseña: no la compartas. Solo se guarda en el llavero de este dispositivo. Puedes eliminarla en cualquier momento en el sitio del proveedor.")
+            "Treat the key like a password: do not share it. It is stored in the Keychain of this device, or in Apple’s iCloud Keychain if you turned that on in Settings › iCloud. You can delete it any time on the provider’s website.",
+            "کلید را مثل رمز نگه دارید و به کسی ندهید. در Keychain همین دستگاه ذخیره می‌شود، یا اگر در تنظیمات › iCloud روشنش کرده باشید، در iCloud Keychain اپل. هر وقت بخواهید می‌توانید آن را در سایت ارائه‌دهنده حذف کنید.",
+            "Behandle den Schlüssel wie ein Passwort und gib ihn nicht weiter. Er wird im Schlüsselbund dieses Geräts gespeichert oder, wenn du das unter Einstellungen › iCloud eingeschaltet hast, in Apples iCloud-Schlüsselbund. Du kannst ihn jederzeit auf der Website des Anbieters löschen.",
+            "Traitez la clé comme un mot de passe : ne la partagez pas. Elle est enregistrée dans le trousseau de cet appareil, ou dans le trousseau iCloud d’Apple si vous l’avez activé dans Réglages › iCloud. Vous pouvez la supprimer à tout moment sur le site du fournisseur.",
+            "Trata la clave como una contraseña: no la compartas. Se guarda en el llavero de este dispositivo, o en el llavero de iCloud de Apple si lo activaste en Ajustes › iCloud. Puedes eliminarla en cualquier momento en el sitio del proveedor.")
     }
 
     static let all: [AIGuide] = [gemini, openRouter, groq, mistral, openAI, claude, deepSeek, xAI, apple, local]

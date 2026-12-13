@@ -91,6 +91,9 @@ struct NamehApp: App {
                 mail.attach(container.mainContext)
                 mail.startLiveUpdates()
                 Trash.purge(container.mainContext)
+                // iCloud (Apple's service; Nameh has no server): the Drive folder for backups, and sync when it is on.
+                CloudDrive.shared.start()
+                CloudSync.shared.start(context: container.mainContext, mail: mail)
                 Task {
                     // Give the mail refresh a head start; the review only reads what is already on the device.
                     try? await Task.sleep(for: .seconds(8))
@@ -100,6 +103,7 @@ struct NamehApp: App {
             }
             guard phase == .background else { return }
             mail.flushPending()
+            CloudSync.shared.pause()
             mail.stopLiveUpdates()
             mail.closeConnections()
             NotificationService.scheduleBackgroundRefresh()
@@ -107,7 +111,7 @@ struct NamehApp: App {
             Task {
                 await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
             }
-            BackupService.shared.autoBackupIfDue(context: container.mainContext)
+            Task { await BackupService.shared.autoBackupIfDue(context: container.mainContext) }
         }
         .backgroundTask(.appRefresh(NotificationService.refreshTaskID)) {
             NotificationService.scheduleBackgroundRefresh()
@@ -121,7 +125,7 @@ struct NamehApp: App {
         await NotificationService.shared.refreshStatus()
         await mail.refreshAll()
         await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
-        BackupService.shared.autoBackupIfDue(context: container.mainContext)
+        await BackupService.shared.autoBackupIfDue(context: container.mainContext)
         await MemoryService.shared.runIfDue(context: container.mainContext, calendar: calendar)
     }
 }

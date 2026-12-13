@@ -30,12 +30,10 @@ struct BackupSettingsView: View {
     @State private var share: SharedFile?
     @State private var errorText: String?
     @State private var importing = false
-    @State private var saved: [URL] = BackupService.savedBackups
-    @State private var pickedURL: URL?
-    @State private var askPassword = false
-    @State private var restorePassword = ""
-    @State private var loaded: BackupFile?
-    @State private var doneText: String?
+    @State private var saved: [BackupEntry] = []
+    @State private var restoreURL: URL?
+    @State private var creating = false
+    @State private var savedText: String?
     private var backup: BackupService { .shared }
 
     var body: some View {
@@ -43,20 +41,22 @@ struct BackupSettingsView: View {
         List {
             mailLocationSection
 
+            BackupLocationSection()
+
             Section {
                 SecureField("Password (optional)", text: $password)
                     .textContentType(.newPassword)
                 Toggle("Include passwords and API keys", isOn: $includeSecrets)
                     .disabled(password.isEmpty)
                 Button {
-                    do {
-                        let url = try backup.create(context: context, password: password, includeSecrets: includeSecrets)
-                        saved = BackupService.savedBackups
-                        share = SharedFile(url: url)
-                    } catch { errorText = error.localizedDescription }
+                    Task { await createNow() }
                 } label: {
-                    Label("Back up now", systemImage: "externaldrive.badge.plus")
+                    HStack {
+                        Label("Back up now", systemImage: "externaldrive.badge.plus")
+                        if creating { Spacer(); ProgressView() }
+                    }
                 }
+                .disabled(creating)
             } header: {
                 Text("Create a backup")
             } footer: {
@@ -74,36 +74,31 @@ struct BackupSettingsView: View {
                     LabeledContent("Last automatic backup", value: settings.format(last))
                 }
             } footer: {
-                Text("Backups are stored in the Files app under On My iPhone › Nameh › Backups (the newest five automatic ones are kept). Automatic backups never contain passwords. Deleting the app also deletes this folder, so copy important backups to iCloud Drive or a computer.")
+                Text("Automatic backups are saved in the place chosen above; in each place the newest five are kept. They never contain passwords.")
             }
             .listRowBackground(theme.surface)
 
             if !saved.isEmpty {
-                Section("Backups on this device") {
-                    ForEach(saved, id: \.self) { url in
-                        Button { open(url) } label: {
-                            HStack {
-                                Image(systemName: url.lastPathComponent.contains("-auto-") ? "clock.arrow.circlepath" : "externaldrive")
-                                    .foregroundStyle(theme.accent)
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: BackupService.date(url).map { settings.format($0) } ?? url.lastPathComponent)
-                                        .foregroundStyle(theme.text)
-                                    Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0), countStyle: .file))
-                                        .font(.caption).foregroundStyle(theme.secondaryText)
+                Section("Your backups") {
+                    ForEach(saved) { entry in
+                        Button { restoreURL = entry.url } label: { BackupRow(entry: entry) }
+                            .contextMenu {
+                                if !entry.inCloudOnly {
+                                    Button { share = SharedFile(url: entry.url) } label: { Label("Share…", systemImage: "square.and.arrow.up") }
+                                }
+                                Button { restoreURL = entry.url } label: { Label("Restore", systemImage: "arrow.counterclockwise") }
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    Task {
+                                        do { try await backup.delete(entry) } catch { errorText = error.localizedDescription }
+                                        await reload()
+                                    }
+                                } label: { Label("Delete", systemImage: "trash") }
+                                if !entry.inCloudOnly {
+                                    Button { share = SharedFile(url: entry.url) } label: { Label("Share…", systemImage: "square.and.arrow.up") }
                                 }
                             }
-                        }
-                        .contextMenu {
-                            Button { share = SharedFile(url: url) } label: { Label("Share…", systemImage: "square.and.arrow.up") }
-                            Button { open(url) } label: { Label("Restore", systemImage: "arrow.counterclockwise") }
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                try? FileManager.default.removeItem(at: url)
-                                saved = BackupService.savedBackups
-                            } label: { Label("Delete", systemImage: "trash") }
-                            Button { share = SharedFile(url: url) } label: { Label("Share…", systemImage: "square.and.arrow.up") }
-                        }
                     }
                 }
                 .listRowBackground(theme.surface)
@@ -134,56 +129,44 @@ struct BackupSettingsView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
             }
         }
-        .onAppear { saved = BackupService.savedBackups }
+        .task { await reload() }
+        .onChange(of: backup.location) { Task { await reload() } }
+        .refreshable { await reload() }
         .sheet(item: $share) { ActivitySheet(items: [$0.url]).presentationDetents([.medium, .large]) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .json, .item]) { result in
-            if case .success(let url) = result { open(url) }
+            if case .success(let url) = result { restoreURL = url }
         }
-        .alert("Backup password", isPresented: $askPassword) {
-            SecureField("Password", text: $restorePassword)
-            Button("Open") { if let pickedURL { load(pickedURL, password: restorePassword) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This backup is protected with a password.")
-        }
-        .sheet(item: Binding(get: { loaded.map(LoadedBackup.init) }, set: { if $0 == nil { loaded = nil } })) { item in
-            RestoreSheet(file: item.file) { options in
-                backup.restore(item.file, options: options, context: context, mail: mail)
-                loaded = nil
-                var text = String(localized: "The backup was restored.")
-                if item.file.secrets == nil && options.accounts && !item.file.accounts.isEmpty {
-                    text += "\n" + String(localized: "Passwords were not in this backup: enter them again in Settings › Accounts.")
-                }
-                doneText = text
-                Task { await mail.refreshAll() }
-            }
-            .environment(\.theme, theme)
-            .environment(settings)
-        }
-        .alert("Restore", isPresented: Binding(get: { doneText != nil }, set: { if !$0 { doneText = nil } })) {
+        .restoreFlow($restoreURL)
+        .alert("Backup", isPresented: Binding(get: { savedText != nil }, set: { if !$0 { savedText = nil } })) {
             Button("OK", role: .cancel) {}
-        } message: { Text(verbatim: doneText ?? "") }
+        } message: { Text(verbatim: savedText ?? "") }
         .alert("Backup", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(verbatim: errorText ?? "") }
     }
 
-    private func open(_ url: URL) {
-        pickedURL = url
-        let access = url.startAccessingSecurityScopedResource()
-        let data = try? Data(contentsOf: url, options: .mappedIfSafe)
-        if access { url.stopAccessingSecurityScopedResource() }
-        if let data, BackupService.isEncrypted(data) {
-            restorePassword = ""
-            askPassword = true
-        } else {
-            load(url, password: nil)
-        }
+    private func reload() async {
+        saved = await backup.allBackups()
     }
 
-    private func load(_ url: URL, password: String?) {
-        do { loaded = try BackupService.read(url, password: password) }
-        catch { errorText = error.localizedDescription }
+    private func createNow() async {
+        creating = true
+        defer { creating = false }
+        do {
+            let url = try await backup.create(context: context, password: password, includeSecrets: includeSecrets)
+            await reload()
+            if let fallback = backup.lastFallback {
+                savedText = String(localized: "The backup could not be saved in the chosen place, so it was saved on this device.") + "\n" + fallback
+            } else if backup.effectiveLocation == .device {
+                share = SharedFile(url: url)
+            } else {
+                savedText = backup.effectiveLocation == .iCloud
+                    ? String(localized: "The backup was saved in iCloud Drive › Nameh › Backups.")
+                    : String(localized: "The backup was saved in the folder you chose.")
+            }
+        } catch {
+            errorText = error.localizedDescription
+        }
     }
 
     // MARK: Where the mail lives
@@ -246,6 +229,238 @@ struct BackupSettingsView: View {
 private struct LoadedBackup: Identifiable {
     let file: BackupFile
     var id: Date { file.created }
+}
+
+/// One backup in the list: when, where and how big.
+private struct BackupRow: View {
+    let entry: BackupEntry
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .foregroundStyle(theme.accent)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: entry.date.map { settings.format($0) } ?? entry.url.lastPathComponent)
+                    .foregroundStyle(theme.text)
+                HStack(spacing: 4) {
+                    place
+                    if entry.automatic { Text(verbatim: "·"); Text("Automatic") }
+                    if let size = entry.size, size > 0 {
+                        Text(verbatim: "· " + ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(theme.secondaryText)
+            }
+            Spacer()
+            if entry.inCloudOnly {
+                Image(systemName: "icloud.and.arrow.down").foregroundStyle(theme.secondaryText)
+            }
+        }
+    }
+
+    private var icon: String {
+        switch entry.place {
+        case .iCloud: "icloud"
+        case .device: Platform.isMac ? "desktopcomputer" : "iphone"
+        case .folder: "folder"
+        }
+    }
+
+    @ViewBuilder private var place: some View {
+        switch entry.place {
+        case .iCloud: Text("iCloud Drive")
+        case .device: Text("This device")
+        case .folder: Text(verbatim: BackupFolder.name ?? "")
+        }
+    }
+}
+
+/// Where new backups are saved: iCloud Drive (Apple's service), this device, or a folder chosen in the Files app.
+struct BackupLocationSection: View {
+    @Environment(\.theme) private var theme
+    @State private var pickingFolder = false
+    @State private var folderName = BackupFolder.name
+    @State private var errorText: String?
+    private var backup: BackupService { .shared }
+    private var drive: CloudDrive { .shared }
+
+    var body: some View {
+        Section {
+            Picker("Save backups in", selection: Binding(get: { backup.location }, set: { choose($0) })) {
+                if ICloud.builtIn { Text("iCloud Drive").tag(BackupService.Location.iCloud) }
+                Text("This device").tag(BackupService.Location.device)
+                Text("A folder I choose").tag(BackupService.Location.folder)
+            }
+            if backup.location == .folder {
+                Button { pickingFolder = true } label: {
+                    LabeledContent {
+                        Text(verbatim: folderName ?? "")
+                    } label: {
+                        Label(folderName == nil ? "Choose a folder…" : "Change the folder…", systemImage: "folder.badge.plus")
+                    }
+                }
+            }
+            if backup.location != backup.effectiveLocation {
+                Label {
+                    Text(backup.location == .iCloud
+                         ? "iCloud Drive is not available on this device right now, so backups are saved on this device."
+                         : "The folder cannot be reached, so backups are saved on this device. Choose it again.")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                .font(.footnote)
+                .foregroundStyle(.orange)
+            }
+        } header: {
+            Text("Where backups are saved")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                switch backup.location {
+                case .iCloud:
+                    Text("Backups go into iCloud Drive › Nameh › Backups. This is Apple’s iCloud service: the file goes from this device straight into your own iCloud account. Nameh has no server of its own and never stores your data on any server. They stay when the app is deleted, and a new device finds them.")
+                case .device:
+                    Text("Backups are kept in the Files app under On My iPhone › Nameh › Backups. Deleting the app also deletes them, so copy important backups somewhere else.")
+                case .folder:
+                    Text("Any folder from the Files app: iCloud Drive, Google Drive, Dropbox, OneDrive, a USB drive or a server. The file goes from this device straight into that folder; Nameh has no server of its own.")
+                }
+                if ICloud.builtIn && !ICloud.signedIn {
+                    Text("Not signed in to iCloud on this device: Nameh works fully without it. Backups stay on this device or go into a folder you choose.")
+                }
+            }
+        }
+        .listRowBackground(theme.surface)
+        .fileImporter(isPresented: $pickingFolder, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                if BackupFolder.remember(url) {
+                    folderName = BackupFolder.name
+                    backup.location = .folder
+                } else {
+                    errorText = String(localized: "Nameh cannot keep access to this folder. Choose another one.")
+                }
+            case .failure(let error):
+                errorText = error.localizedDescription
+            }
+        }
+        .alert("Backup", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(verbatim: errorText ?? "") }
+    }
+
+    private func choose(_ location: BackupService.Location) {
+        if location == .folder && !BackupFolder.isSet {
+            pickingFolder = true
+        } else {
+            backup.location = location
+        }
+    }
+}
+
+extension View {
+    /// Opens the backup at `url` (downloading it from iCloud Drive first when needed), asks for its password
+    /// if it has one, shows what it contains and restores what the user picks. Sets `url` back to nil when done.
+    func restoreFlow(_ url: Binding<URL?>, onRestored: @escaping () -> Void = {}) -> some View {
+        modifier(RestoreFlow(url: url, onRestored: onRestored))
+    }
+}
+
+private struct RestoreFlow: ViewModifier {
+    @Binding var url: URL?
+    var onRestored: () -> Void
+    @Environment(SettingsStore.self) private var settings
+    @Environment(MailStore.self) private var mail
+    @Environment(\.modelContext) private var context
+    @Environment(\.theme) private var theme
+    @State private var askPassword = false
+    @State private var password = ""
+    @State private var loaded: BackupFile?
+    @State private var loading = false
+    @State private var doneText: String?
+    @State private var errorText: String?
+    @State private var raw: Data?
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if loading {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("Opening the backup…").font(.footnote)
+                    }
+                    .padding(20)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
+            .onChange(of: url) { _, new in
+                if let new { Task { await open(new) } }
+            }
+            .alert("Backup password", isPresented: $askPassword) {
+                SecureField("Password", text: $password)
+                Button("Open") { Task { await decrypt() } }
+                Button("Cancel", role: .cancel) { url = nil }
+            } message: {
+                Text("This backup is protected with a password.")
+            }
+            .sheet(item: Binding(get: { loaded.map(LoadedBackup.init) }, set: { if $0 == nil { loaded = nil; url = nil } })) { item in
+                RestoreSheet(file: item.file) { options in
+                    BackupService.shared.restore(item.file, options: options, context: context, mail: mail)
+                    loaded = nil
+                    url = nil
+                    var text = String(localized: "The backup was restored.")
+                    if item.file.secrets == nil && options.accounts && !item.file.accounts.isEmpty {
+                        text += "\n" + String(localized: "Passwords were not in this backup: enter them again in Settings › Accounts.")
+                    }
+                    doneText = text
+                    onRestored()
+                    Task { await mail.refreshAll() }
+                }
+                .environment(\.theme, theme)
+                .environment(settings)
+            }
+            .alert("Restore", isPresented: Binding(get: { doneText != nil }, set: { if !$0 { doneText = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(verbatim: doneText ?? "") }
+            .alert("Backup", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(verbatim: errorText ?? "") }
+    }
+
+    private func open(_ url: URL) async {
+        loading = true
+        defer { loading = false }
+        do {
+            let data = try await BackupService.readData(url)
+            if BackupService.isEncrypted(data) {
+                raw = data
+                password = ""
+                askPassword = true
+            } else {
+                loaded = try BackupService.decode(data)
+            }
+        } catch {
+            errorText = error.localizedDescription
+            self.url = nil
+        }
+    }
+
+    private func decrypt() async {
+        guard let data = raw else { return }
+        loading = true
+        defer { loading = false }
+        let pw = password
+        do {
+            let plain = try await Task.detached(priority: .userInitiated) { try BackupService.decrypt(data, password: pw) }.value
+            loaded = try BackupService.decode(plain)
+            raw = nil
+        } catch {
+            errorText = error.localizedDescription
+            url = nil
+        }
+    }
 }
 
 private struct RestoreSheet: View {

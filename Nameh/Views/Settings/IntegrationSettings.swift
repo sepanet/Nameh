@@ -58,7 +58,7 @@ struct AIProvidersView: View {
                     Label("Add provider", systemImage: "plus.circle.fill")
                 }
             } footer: {
-                Text("API keys are stored in the iOS Keychain on this device only. Without any key: Apple Intelligence (on-device), OpenRouter (sign in), or a local Ollama / LM Studio server. ChatGPT, Claude and Gemini subscriptions can't be used by other apps; they need an API key (Gemini's is free in Google AI Studio).")
+                Text("API keys are stored in the Keychain of this device, or in Apple’s iCloud Keychain when it is on (Settings › iCloud). Without any key: Apple Intelligence (on-device), OpenRouter (sign in), or a local Ollama / LM Studio server. ChatGPT, Claude and Gemini subscriptions can't be used by other apps; they need an API key (Gemini's is free in Google AI Studio).")
             }
             .listRowBackground(theme.surface)
 

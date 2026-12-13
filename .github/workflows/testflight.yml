@@ -97,8 +97,20 @@ jobs:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           P8: ${{ secrets.ASC_KEY_P8 }}
+          PUSH: ${{ vars.ENABLE_PUSH }}
+          # iCloud sync and iCloud Drive backups: set the repository variable ENABLE_ICLOUD to true once the
+          # container iCloud.app.nameh.ios exists and is assigned to the App ID (see CHANGELOG 12.0).
+          USE_ICLOUD: ${{ vars.ENABLE_ICLOUD }}
         run: |
           set -o pipefail
+          ENTITLEMENTS=""; MAC_ENTITLEMENTS="Config/Nameh-Mac.entitlements"; ICLOUD=NO
+          if [ "$USE_ICLOUD" = "true" ]; then
+            ICLOUD=YES; MAC_ENTITLEMENTS="Config/Nameh-Mac-iCloud.entitlements"
+            if [ "$PUSH" = "true" ]; then ENTITLEMENTS="Config/Nameh-Push-iCloud.entitlements"; else ENTITLEMENTS="Config/Nameh-iCloud.entitlements"; fi
+          elif [ "$PUSH" = "true" ]; then
+            ENTITLEMENTS="Config/Nameh-Push.entitlements"
+          fi
+          echo "Entitlements: iOS '${ENTITLEMENTS:-none}', Mac '$MAC_ENTITLEMENTS', iCloud $ICLOUD"
           mkdir -p private_keys
           printf '%s' "$P8" > private_keys/AuthKey.p8
           # Apple's signing service sometimes answers 401 for a moment: try up to three times.
@@ -107,7 +119,7 @@ jobs:
             -project Nameh.xcodeproj -scheme Nameh -configuration Release \
             -destination '${{ matrix.destination }}' -archivePath build/Nameh.xcarchive \
             DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
-            NAMEH_ENTITLEMENTS="${{ vars.ENABLE_PUSH == 'true' && 'Config/Nameh-Push.entitlements' || '' }}" \
+            NAMEH_ENTITLEMENTS="$ENTITLEMENTS" NAMEH_MAC_ENTITLEMENTS="$MAC_ENTITLEMENTS" NAMEH_ICLOUD="$ICLOUD" \
             CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$PWD/private_keys/AuthKey.p8" \

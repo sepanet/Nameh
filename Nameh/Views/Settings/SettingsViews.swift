@@ -76,6 +76,7 @@ struct SettingsScreen: View {
 
                 Section("Notifications & backup") {
                     NavigationLink { NotificationSettingsView() } label: { Label("Notifications", systemImage: "bell.badge") }
+                    NavigationLink { ICloudSettingsView() } label: { Label("iCloud", systemImage: "icloud") }
                     NavigationLink { BackupSettingsView() } label: {
                         Label("Backup & restore", systemImage: "externaldrive.badge.timemachine")
                     }

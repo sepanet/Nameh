@@ -63,8 +63,17 @@ final class ChatArchive {
 
     func deleteAll() { chats = []; persist() }
 
+    /// A chat from another device (iCloud sync): added or replaced, the list stays newest first.
+    func merge(_ chat: SavedChat) {
+        chats.removeAll { $0.id == chat.id }
+        chats.append(chat)
+        chats.sort { $0.updated > $1.updated }
+        persist()
+    }
+
     private func persist() {
         if let data = try? JSONEncoder().encode(chats) { try? data.write(to: url, options: .atomic) }
+        CloudSync.shared.noteLocalChange()
     }
 }
 

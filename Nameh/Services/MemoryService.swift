@@ -85,6 +85,7 @@ final class MemoryService {
         if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: fileURL, options: [.atomic, .completeFileProtection])
         }
+        CloudSync.shared.noteLocalChange()
     }
 
     // MARK: Editing
@@ -450,6 +451,14 @@ extension MemoryService {
         state.suggestions += other.suggestions.filter { !suggestions.contains($0.id) }
         state.handled += other.handled.filter { !state.handled.contains($0) }
         state.dismissedEmails += other.dismissedEmails.filter { !state.dismissedEmails.contains($0) }
+        save()
+    }
+
+    /// The memory as another device left it (iCloud sync, when nothing changed here meanwhile).
+    func replace(_ other: MemoryState) {
+        var s = other
+        s.lastError = state.lastError
+        state = s
         save()
     }
 }

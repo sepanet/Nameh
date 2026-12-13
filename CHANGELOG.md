@@ -1,5 +1,21 @@
 # Changelog
 
+## 12.0
+- iCloud sync (new, Settings › iCloud): tasks, notes, reports and running timers, notes on e-mails, accounts (without their passwords), settings, the AI memory and the assistant's chats are kept the same on every iPhone, iPad and Mac signed in to the same Apple Account. The e-mails themselves are not copied – they stay on the mail server and every device loads them from there. Sync is Apple's own iCloud service, in your private iCloud database; the content is end-to-end encrypted by iCloud. Nameh has no server of its own: nothing is sent to the developer or to anyone else, and no data is stored on any server of Nameh. It can be turned on or off in Settings › iCloud and in the system Settings › [your name] › iCloud. Turning it off never deletes anything on the device; "Delete Nameh's data in iCloud…" removes the copy in iCloud.
+- Without iCloud (not signed in, iCloud Drive off, or iCloud full) Nameh works exactly as before and keeps everything on the device. Sync starts by itself as soon as iCloud is available, and pauses while iCloud is full.
+- Backups: choose where they are saved – iCloud Drive (folder Nameh › Backups, the default when iCloud is on), this device, or a folder of your choice (Files, Finder, a USB drive, Google Drive, OneDrive, Dropbox …). If iCloud or the folder cannot be reached, the backup is saved on the device instead and Nameh says so. Settings › Backup lists every backup with its place, date and size; swipe to share or delete one, tap to restore it.
+- First start: after the terms, a new step "iCloud" asks whether to sync with iCloud and to keep passwords in iCloud Keychain (both can be changed later). If a backup is found in iCloud Drive and there is no account yet, Nameh offers to restore it ("Restore this backup…"). "Restore from a backup file…" is also on that step and on the account step, to restore from a file saved anywhere else.
+- iCloud Keychain (Settings › iCloud): when it is on, the passwords of the e-mail accounts and the API keys of the AI providers are kept in Apple's iCloud Keychain, so they need not be typed again on another device. When it is off they stay in the Keychain of this device only.
+- Terms of use and privacy, version 2: a new section "Sync and backups with iCloud", and clearer wording that Nameh has no server of its own and stores no data on any server. Everybody is asked to read and accept them again once.
+- Mac: backups to a folder of your choice keep their access after a restart.
+
+### One-time set-up for the developer (iCloud stays off in the app until this is done)
+1. developer.apple.com › Certificates, Identifiers & Profiles › Identifiers › + › iCloud Containers › `iCloud.app.nameh.ios`.
+2. Identifiers › App ID `app.nameh.ios` › iCloud: on, with CloudKit › Configure › tick `iCloud.app.nameh.ios` › Save.
+3. CloudKit Console (icloud.developer.apple.com) › `iCloud.app.nameh.ios` › Development › Schema › Record Types › + `NamehItem` with the fields `kind` (Encrypted String), `data` (Encrypted Bytes), `asset` (Asset) and `changedAt` (Date/Time) – see `Config/CloudKit-schema.ckdb` – then "Deploy Schema Changes…" to Production.
+4. GitHub › Settings › Secrets and variables › Actions › Variables › New variable `ENABLE_ICLOUD` = `true`.
+5. Run the TestFlight workflow again (Actions › TestFlight › Run workflow), or wait for the next version.
+
 ## 11.1
 - First start: adding an e-mail account can be skipped ("Skip for now"); add one later in Settings › Accounts or from Mail.
 - The tour can be left at every step ("Skip tour", or Esc on the Mac); replay it at any time in Settings › Help.

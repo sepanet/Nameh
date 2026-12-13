@@ -32,7 +32,7 @@ extension View {
 // MARK: - State
 
 enum OnboardingPhase {
-    case terms, account, tour
+    case terms, icloud, account, tour
 }
 
 /// Where the first start stands: terms accepted, first account added, tour seen. Kept in UserDefaults on
@@ -45,11 +45,14 @@ final class Onboarding {
     private static let termsKey = "onboarding.termsVersion"
     private static let tourKey = "onboarding.tourDone"
     private static let skipKey = "onboarding.accountSkipped"
+    private static let icloudKey = "onboarding.icloudDecided"
 
     private(set) var acceptedTerms = UserDefaults.standard.integer(forKey: Onboarding.termsKey)
     private(set) var tourDone = UserDefaults.standard.bool(forKey: Onboarding.tourKey)
     /// "Skip for now" on the account step: the app opens without an account (Mail then offers to add one).
     private(set) var accountSkipped = UserDefaults.standard.bool(forKey: Onboarding.skipKey)
+    /// The iCloud step was answered (sync on or off); asked once, also after an update, when iCloud can be used.
+    private(set) var icloudDecided = UserDefaults.standard.bool(forKey: Onboarding.icloudKey)
     /// The step of the tour on screen, if it is shown.
     var tourStep: Int?
     /// Started from Settings › Help: it can be closed at any step.
@@ -66,6 +69,16 @@ final class Onboarding {
     func acceptTerms() {
         acceptedTerms = TermsOfUse.version
         UserDefaults.standard.set(TermsOfUse.version, forKey: Onboarding.termsKey)
+    }
+
+    /// iCloud (Apple's service) can be used here and the user has not chosen yet.
+    var icloudStepDue: Bool {
+        ICloud.builtIn && !icloudDecided && CloudDrive.shared.available
+    }
+
+    func decideICloud() {
+        icloudDecided = true
+        UserDefaults.standard.set(true, forKey: Onboarding.icloudKey)
     }
 
     func skipAccount() {
@@ -112,13 +125,14 @@ struct OnboardingLayer: View {
         if DemoRun.isOn { return onboarding.demoPhase }
         if !onboarding.termsAccepted { return .terms }
         if onboarding.tourStep != nil { return .tour }
+        if onboarding.icloudStepDue { return .icloud }
         if !onboarding.tourDone && ((accounts.isEmpty && !onboarding.accountSkipped) || onboarding.addingAccount) { return .account }
         return nil
     }
 
     /// The first start: once the terms are accepted and an account is there (or skipped), the tour begins.
     private var tourIsDue: Bool {
-        !DemoRun.isOn && onboarding.termsAccepted && !onboarding.tourDone && onboarding.tourStep == nil
+        !DemoRun.isOn && onboarding.termsAccepted && !onboarding.icloudStepDue && !onboarding.tourDone && onboarding.tourStep == nil
             && (!accounts.isEmpty || onboarding.accountSkipped) && !onboarding.addingAccount
     }
 
@@ -130,6 +144,9 @@ struct OnboardingLayer: View {
                     withAnimation(.easeInOut(duration: 0.3)) { onboarding.acceptTerms() }
                 }
                 .transition(.opacity)
+            case .icloud:
+                ICloudStepView()
+                    .transition(.opacity)
             case .account:
                 AccountStepView()
                     .transition(.opacity)
@@ -144,7 +161,7 @@ struct OnboardingLayer: View {
         }
         .animation(.easeInOut(duration: 0.3), value: phase)
         .onChange(of: phase, initial: true) { _, new in
-            let covers = new == .terms || new == .account
+            let covers = new == .terms || new == .icloud || new == .account
             onboarding.coversApp = covers
             MacChrome.cover(covers)
         }
@@ -223,7 +240,7 @@ struct TermsView: View {
             Text("Welcome to Nameh")
                 .font(.largeTitle.bold())
                 .foregroundStyle(theme.text)
-            OnboardingProgress(current: 0)
+            OnboardingProgress(step: 0)
             Text(verbatim: TermsOfUse.title.resolved(code))
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(theme.text)
@@ -281,19 +298,23 @@ private struct LanguageMenu: View {
     }
 }
 
-/// "1 – 2 – 3" over the screens of the first start: terms, account, tour.
+/// "1 – 2 – 3" over the screens of the first start: terms, iCloud (when it can be used), account, tour.
 private struct OnboardingProgress: View {
-    let current: Int
+    /// 0 terms, 1 iCloud, 2 account.
+    let step: Int
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let withICloud = ICloud.builtIn && CloudDrive.shared.available
+        let total = withICloud ? 4 : 3
+        let current = withICloud || step < 2 ? step : step - 1
         HStack(spacing: 6) {
-            ForEach(0..<3, id: \.self) { i in
+            ForEach(0..<total, id: \.self) { i in
                 Capsule()
                     .fill(i <= current ? theme.accent : theme.secondaryText.opacity(0.25))
                     .frame(width: i == current ? 28 : 14, height: 6)
             }
-            Text("Step \(current + 1) of 3")
+            Text("Step \(current + 1) of \(total)")
                 .font(.caption)
                 .foregroundStyle(theme.secondaryText)
                 .padding(.leading, 4)
@@ -308,6 +329,8 @@ private struct OnboardingProgress: View {
 struct AccountStepView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
+    @State private var importing = false
+    @State private var restoreURL: URL?
 
     private var adding: Binding<Bool> {
         Binding(get: { Onboarding.shared.addingAccount }, set: { Onboarding.shared.addingAccount = $0 })
@@ -324,7 +347,7 @@ struct AccountStepView: View {
                     Spacer()
                     LanguageMenu()
                 }
-                OnboardingProgress(current: 1)
+                OnboardingProgress(step: 2)
                 Text(verbatim: OnboardingCopy.accountTitle.resolved(code))
                     .font(.largeTitle.bold())
                     .foregroundStyle(theme.text)
@@ -355,6 +378,15 @@ struct AccountStepView: View {
                 }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
+                // A backup from another device (or from before) brings the accounts and everything else back.
+                Button {
+                    importing = true
+                } label: {
+                    Label("Restore from a backup file…", systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.bordered)
                 Label {
                     Text(verbatim: OnboardingCopy.accountNote.resolved(code))
                         .fixedSize(horizontal: false, vertical: true)
@@ -375,6 +407,150 @@ struct AccountStepView: View {
                 .environment(\.theme, theme)
                 .appObjects()
         }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .json, .item]) { result in
+            if case .success(let url) = result { restoreURL = url }
+        }
+        .restoreFlow($restoreURL)
+    }
+}
+
+// MARK: - iCloud
+
+/// The first start (and once after the update that brought iCloud): sync with iCloud, iCloud Keychain, and a
+/// backup found in iCloud Drive to restore. It is Apple's service; Nameh has no server of its own.
+struct ICloudStepView: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.locale) private var locale
+    @Query private var accounts: [MailAccount]
+    @State private var syncOn = true
+    @State private var keychainOn = true
+    @State private var searching = false
+    @State private var found: BackupEntry?
+    @State private var restoreURL: URL?
+    @State private var importing = false
+
+    var body: some View {
+        let code = settings.uiLanguageCode
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top) {
+                    Image(systemName: "lock.icloud")
+                        .font(.system(size: 40))
+                        .foregroundStyle(theme.accent)
+                    Spacer()
+                    LanguageMenu()
+                }
+                OnboardingProgress(step: 1)
+                Text(verbatim: OnboardingCopy.icloudTitle.resolved(code))
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: ICloudCopy.apple.resolved(code))
+                    .font(.body)
+                    .foregroundStyle(theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(spacing: 0) {
+                    Toggle(isOn: $syncOn) {
+                        Label("Sync with iCloud", systemImage: "arrow.triangle.2.circlepath.icloud")
+                    }
+                    .padding(12)
+                    Divider().padding(.leading, 12)
+                    Toggle(isOn: $keychainOn) {
+                        Label("Passwords and API keys in iCloud Keychain", systemImage: "key.icloud")
+                    }
+                    .padding(12)
+                }
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                .tint(theme.accent)
+
+                Text(verbatim: ICloudCopy.whatSyncs.resolved(code))
+                    .font(.footnote)
+                    .foregroundStyle(theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                backupCard(code)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.3)) { finish() }
+                } label: {
+                    Text("Continue")
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+
+                Text(verbatim: ICloudCopy.withoutICloud.resolved(code))
+                    .font(.footnote)
+                    .foregroundStyle(theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, Platform.isMac ? 28 : 40)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .background(theme.background.ignoresSafeArea())
+        .task {
+            // A new device or a new installation: offer the newest backup in iCloud Drive.
+            guard accounts.isEmpty else { return }
+            searching = true
+            found = await CloudDrive.shared.searchBackups().first
+            searching = false
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data, .json, .item]) { result in
+            if case .success(let url) = result { restoreURL = url }
+        }
+        .restoreFlow($restoreURL)
+    }
+
+    @ViewBuilder private func backupCard(_ code: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if searching {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Looking for backups in iCloud Drive…")
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondaryText)
+                }
+            } else if let found {
+                let date = found.date.map { $0.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(locale)) } ?? ""
+                Label {
+                    Text(verbatim: OnboardingCopy.icloudFound.resolved(code).replacingOccurrences(of: "{date}", with: date))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "externaldrive.badge.icloud")
+                        .foregroundStyle(theme.accent)
+                }
+                .font(.callout)
+                .foregroundStyle(theme.text)
+                Button {
+                    restoreURL = found.url
+                } label: {
+                    Label("Restore this backup…", systemImage: "arrow.counterclockwise.icloud")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.bordered)
+            }
+            Button {
+                importing = true
+            } label: {
+                Label("Restore from a backup file…", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func finish() {
+        if keychainOn != Keychain.syncsWithICloud { Keychain.setSyncsWithICloud(keychainOn) }
+        if syncOn != CloudSync.shared.enabled { CloudSync.shared.setEnabled(syncOn) }
+        Onboarding.shared.decideICloud()
     }
 }
 

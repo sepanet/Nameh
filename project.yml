@@ -16,7 +16,7 @@ settings:
     DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     # Version shown to users: MAJOR.MINOR (see CLAUDE.md). The build number is set automatically from git.
-    MARKETING_VERSION: "11.1"
+    MARKETING_VERSION: "12.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
 targets:
@@ -71,6 +71,14 @@ targets:
         # Background mail check for notifications.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [app.nameh.refresh]
+        # YES only in builds signed with the iCloud entitlements (see Config/Base.xcconfig).
+        NamehICloud: $(NAMEH_ICLOUD)
+        # Backups saved in iCloud Drive appear in the Files app under iCloud Drive › Nameh.
+        NSUbiquitousContainers:
+          iCloud.app.nameh.ios:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: Nameh
+            NSUbiquitousContainerSupportedFolderLevels: Any
         # Backups appear in the Files app under On My iPhone › Nameh.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

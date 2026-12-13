@@ -44,7 +44,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     case signatures, tags, undo
     case language, translation, speech, microphone, dictionaries
     case aiProviders, aboutMe, memory, mcp
-    case notifications, backup, crashReports
+    case notifications, icloud, backup, crashReports
     case help
 
     var id: String { rawValue }
@@ -62,7 +62,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
         Group(title: "Language", topics: [.language, .translation, .speech, .microphone, .dictionaries]),
         Group(title: "Intelligence", topics: [.aiProviders, .aboutMe, .memory, .mcp]),
-        Group(title: "Notifications & backup", topics: [.notifications, .backup, .crashReports]),
+        Group(title: "Notifications & backup", topics: [.notifications, .icloud, .backup, .crashReports]),
         Group(title: "Help", topics: [.help]),
     ]
 
@@ -89,6 +89,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .reports: "Reports"
         case .mcp: "MCP servers"
         case .notifications: "Notifications"
+        case .icloud: "iCloud"
         case .backup: "Backup & restore"
         case .crashReports: "Crash reports"
         case .help: "Help"
@@ -118,6 +119,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .reports: "chart.bar.xaxis"
         case .mcp: "point.3.connected.trianglepath.dotted"
         case .notifications: "bell.badge"
+        case .icloud: "icloud"
         case .backup: "externaldrive.badge.timemachine"
         case .crashReports: "ladybug"
         case .help: "questionmark.circle"
@@ -148,6 +150,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .reports: ReportSettingsView()
         case .mcp: MCPServersView()
         case .notifications: NotificationSettingsView()
+        case .icloud: ICloudSettingsView()
         case .backup: BackupSettingsView()
         case .crashReports: CrashReportsView()
         case .help: HelpSettingsView()

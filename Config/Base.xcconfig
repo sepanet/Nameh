@@ -6,6 +6,12 @@
 NAMEH_ENTITLEMENTS =
 CODE_SIGN_ENTITLEMENTS = $(NAMEH_ENTITLEMENTS)
 // The Mac app runs in the App Sandbox (required for TestFlight and the Mac App Store).
-CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = Config/Nameh-Mac.entitlements
+NAMEH_MAC_ENTITLEMENTS = Config/Nameh-Mac.entitlements
+CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = $(NAMEH_MAC_ENTITLEMENTS)
+
+// iCloud (sync with CloudKit, backups in iCloud Drive) needs the container iCloud.app.nameh.ios on the App ID.
+// Builds signed with the iCloud entitlements (Config/Nameh-*iCloud.entitlements) set this to YES; the app reads it
+// from Info.plist (NamehICloud) and leaves every iCloud feature off without it, so it never touches CloudKit unsigned.
+NAMEH_ICLOUD = NO
 
 #include? "Local.xcconfig"
