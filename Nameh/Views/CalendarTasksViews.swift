@@ -654,6 +654,7 @@ struct TasksScreen: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
     @State private var newTitle = ""
+    @FocusState private var quickFocused: Bool
     @State private var editing: TaskDraft?
     @State private var showDone = false
     @State private var showCancelled = false
@@ -719,8 +720,20 @@ struct TasksScreen: View {
 
                 Section {
                     HStack {
-                        Image(systemName: "plus.circle.fill").foregroundStyle(theme.accent)
+                        // Adds what was typed; with nothing typed it puts the cursor into the field.
+                        Button {
+                            if newTitle.trimmed.isEmpty { quickFocused = true } else { addQuick() }
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(theme.accent)
+                                .frame(minWidth: 30, minHeight: 30)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(Text("Add task"))
                         TextField("New task", text: $newTitle)
+                            .focused($quickFocused)
                             .onSubmit(addQuick)
                             .submitLabel(.done)
                             .dictation($newTitle)

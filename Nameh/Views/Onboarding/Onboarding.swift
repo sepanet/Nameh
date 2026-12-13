@@ -44,9 +44,12 @@ final class Onboarding {
 
     private static let termsKey = "onboarding.termsVersion"
     private static let tourKey = "onboarding.tourDone"
+    private static let skipKey = "onboarding.accountSkipped"
 
     private(set) var acceptedTerms = UserDefaults.standard.integer(forKey: Onboarding.termsKey)
     private(set) var tourDone = UserDefaults.standard.bool(forKey: Onboarding.tourKey)
+    /// "Skip for now" on the account step: the app opens without an account (Mail then offers to add one).
+    private(set) var accountSkipped = UserDefaults.standard.bool(forKey: Onboarding.skipKey)
     /// The step of the tour on screen, if it is shown.
     var tourStep: Int?
     /// Started from Settings › Help: it can be closed at any step.
@@ -63,6 +66,11 @@ final class Onboarding {
     func acceptTerms() {
         acceptedTerms = TermsOfUse.version
         UserDefaults.standard.set(TermsOfUse.version, forKey: Onboarding.termsKey)
+    }
+
+    func skipAccount() {
+        accountSkipped = true
+        UserDefaults.standard.set(true, forKey: Onboarding.skipKey)
     }
 
     func startTour() {
@@ -104,14 +112,14 @@ struct OnboardingLayer: View {
         if DemoRun.isOn { return onboarding.demoPhase }
         if !onboarding.termsAccepted { return .terms }
         if onboarding.tourStep != nil { return .tour }
-        if !onboarding.tourDone && (accounts.isEmpty || onboarding.addingAccount) { return .account }
+        if !onboarding.tourDone && ((accounts.isEmpty && !onboarding.accountSkipped) || onboarding.addingAccount) { return .account }
         return nil
     }
 
-    /// The first start: once the terms are accepted and an account is there, the tour begins.
+    /// The first start: once the terms are accepted and an account is there (or skipped), the tour begins.
     private var tourIsDue: Bool {
         !DemoRun.isOn && onboarding.termsAccepted && !onboarding.tourDone && onboarding.tourStep == nil
-            && !accounts.isEmpty && !onboarding.addingAccount
+            && (!accounts.isEmpty || onboarding.accountSkipped) && !onboarding.addingAccount
     }
 
     var body: some View {
@@ -337,6 +345,16 @@ struct AccountStepView: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .padding(.top, 4)
+                // Not required: without an account the app opens, and Mail offers to add one.
+                Button {
+                    withAnimation(.easeInOut(duration: 0.3)) { Onboarding.shared.skipAccount() }
+                } label: {
+                    Text("Skip for now")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.bordered)
+                .keyboardShortcut(.cancelAction)
                 Label {
                     Text(verbatim: OnboardingCopy.accountNote.resolved(code))
                         .fixedSize(horizontal: false, vertical: true)

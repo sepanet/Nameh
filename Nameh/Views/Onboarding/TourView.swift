@@ -128,16 +128,16 @@ struct TourOverlay: View {
                         .foregroundStyle(theme.text)
                 }
                 Spacer(minLength: 0)
-                if onboarding.replaying {
+                // The tour is never required: every step can end it (the last one has its own button).
+                if !isLast {
                     Button {
                         finish()
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(theme.secondaryText)
+                        Text(onboarding.replaying ? "Close" : "Skip tour")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Close"))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .keyboardShortcut(.cancelAction)
                 }
             }
             Text(verbatim: step.body.resolved(code))

@@ -1232,3 +1232,7 @@
 "The key works, but the account has no credit left or has reached its limit. Add credit on the provider’s website." = "کلید کار می‌کند، اما اعتبار حساب تمام شده یا به سقفش رسیده است. در وب‌سایت ارائه‌دهنده اعتبار اضافه کنید.";
 "The provider lists no models for this key." = "ارائه‌دهنده برای این کلید هیچ مدلی نشان نمی‌دهد.";
 "Set up an AI provider first: Settings › AI providers › Set-up guide." = "اول یک سرویس AI راه‌اندازی کنید: تنظیمات › سرویس‌های AI › راهنمای راه‌اندازی.";
+
+/* 11.1: the account step and the tour can be skipped */
+"Skip for now" = "فعلاً رد کن";
+"Skip tour" = "رد کردن تور";

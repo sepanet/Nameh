@@ -1232,3 +1232,7 @@
 "The key works, but the account has no credit left or has reached its limit. Add credit on the provider’s website." = "Der Schlüssel funktioniert, aber das Konto hat kein Guthaben mehr oder sein Limit erreicht. Lade auf der Website des Anbieters Guthaben auf.";
 "The provider lists no models for this key." = "Der Anbieter nennt für diesen Schlüssel keine Modelle.";
 "Set up an AI provider first: Settings › AI providers › Set-up guide." = "Richte zuerst einen KI-Anbieter ein: Einstellungen › KI-Anbieter › Einrichtungshilfe.";
+
+/* 11.1: the account step and the tour can be skipped */
+"Skip for now" = "Jetzt überspringen";
+"Skip tour" = "Tour überspringen";
