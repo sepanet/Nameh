@@ -78,6 +78,8 @@ final class UniversalSearch {
     var total: Int { hits.values.reduce(0) { $0 + $1.count } }
     /// The first thing found, in the order the results are shown (Return opens it).
     var firstHit: Hit? { Kind.allCases.lazy.compactMap { self.hits[$0]?.first }.first }
+    /// Everything found, in the order the results are shown (for the arrow keys).
+    var ordered: [Hit] { Kind.allCases.flatMap { self.hits[$0] ?? [] } }
 
     /// Calendar events are read once and kept for a few minutes (a search types several letters in a row).
     @ObservationIgnored private var eventCache: (time: Date, events: [EKEvent])?
@@ -304,12 +306,23 @@ enum DavCalendarKey {
 
 /// What a search over everything found, grouped by kind. Used in the Mac's search panel and the iPhone's search sheet.
 struct UniversalSearchResults: View {
+    /// The hit the arrow keys are on (Mac).
+    var highlighted: String? = nil
     var onOpen: (UniversalSearch.Hit) -> Void
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
     private var search: UniversalSearch { .shared }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            results
+                .onChange(of: highlighted) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
+        }
+    }
+
+    private var results: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2, pinnedViews: []) {
                 if search.query.count < 2 {
@@ -330,7 +343,8 @@ struct UniversalSearchResults: View {
                                 .padding(.top, 12)
                                 .padding(.bottom, 4)
                             ForEach(list) { hit in
-                                UniversalSearchRow(hit: hit) { onOpen(hit) }
+                                UniversalSearchRow(hit: hit, marked: hit.id == highlighted) { onOpen(hit) }
+                                    .id(hit.id)
                             }
                         }
                     }
@@ -355,6 +369,7 @@ struct UniversalSearchResults: View {
 
 private struct UniversalSearchRow: View {
     let hit: UniversalSearch.Hit
+    var marked = false
     var action: () -> Void
     @State private var hovering = false
     @Environment(\.theme) private var theme
@@ -398,7 +413,7 @@ private struct UniversalSearchRow: View {
             .padding(.vertical, 6)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(theme.accent.opacity(hovering ? 0.12 : 0))
+                    .fill(theme.accent.opacity(marked ? 0.18 : (hovering ? 0.12 : 0)))
                     .padding(.horizontal, 6)
             )
             .contentShape(Rectangle())

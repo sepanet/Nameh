@@ -114,6 +114,8 @@ struct MacTopBand<Content: View>: View {
     @State private var text = ""
     @State private var panelOpen = false
     @FocusState private var focused: Bool
+    /// The result the arrow keys are on (its place in the list as shown); Return opens it.
+    @State private var marked = 0
 
     /// The window's buttons (close, minimise, zoom) sit in this strip; the search field stays below it.
     private static var titleStrip: CGFloat { 28 }
@@ -149,6 +151,7 @@ struct MacTopBand<Content: View>: View {
         }
         .onChange(of: focused) { _, new in if new { panelOpen = true } }
         .onChange(of: text) { _, new in if !new.isEmpty { panelOpen = true } }
+        .onChange(of: UniversalSearch.shared.query) { marked = 0 }
         .onAppCommand { command in
             guard command == .searchEverything else { return }
             focused = true
@@ -160,6 +163,11 @@ struct MacTopBand<Content: View>: View {
             panelOpen = !text.isEmpty
         }
         #endif
+    }
+
+    private var markedHit: UniversalSearch.Hit? {
+        let list = UniversalSearch.shared.ordered
+        return list.isEmpty ? nil : list[min(max(marked, 0), list.count - 1)]
     }
 
     private var choice: MacBandColor { settings.data.macBandColor }
@@ -194,11 +202,22 @@ struct MacTopBand<Content: View>: View {
                 .foregroundStyle(theme.text)
                 .focused($focused)
                 .autocorrectionDisabled()
-                .onSubmit { if let first = UniversalSearch.shared.firstHit { open(first) } }
+                .onSubmit { if let hit = markedHit ?? UniversalSearch.shared.firstHit { open(hit) } }
                 .onKeyPress(.escape) {
                     if text.isEmpty { close() } else { text = "" }
                     return .handled
                 }
+                // ↑ ↓ move through the results, Return opens the marked one.
+                .background(SuggestionKeys(active: panelOpen && focused && !UniversalSearch.shared.isEmpty) { key in
+                    let count = UniversalSearch.shared.ordered.count
+                    guard count > 0 else { return }
+                    switch key {
+                    case .up: marked = marked > 0 ? min(marked, count) - 1 : count - 1
+                    case .down: marked = marked < count - 1 ? marked + 1 : 0
+                    case .enter: if let hit = markedHit { open(hit) }
+                    case .escape: break
+                    }
+                })
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
@@ -234,7 +253,7 @@ struct MacTopBand<Content: View>: View {
             Color.black.opacity(0.06)
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
-            UniversalSearchResults { hit in open(hit) }
+            UniversalSearchResults(highlighted: markedHit?.id) { hit in open(hit) }
                 .frame(width: 640, height: max(200, min(560, maxHeight)))
                 .background(theme.background)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

@@ -94,6 +94,8 @@ struct AddressField: View {
     @Binding var text: String
     var focused: Bool
     @Environment(\.theme) private var theme
+    /// The suggestion the arrow keys are on (Return takes it).
+    @State private var highlighted = 0
 
     private var currentToken: String {
         text.components(separatedBy: CharacterSet(charactersIn: ",;")).last?.trimmed ?? ""
@@ -115,8 +117,9 @@ struct AddressField: View {
     var body: some View {
         let list = suggestions
         if !list.isEmpty {
+            let current = min(max(highlighted, 0), list.count - 1)
             VStack(spacing: 0) {
-                ForEach(list) { e in
+                ForEach(Array(list.enumerated()), id: \.element.id) { index, e in
                     Button { pick(e) } label: {
                         HStack(spacing: 10) {
                             Avatar(name: e.name.isEmpty ? e.email : e.name, email: e.email, size: 28)
@@ -129,6 +132,7 @@ struct AddressField: View {
                             if e.fromAddressBook { Image(systemName: "person.crop.circle").foregroundStyle(theme.secondaryText) }
                         }
                         .padding(.horizontal, 16).padding(.vertical, 7)
+                        .background(index == current && HardwareKeyboard.connected ? theme.accent.opacity(0.14) : Color.clear)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -136,6 +140,16 @@ struct AddressField: View {
                 }
             }
             .background(theme.surface)
+            // With a keyboard: ↑ ↓ move through the suggestions, Return puts the marked one into the field.
+            .background(SuggestionKeys(active: focused) { key in
+                switch key {
+                case .up: highlighted = current > 0 ? current - 1 : list.count - 1
+                case .down: highlighted = current < list.count - 1 ? current + 1 : 0
+                case .enter: pick(list[current]); highlighted = 0
+                case .escape: break
+                }
+            })
+            .onChange(of: currentToken) { highlighted = 0 }
         }
     }
 }
