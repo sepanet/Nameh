@@ -430,6 +430,7 @@ extension DemoRun {
         let frame = CGRect(x: screen.width - width - 10, y: 30, width: width, height: height)
         scene.requestGeometryUpdate(.Mac(systemFrame: frame))
         // Check that the window can be made wider than it opened, then put it back.
+        #if targetEnvironment(macCatalyst)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             let before = scene.effectiveGeometry.systemFrame
@@ -441,6 +442,7 @@ extension DemoRun {
             print("DEMO message window widen \(before.width) -> \(after.width) \(after.width > before.width + 100 ? "OK" : "FAILED")")
             scene.requestGeometryUpdate(.Mac(systemFrame: frame))
         }
+        #endif
     }
 
     @MainActor
