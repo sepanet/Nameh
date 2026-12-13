@@ -54,7 +54,8 @@ struct AccountsSettingsView: View {
             }
 
             Section {
-                TextField("Google OAuth client ID (iOS)", text: $s.data.googleClientID)
+                TextField("Google OAuth client ID (iOS)", text: $s.data.googleClientID,
+                          prompt: Text("Built in (leave empty)"))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Microsoft application (client) ID", text: $s.data.microsoftClientID,
                           prompt: Text("Built in (leave empty)"))
@@ -64,7 +65,7 @@ struct AccountsSettingsView: View {
             } header: {
                 Text("Advanced: OAuth apps")
             } footer: {
-                Text("Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Microsoft sign-in works without entering anything; Nameh has its own app ID built in.")
+                Text("Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Google and Microsoft sign-in work without entering anything; Nameh has its own app IDs built in.")
             }
             .listRowBackground(theme.surface)
         }

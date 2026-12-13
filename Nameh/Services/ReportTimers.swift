@@ -9,6 +9,8 @@ struct ReportTimer: Codable, Identifiable, Hashable {
     var id = UUID()
     var title: String
     var categoryID: UUID?
+    /// Further tags after the first (optional so timers saved by older versions still load).
+    var moreTags: [UUID]? = nil
     var note: String = ""
     var links: [ReportLink] = []
     var start: Date
@@ -48,6 +50,7 @@ final class ReportTimers {
         guard let timer = running.first(where: { $0.id == id }) else { return nil }
         let entry = JournalEntry(start: timer.start, end: max(end, timer.start.addingTimeInterval(60)),
                                  title: timer.title, note: timer.note, categoryID: timer.categoryID)
+        entry.moreTags = timer.moreTags ?? []
         entry.links = timer.links
         context.insert(entry)
         try? context.save()

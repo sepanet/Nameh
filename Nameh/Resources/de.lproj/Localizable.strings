@@ -1339,4 +1339,27 @@
 "Show less" = "Weniger anzeigen";
 "The AI has new task suggestions" = "Die KI hat neue Aufgabenvorschläge";
 "Built in (leave empty)" = "Integriert (leer lassen)";
-"Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Microsoft sign-in works without entering anything; Nameh has its own app ID built in." = "Nur für die Anmeldung über die Gmail-API und Microsoft Graph nötig. IMAP mit App-Passwort funktioniert ohne sie. Die Microsoft-Anmeldung funktioniert ohne Eingabe; Nameh hat eine eigene App-ID eingebaut.";
+"Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Google and Microsoft sign-in work without entering anything; Nameh has its own app IDs built in." = "Nur für die Anmeldung über die Gmail-API und Microsoft Graph nötig. IMAP mit App-Passwort funktioniert ohne sie. Die Anmeldung bei Google und Microsoft funktioniert ohne Eingabe; Nameh hat eigene App-IDs eingebaut.";
+
+/* 12.2 */
+"Nameh could not open its data on this device and is running with an empty, temporary store. Nothing was deleted. Please restart the app; if this stays, send the developer a crash report from Settings › Help." = "Nameh konnte seine Daten auf diesem Gerät nicht öffnen und läuft mit einem leeren, vorübergehenden Speicher. Es wurde nichts gelöscht. Bitte starte die App neu; bleibt diese Meldung, sende dem Entwickler einen Absturzbericht aus Einstellungen › Hilfe.";
+"This event repeats. Change it in the app of its calendar, so its other dates are kept." = "Dieser Termin wiederholt sich. Ändere ihn in der App seines Kalenders, damit seine anderen Termine erhalten bleiben.";
+"Added to tasks" = "Zu den Aufgaben hinzugefügt";
+"Show the whole month" = "Ganzen Monat zeigen";
+"Nothing planned on this day." = "An diesem Tag ist nichts geplant.";
+"Tap tags to add or remove them; an entry can have several." = "Tippe auf Tags, um sie hinzuzufügen oder zu entfernen; ein Eintrag kann mehrere haben.";
+"An entry can have several tags. The first tag in this list is the default; the kind tells the report what counts as work and what as life and fun." = "Ein Eintrag kann mehrere Tags haben. Der erste Tag dieser Liste ist der Standard; die Art sagt dem Bericht, was als Arbeit und was als Leben und Freizeit zählt.";
+"Add tag" = "Tag hinzufügen";
+"Tag" = "Tag";
+"Dictionary language" = "Sprache des Wörterbuchs";
+"When the AI explains a word like a dictionary, it writes in this language – for example a Persian app with explanations in German." = "Wenn die KI ein Wort wie ein Wörterbuch erklärt, schreibt sie in dieser Sprache – zum Beispiel eine persische App mit Erklärungen auf Deutsch.";
+"Tasks & reports language" = "Sprache für Aufgaben und Berichte";
+"Task suggestions, tasks taken from e-mails and the descriptions the AI writes for tasks and reports are in this language." = "Aufgabenvorschläge, aus E-Mails übernommene Aufgaben und die Beschreibungen, die die KI für Aufgaben und Berichte schreibt, sind in dieser Sprache.";
+"Reading" = "Lesen";
+"Move" = "Bewegen";
+"Report" = "Bericht";
+"Style" = "Stil";
+"Gist" = "Kern";
+"Thread" = "Verlauf";
+"New" = "Neu";
+"Draft" = "Entwurf";

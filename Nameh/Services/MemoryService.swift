@@ -355,7 +355,7 @@ final class MemoryService {
         Say briefly in notes why. Not newsletters, ads, webinars, notifications or work for others.
         Nothing that is in OPEN TASKS or in ALREADY SUGGESTED, DONE OR REJECTED, not even in other words or for the same e-mail:
         the user has seen those. Look for other, new things instead. At most 5; none is fine.
-        Write everything in \(Prompts.languageName(settings.uiLanguageCode)). For Persian use correct ی/ک and zero-width non-joiners.
+        Write everything in \(Prompts.languageName(settings.workLanguageCode)). For Persian use correct ی/ک and zero-width non-joiners.
         Respond ONLY with JSON:
         {"add": [{"topic": string, "text": string}], "update": [{"id": string, "text": string}], "remove": [string],
          "suggestions": [{"title": string, "notes": string, "due": ISO-8601 or null, "email_id": the e-mail's id such as "m3", whenever the task comes from an e-mail, else null}]}\(Prompts.profile(.tasks))

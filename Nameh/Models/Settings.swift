@@ -403,6 +403,10 @@ struct SettingsData: Codable, Equatable {
     var aiInNotes = true
     /// Language of AI summaries ("" = the app's language).
     var summaryLanguage = ""
+    /// Language of the AI's word explanations in the dictionary ("" = the app's language).
+    var dictionaryLanguage = ""
+    /// Language of the AI's task suggestions and of the descriptions it writes for tasks and reports ("" = the app's language).
+    var workLanguage = ""
     /// Microphone in text fields.
     var dictationEnabled = true
     /// Languages the iPhone cannot recognise are sent to an AI speech service.
@@ -519,6 +523,8 @@ extension SettingsData {
         d.aiInCalendar = c.value(.aiInCalendar) ?? d.aiInCalendar
         d.aiInNotes = c.value(.aiInNotes) ?? d.aiInNotes
         d.summaryLanguage = c.value(.summaryLanguage) ?? d.summaryLanguage
+        d.dictionaryLanguage = c.value(.dictionaryLanguage) ?? d.dictionaryLanguage
+        d.workLanguage = c.value(.workLanguage) ?? d.workLanguage
         d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
         d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
@@ -644,6 +650,8 @@ final class SettingsStore {
 
     /// Language AI summaries are written in.
     var summaryLanguageCode: String { data.summaryLanguage.isEmpty ? uiLanguageCode : data.summaryLanguage }
+    var dictionaryLanguageCode: String { data.dictionaryLanguage.isEmpty ? uiLanguageCode : data.dictionaryLanguage }
+    var workLanguageCode: String { data.workLanguage.isEmpty ? uiLanguageCode : data.workLanguage }
 
     var defaultAIProvider: AIProviderConfig? {
         data.aiProviders.first { $0.id == data.defaultAIProviderID } ?? data.aiProviders.first
@@ -780,6 +788,29 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
         case .essence: String(localized: "Just the point")
         case .conversation: String(localized: "Conversation view")
         case .defaultView: String(localized: "Default view")
+        }
+    }
+
+    /// One short word under a button of the Mac toolbar, so the buttons stay evenly spaced
+    /// (the toolbar makes each button as wide as its label). The full name is the tooltip.
+    var shortLabel: String {
+        switch self {
+        case .readAloud: String(localized: "Listen")
+        case .readingMode: String(localized: "Reading")
+        case .markUnread: String(localized: "Unread")
+        case .move: String(localized: "Move")
+        case .task: String(localized: "Task")
+        case .report: String(localized: "Report")
+        case .previous: String(localized: "Previous")
+        case .next: String(localized: "Next")
+        case .calendar: String(localized: "Calendar")
+        case .readingStyle: String(localized: "Style")
+        case .essence: String(localized: "Gist")
+        case .conversation: String(localized: "Thread")
+        case .defaultView: String(localized: "Default")
+        case .replyAll: String(localized: "Reply all")
+        case .summarize: String(localized: "Summary")
+        default: titleText
         }
     }
 

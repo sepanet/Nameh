@@ -606,6 +606,7 @@ final class CloudSync {
             }()
             e.start = r.start; e.end = r.end; e.title = r.title; e.note = r.note; e.categoryID = r.categoryID
             e.linksJSON = r.links ?? ""
+            e.moreTags = r.moreTags ?? []
             if let created = r.createdAt { e.createdAt = created }
         case .timer:
             guard let t = try? d.decode(ReportTimer.self, from: data) else { return .skipped }
@@ -756,7 +757,8 @@ final class CloudSync {
 
     private static func journalRecord(_ e: JournalEntry) -> BackupFile.JournalRecord {
         .init(id: e.id, start: e.start, end: e.end, title: e.title, note: e.note, categoryID: e.categoryID,
-              links: e.linksJSON.isEmpty ? nil : e.linksJSON, createdAt: e.createdAt)
+              links: e.linksJSON.isEmpty ? nil : e.linksJSON, createdAt: e.createdAt,
+              moreTags: e.moreTagsRaw.isEmpty ? nil : e.moreTags)
     }
 
     private static func noteSignature(_ n: Note) -> String {

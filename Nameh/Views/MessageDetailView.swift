@@ -1263,7 +1263,7 @@ struct MessageDetailView: View {
         busy = "Looking for tasks…"
         Task {
             do {
-                let found = try await AIService.shared.extractTasks(from: message, language: settings.uiLanguageCode)
+                let found = try await AIService.shared.extractTasks(from: message, language: settings.workLanguageCode)
                 for item in found {
                     let task = TaskItem(title: item.title, notes: item.notes ?? "", dueDate: item.due,
                                         sourceMessageUID: message.uid, sourceSubject: message.subject)
@@ -1395,6 +1395,8 @@ struct EventEditView: UIViewControllerRepresentable {
     let store: EKEventStore
     var title: String
     var notes: String?
+    /// An existing event to change (or delete) instead of a new one.
+    var event: EKEvent? = nil
     var onDone: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onDone: onDone) }
@@ -1402,6 +1404,11 @@ struct EventEditView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> EKEventEditViewController {
         let controller = EKEventEditViewController()
         controller.eventStore = store
+        controller.editViewDelegate = context.coordinator
+        if let existing = self.event {
+            controller.event = existing
+            return controller
+        }
         let event = EKEvent(eventStore: store)
         event.title = title
         event.notes = notes.map { String($0.prefix(2000)) }

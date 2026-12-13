@@ -1,5 +1,17 @@
 # Changelog
 
+## 12.2
+- Fixed: 12.0 and 12.1 quit right after starting, on iPhone, iPad and Mac. They were the first builds with iCloud turned on, and with iCloud the system's database layer tried to copy Nameh's database to iCloud by itself – which it cannot do for Nameh's data, so the database did not open. Nameh keeps its iCloud sync in its own code, so the database is now opened without that automatic copy. Nothing was lost: the data on the device was never touched. Should the database ever fail to open again, Nameh starts anyway (with a warning) instead of quitting.
+- iCloud is in this build: Settings › iCloud (Apple's iCloud service; Nameh has no server of its own and stores no data on any server; it can be turned on or off there and in the system Settings › [your name] › iCloud).
+- Google sign-in: Nameh has its own Google app ID built in; "Sign in with Google" for Gmail and Google calendars/contacts works without entering anything.
+- AI settings: besides the summary language, a dictionary language (the language the AI uses when it explains a word, e.g. a Persian app with explanations in German) and a language for tasks and reports (task suggestions, tasks taken from e-mails and the AI's texts in Reports).
+- Calendar, month view: tapping a date shows only that day (tap it again, or "Show the whole month", for the whole month).
+- Calendar: events of the iPhone's calendars (iCloud, Google, Exchange …) can be edited – tap the event in the day view, or hold it (right-click on the Mac) › Edit. The same menu has "Add to tasks", "Add to report" (with the event's time) and "Delete". Events of calendars added in Nameh (CalDAV) can be edited too, except repeating ones.
+- Reports: categories are now tags, and an entry can have several at once. The first tag gives the colour and whether it counts as work or life; the tag chart counts an entry under each of its tags.
+- Reports, Simple and Medium: the durations are 5, 10, 15, 30 minutes, 1, 2 and 3 hours (5 hours was removed).
+- Mac: an e-mail opened in its own window (double-click) can be made wider again; before, it could only be made smaller than it opened.
+- Mac: right-click the toolbar › Customize Toolbar… adds, removes and moves buttons again; the result is kept (and shown in Settings › Toolbar & shortcuts). The buttons have short labels, so they stay evenly spaced; the full name shows when the pointer rests on a button.
+
 ## 12.1
 - Notifications: Nameh now asks once for permission to show notifications (without it iOS shows nothing). New e-mails, task suggestions, due tasks and calendar events now notify; calendar alerts are on by default. New e-mails are not announced only while Nameh is in front (on the Mac too, where a window in the background no longer counts as in front).
 - Tasks: a small bell button on every open task sets a reminder – in 1 hour, this evening, tomorrow morning or a time of your choice. At that time Nameh rings and shows the task, like a calendar alert (also in the task editor and the task's menu). The due date is now only a date, without a time.

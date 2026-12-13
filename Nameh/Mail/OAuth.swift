@@ -37,12 +37,16 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
 
     /// Nameh's own Microsoft app registration (a public client ID, not a secret). A value typed in Settings wins.
     static let builtInMicrosoftClientID = "88ddb907-3f50-4b0e-a1a2-17e3f0e130d6"
+    /// Nameh's own Google OAuth client (type iOS, bundle ID app.nameh.ios). Public, not a secret; its reversed form
+    /// is registered as a URL scheme in project.yml. A value typed in Settings wins.
+    static let builtInGoogleClientID = "409055167067-epj98f2su4o4k43mv4d8uk5848of5b20.apps.googleusercontent.com"
 
     func config(for provider: OAuthProvider) throws -> Config {
         var s = SettingsStore.shared.data
         if s.microsoftClientID.trimmingCharacters(in: .whitespaces).isEmpty { s.microsoftClientID = Self.builtInMicrosoftClientID }
         s.microsoftClientID = s.microsoftClientID.trimmingCharacters(in: .whitespaces)
         s.googleClientID = s.googleClientID.trimmingCharacters(in: .whitespaces)
+        if s.googleClientID.isEmpty { s.googleClientID = Self.builtInGoogleClientID }
         if s.microsoftRedirectURI.trimmingCharacters(in: .whitespaces).isEmpty { s.microsoftRedirectURI = "nameh://oauth" }
         switch provider {
         case .google, .googleDAV:

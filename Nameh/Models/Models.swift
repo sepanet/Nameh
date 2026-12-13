@@ -306,6 +306,8 @@ final class JournalEntry {
     /// Links to e-mails, tasks, events and notes (JSON of [ReportLink]). Each keeps its own title and date,
     /// so the entry still reads well after the linked item was deleted.
     var linksJSON: String = ""
+    /// Further tags after the first (`categoryID`), as comma-separated ids. An entry can carry several tags.
+    var moreTagsRaw: String = ""
 
     init(start: Date, end: Date, title: String, note: String = "", categoryID: UUID? = nil) {
         self.id = UUID()
@@ -318,6 +320,23 @@ final class JournalEntry {
     }
 
     var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
+
+    /// The tags after the first one.
+    var moreTags: [UUID] {
+        get { moreTagsRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) } }
+        set { moreTagsRaw = newValue.map(\.uuidString).joined(separator: ",") }
+    }
+
+    /// All tags of the entry; the first one decides its colour and kind (work, life …).
+    var tagIDs: [UUID] {
+        get { (categoryID.map { [$0] } ?? []) + moreTags.filter { $0 != categoryID } }
+        set {
+            var seen = Set<UUID>()
+            let list = newValue.filter { seen.insert($0).inserted }
+            categoryID = list.first
+            moreTags = Array(list.dropFirst())
+        }
+    }
 
     var links: [ReportLink] {
         get { ReportLink.decode(linksJSON) }

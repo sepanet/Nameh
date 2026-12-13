@@ -368,7 +368,13 @@ final class MessageWindowChrome: NSObject, NSToolbarDelegate {
 
     func attach(to scene: UIWindowScene, title: String) {
         self.scene = scene
+        #if NAMEH_DEMO
+        print("DEMO message window max size before \(scene.sizeRestrictions?.maximumSize ?? .zero)")
+        #endif
         scene.sizeRestrictions?.minimumSize = CGSize(width: 560, height: 440)
+        // The window could not be made wider than it opened: its maximum followed the width the e-mail was first
+        // laid out at. Any width (and full screen) is allowed.
+        scene.sizeRestrictions?.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         #if NAMEH_DEMO
         if DemoRun.isOn { DemoRun.placeMessageWindow(scene, scope: scope) }
         #endif
@@ -422,15 +428,15 @@ final class MessageWindowChrome: NSObject, NSToolbarDelegate {
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-        let info: (title: String, icon: String)
+        let info: (title: String, icon: String, label: String)
         switch itemIdentifier {
-        case Self.previous: info = (String(localized: "Previous e-mail"), "chevron.up")
-        case Self.next: info = (String(localized: "Next e-mail"), "chevron.down")
+        case Self.previous: info = (String(localized: "Previous e-mail"), "chevron.up", String(localized: "Previous"))
+        case Self.next: info = (String(localized: "Next e-mail"), "chevron.down", String(localized: "Next"))
         default:
             guard let act = messageAction(of: itemIdentifier) else { return nil }
-            info = (act.titleText, act.icon)
+            info = (act.titleText, act.icon, act.shortLabel)
         }
-        item.label = info.title
+        item.label = info.label
         item.paletteLabel = info.title
         item.toolTip = info.title
         item.image = UIImage(systemName: info.icon)

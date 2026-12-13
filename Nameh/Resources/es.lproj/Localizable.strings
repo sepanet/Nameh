@@ -1339,4 +1339,27 @@
 "Show less" = "Mostrar menos";
 "The AI has new task suggestions" = "La IA tiene nuevas sugerencias de tareas";
 "Built in (leave empty)" = "Integrado (dejar vacío)";
-"Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Microsoft sign-in works without entering anything; Nameh has its own app ID built in." = "Solo es necesario para iniciar sesión con la API de Gmail y Microsoft Graph. IMAP con contraseña de aplicación funciona sin ellos. El inicio de sesión de Microsoft funciona sin introducir nada; Nameh tiene su propio ID de aplicación integrado.";
+"Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Google and Microsoft sign-in work without entering anything; Nameh has its own app IDs built in." = "Solo es necesario para iniciar sesión con la API de Gmail y Microsoft Graph. IMAP con contraseña de aplicación funciona sin ellos. El inicio de sesión de Google y Microsoft funciona sin introducir nada; Nameh tiene sus propios ID de aplicación integrados.";
+
+/* 12.2 */
+"Nameh could not open its data on this device and is running with an empty, temporary store. Nothing was deleted. Please restart the app; if this stays, send the developer a crash report from Settings › Help." = "Nameh no pudo abrir sus datos en este dispositivo y funciona con un almacenamiento temporal vacío. No se ha borrado nada. Reinicia la app; si el aviso sigue, envía un informe de fallo al desarrollador desde Ajustes › Ayuda.";
+"This event repeats. Change it in the app of its calendar, so its other dates are kept." = "Este evento se repite. Cámbialo en la app de su calendario para que se conserven sus otras fechas.";
+"Added to tasks" = "Añadido a las tareas";
+"Show the whole month" = "Mostrar el mes entero";
+"Nothing planned on this day." = "Nada previsto este día.";
+"Tap tags to add or remove them; an entry can have several." = "Toca las etiquetas para añadirlas o quitarlas; una entrada puede tener varias.";
+"An entry can have several tags. The first tag in this list is the default; the kind tells the report what counts as work and what as life and fun." = "Una entrada puede tener varias etiquetas. La primera de esta lista es la predeterminada; el tipo indica al informe qué cuenta como trabajo y qué como vida y ocio.";
+"Add tag" = "Añadir etiqueta";
+"Tag" = "Etiqueta";
+"Dictionary language" = "Idioma del diccionario";
+"When the AI explains a word like a dictionary, it writes in this language – for example a Persian app with explanations in German." = "Cuando la IA explica una palabra como un diccionario, escribe en este idioma; por ejemplo, una app en persa con explicaciones en alemán.";
+"Tasks & reports language" = "Idioma de tareas e informes";
+"Task suggestions, tasks taken from e-mails and the descriptions the AI writes for tasks and reports are in this language." = "Las sugerencias de tareas, las tareas sacadas de correos y las descripciones que la IA escribe para tareas e informes están en este idioma.";
+"Reading" = "Lectura";
+"Move" = "Mover";
+"Report" = "Informe";
+"Style" = "Estilo";
+"Gist" = "Lo esencial";
+"Thread" = "Hilo";
+"New" = "Nuevo";
+"Draft" = "Borrador";

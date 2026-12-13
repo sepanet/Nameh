@@ -313,6 +313,19 @@ struct DAVClient {
                            contentType: "text/calendar; charset=utf-8", headers: ["If-None-Match": "*"])
     }
 
+    /// Replaces an event that is not repeating (a repeating one is changed in its own calendar app, so its
+    /// other dates and exceptions are not lost).
+    func updateEvent(href: String, uid: String, title: String, start: Date, end: Date, allDay: Bool,
+                     location: String?, notes: String?) async throws {
+        guard let url = URL(string: href) else { return }
+        let (old, _) = try await send("GET", url)
+        if String(decoding: old, as: UTF8.self).contains("RRULE") {
+            throw MailError.server(String(localized: "This event repeats. Change it in the app of its calendar, so its other dates are kept."))
+        }
+        let ics = ICS.build(uid: uid, title: title, start: start, end: end, allDay: allDay, location: location, notes: notes)
+        _ = try await send("PUT", url, body: ics, contentType: "text/calendar; charset=utf-8")
+    }
+
     func deleteEvent(href: String) async throws {
         guard let url = URL(string: href) else { return }
         _ = try await send("DELETE", url)
@@ -702,6 +715,14 @@ final class DavStore {
     func createEvent(account: DavAccount, collection: DavCollection, title: String, start: Date, end: Date,
                      allDay: Bool, location: String?, notes: String?) async throws {
         try await DAVClient(account: account).createEvent(in: collection, title: title, start: start, end: end,
+                                                          allDay: allDay, location: location, notes: notes)
+        invalidate()
+    }
+
+    func updateEvent(_ event: DavEvent, title: String, start: Date, end: Date, allDay: Bool,
+                     location: String?, notes: String?) async throws {
+        guard let href = event.href, let account = accounts.first(where: { $0.id == event.accountID }) else { return }
+        try await DAVClient(account: account).updateEvent(href: href, uid: event.uid, title: title, start: start, end: end,
                                                           allDay: allDay, location: location, notes: notes)
         invalidate()
     }

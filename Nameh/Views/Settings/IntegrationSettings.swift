@@ -95,6 +95,30 @@ struct AIProvidersView: View {
                 Text("E-mail summaries are written in this language, whatever the app's language is – for example an English app with Persian summaries.")
             }
             .listRowBackground(theme.surface)
+
+            Section {
+                Picker(selection: $s.data.dictionaryLanguage) {
+                    Text("Same as the app").tag("")
+                    ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                } label: {
+                    Label("Dictionary language", systemImage: "character.book.closed")
+                }
+            } footer: {
+                Text("When the AI explains a word like a dictionary, it writes in this language – for example a Persian app with explanations in German.")
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                Picker(selection: $s.data.workLanguage) {
+                    Text("Same as the app").tag("")
+                    ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
+                } label: {
+                    Label("Tasks & reports language", systemImage: "checklist")
+                }
+            } footer: {
+                Text("Task suggestions, tasks taken from e-mails and the descriptions the AI writes for tasks and reports are in this language.")
+            }
+            .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .navigationTitle("AI providers")

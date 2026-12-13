@@ -398,3 +398,61 @@ extension ReportLink {
         if let link, let url = URL(string: link) { NotificationRouter.shared.open(url) }
     }
 }
+
+
+// MARK: - Tags of a report entry
+
+/// The tags of a report entry: tap to add or remove one, several can be chosen. Until one is tapped the
+/// suggested tag (from the title, or the first tag) is shown; the first tap replaces it. The first tag of an
+/// entry gives its colour and tells the report whether it is work or life.
+struct ReportTagChips: View {
+    @Binding var tags: [UUID]
+    /// Shown while nothing was chosen.
+    var automatic: UUID?
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let shown = tags.isEmpty ? (automatic.map { [$0] } ?? []) : tags
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(settings.data.journalCategories) { c in
+                    let on = shown.contains(c.id)
+                    Button { toggle(c.id) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: on ? "checkmark" : "tag")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color(hex: c.colorHex))
+                            Text(verbatim: c.name)
+                        }
+                        .font(.footnote.weight(on ? .semibold : .regular))
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(Capsule().fill(on ? Color(hex: c.colorHex).opacity(0.25) : theme.separator.opacity(0.2)))
+                        .overlay(Capsule().strokeBorder(on ? Color(hex: c.colorHex) : .clear, lineWidth: 1))
+                        .foregroundStyle(theme.text)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    private func toggle(_ id: UUID) {
+        if tags.isEmpty {
+            tags = [id]
+        } else if let i = tags.firstIndex(of: id) {
+            if tags.count > 1 { tags.remove(at: i) }
+        } else {
+            tags.append(id)
+        }
+    }
+}
+
+extension SettingsStore {
+    /// The names of an entry's tags, for lists.
+    func tagNames(_ entry: JournalEntry) -> String {
+        let ids = entry.tagIDs.isEmpty ? [journalCategory(nil).id] : entry.tagIDs
+        return ids.map { journalCategory($0).name }.joined(separator: ", ")
+    }
+}

@@ -76,8 +76,11 @@ struct ReportStats {
         var hourMinutes: [String: (Int, JournalCategory, Double)] = [:]
         var workByHour = [Double](repeating: 0, count: 24)
         var funByHour = [Double](repeating: 0, count: 24)
+        let known = Set(settings.data.journalCategories.map(\.id))
         for e in entries {
             let cat = settings.journalCategory(e.categoryID)
+            // Further tags count in the tag chart too (the total and the kind follow the first tag).
+            let extra = e.moreTags.filter { known.contains($0) && $0 != cat.id }
             var s = max(e.start, range.start)
             let end = min(e.end, range.end, e.start.addingTimeInterval(86400))
             while s < end {
@@ -87,6 +90,7 @@ struct ReportStats {
                 let hour = cal.component(.hour, from: s)
                 total += minutes
                 catMinutes[cat.id, default: 0] += minutes
+                for t in extra { catMinutes[t, default: 0] += minutes }
                 let key = "\(hour)|\(cat.id)"
                 hourMinutes[key] = (hour, cat, (hourMinutes[key]?.2 ?? 0) + minutes)
                 switch cat.kind {
@@ -505,7 +509,7 @@ struct ReportsScreen: View {
             }
             .padding(.vertical, 4)
         } header: {
-            Text("Categories")
+            Text("Tags")
         }
         .listRowBackground(theme.surface)
     }
@@ -515,7 +519,7 @@ struct ReportsScreen: View {
         return Section {
             Chart(stats.byHour) { slice in
                 BarMark(x: .value("Hour", slice.hour), y: .value("Minutes", slice.minutes))
-                    .foregroundStyle(by: .value("Category", slice.category.name))
+                    .foregroundStyle(by: .value("Tag", slice.category.name))
             }
             .chartForegroundStyleScale(domain: cats.map(\.name), range: cats.map { Color(hex: $0.colorHex) })
             .chartXScale(domain: 0...23)
@@ -620,7 +624,7 @@ struct ReportsScreen: View {
                             RoundedRectangle(cornerRadius: 2).fill(Color(hex: c.colorHex)).frame(width: 4)
                             VStack(alignment: .leading, spacing: 2) {
                                 BidiText(entry.title).appFont(.body)
-                                Text(verbatim: "\(timeSpan(entry.start, entry.end)) · \(settings.durationText(minutes: entry.duration / 60)) · \(c.name)")
+                                Text(verbatim: "\(timeSpan(entry.start, entry.end)) · \(settings.durationText(minutes: entry.duration / 60)) · \(settings.tagNames(entry))")
                                     .font(.caption).foregroundStyle(theme.secondaryText)
                             }
                             Spacer(minLength: 0)
@@ -658,7 +662,7 @@ struct ReportsScreen: View {
         when they work most and most productively, when they have fun or rest, which stretches were scattered (many short switches),
         their rhythm and energy across the day and week, what this suggests about their working style and personality (hedged, never a diagnosis),
         and 3 concrete, small suggestions. Use short Markdown bullet points under 3–4 bold headings, at most 220 words.
-        Answer in \(Prompts.languageName(settings.uiLanguageCode)). For Persian text use correct ی/ک and zero-width non-joiners.\(Prompts.profile())
+        Answer in \(Prompts.languageName(settings.workLanguageCode)). For Persian text use correct ی/ک and zero-width non-joiners.\(Prompts.profile())
         """
         Task {
             do {
@@ -719,7 +723,7 @@ struct JournalEditor: View {
     @State private var title = ""
     @State private var note = ""
     @State private var links: [ReportLink] = []
-    @State private var category: UUID?
+    @State private var tags: [UUID] = []
     @State private var day: Date
     @State private var start: Date
     @State private var end: Date
@@ -746,13 +750,9 @@ struct JournalEditor: View {
             Form {
                 Section {
                     TextField("What did you do?", text: $title).dictation($title)
-                    Picker("Category", selection: Binding(get: { category ?? settings.data.journalCategories.first?.id },
-                                                          set: { category = $0 })) {
-                        ForEach(settings.data.journalCategories) { c in
-                            Label { Text(verbatim: c.name) } icon: { Image.swatch(UIColor(Color(hex: c.colorHex)), checked: false) }
-                                .tag(Optional(c.id))
-                        }
-                    }
+                    ReportTagChips(tags: $tags, automatic: settings.data.journalCategories.first?.id)
+                } footer: {
+                    Text("Tap tags to add or remove them; an entry can have several.")
                 }
                 .listRowBackground(theme.surface)
                 Section {
@@ -799,7 +799,7 @@ struct JournalEditor: View {
                 title = entry.title
                 note = entry.note
                 links = entry.links
-                category = entry.categoryID
+                tags = entry.tagIDs
             }
         }
     }
@@ -812,7 +812,7 @@ struct JournalEditor: View {
         target.links = links
         target.start = span.start
         target.end = span.end
-        target.categoryID = category ?? settings.data.journalCategories.first?.id
+        target.tagIDs = tags.isEmpty ? [settings.data.journalCategories.first?.id].compactMap { $0 } : tags
         if entry == nil { context.insert(target) }
         try? context.save()
         dismiss()
@@ -954,14 +954,14 @@ struct ReportSettingsView: View {
                 }
                 .onMove { s.data.journalCategories.move(fromOffsets: $0, toOffset: $1) }
                 Button {
-                    s.data.journalCategories.append(JournalCategory(name: String(localized: "New category"),
+                    s.data.journalCategories.append(JournalCategory(name: String(localized: "New tag"),
                                                                     colorHex: ["#E8590C", "#AE3EC9", "#0CA678", "#F08C00", "#1098AD"].randomElement()!,
                                                                     kind: .other))
-                } label: { Label("Add category", systemImage: "plus.circle") }
+                } label: { Label("Add tag", systemImage: "plus.circle") }
             } header: {
-                Text("Categories")
+                Text("Tags")
             } footer: {
-                Text("The first category is the default. The kind tells the report what counts as work and what as life and fun.")
+                Text("An entry can have several tags. The first tag in this list is the default; the kind tells the report what counts as work and what as life and fun.")
             }
             .listRowBackground(theme.surface)
 

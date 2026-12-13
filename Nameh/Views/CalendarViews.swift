@@ -157,7 +157,7 @@ struct TimeGridView: View {
                     ForEach(days, id: \.self) { day in
                         VStack(spacing: 2) {
                             ForEach(allDay(day).prefix(3)) { item in
-                                Button { onTap(item) } label: { chip(item) }.buttonStyle(.plain)
+                                Button { onTap(item) } label: { chip(item) }.buttonStyle(.plain).eventMenu(item)
                             }
                             if allDay(day).count > 3 {
                                 Text(verbatim: "+\(allDay(day).count - 3)").font(.caption2).foregroundStyle(theme.secondaryText)
@@ -257,6 +257,7 @@ struct TimeGridView: View {
                     let w = width / CGFloat(max(1, block.lanes))
                     Button { onTap(block.item) } label: { blockView(block.item, height: block.height) }
                         .buttonStyle(.plain)
+                        .eventMenu(block.item)
                         .frame(width: max(0, w - 2), height: block.height)
                         .offset(x: w * CGFloat(block.lane) + 1, y: block.top)
                 }
@@ -486,6 +487,7 @@ struct MacMonthGrid: View {
             ForEach(list.prefix(shown)) { item in
                 Button { onTap(item) } label: { chip(item) }
                     .buttonStyle(.plain)
+                    .eventMenu(item)
             }
             if list.count > shown {
                 Text("+\(list.count - shown) more")
@@ -657,6 +659,7 @@ struct AgendaDaySections: View {
                 ForEach(entries) { item in
                     Button { onTap(item) } label: { EventRow(item: item) }
                         .buttonStyle(.plain)
+                        .eventMenu(item)
                 }
             } header: {
                 Button { onOpenDay(day) } label: {
@@ -670,4 +673,49 @@ struct AgendaDaySections: View {
             .listRowBackground(theme.surface)
         }
     }
+}
+
+
+// MARK: - What can be done with an event (hold it, or right-click on the Mac)
+
+enum EventAction { case edit, task, report, delete }
+
+private struct EventActionKey: EnvironmentKey {
+    static let defaultValue: ((AgendaItem, EventAction) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Set by the calendar screen; the event views offer its actions in a context menu.
+    var eventAction: ((AgendaItem, EventAction) -> Void)? {
+        get { self[EventActionKey.self] }
+        set { self[EventActionKey.self] = newValue }
+    }
+}
+
+private struct EventMenu: ViewModifier {
+    let item: AgendaItem
+    @Environment(\.eventAction) private var action
+
+    func body(content: Content) -> some View {
+        if let action, item.taskID == nil {
+            content.contextMenu {
+                if item.canEdit {
+                    Button { action(item, .edit) } label: { Label("Edit", systemImage: "pencil") }
+                }
+                Button { action(item, .task) } label: { Label("Add to tasks", systemImage: "checkmark.circle") }
+                Button { action(item, .report) } label: { Label("Add to report", systemImage: "chart.pie") }
+                if item.canEdit {
+                    Divider()
+                    Button(role: .destructive) { action(item, .delete) } label: { Label("Delete", systemImage: "trash") }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Edit, add to tasks, add to report and delete, for an event of the calendar.
+    func eventMenu(_ item: AgendaItem) -> some View { modifier(EventMenu(item: item)) }
 }

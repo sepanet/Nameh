@@ -1339,4 +1339,27 @@
 "Show less" = "نمایش کمتر";
 "The AI has new task suggestions" = "AI پیشنهادهای کاری تازه دارد";
 "Built in (leave empty)" = "داخلی (خالی بگذارید)";
-"Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Microsoft sign-in works without entering anything; Nameh has its own app ID built in." = "فقط برای ورود با Gmail API و Microsoft Graph لازم است. IMAP با رمز برنامه بدون این‌ها کار می‌کند. ورود مایکروسافت بدون وارد کردن چیزی کار می‌کند؛ «نامه» شناسهٔ برنامهٔ خودش را دارد.";
+"Needed only for Gmail API and Microsoft Graph sign-in. IMAP with an app password works without them. Google and Microsoft sign-in work without entering anything; Nameh has its own app IDs built in." = "فقط برای ورود با Gmail API و Microsoft Graph لازم است. IMAP با رمز برنامه بدون این‌ها کار می‌کند. ورود گوگل و مایکروسافت بدون وارد کردن چیزی کار می‌کند؛ «نامه» شناسه‌های برنامهٔ خودش را دارد.";
+
+/* 12.2 */
+"Nameh could not open its data on this device and is running with an empty, temporary store. Nothing was deleted. Please restart the app; if this stays, send the developer a crash report from Settings › Help." = "«نامه» نتوانست داده‌هایش را روی این دستگاه باز کند و با یک فضای موقت و خالی کار می‌کند. چیزی حذف نشده است. لطفاً برنامه را دوباره باز کنید؛ اگر این پیام ماند، از تنظیمات › راهنما گزارش خطا را برای سازنده بفرستید.";
+"This event repeats. Change it in the app of its calendar, so its other dates are kept." = "این رویداد تکرارشونده است. آن را در برنامهٔ همان تقویم تغییر دهید تا تاریخ‌های دیگرش حفظ شوند.";
+"Added to tasks" = "به کارها اضافه شد";
+"Show the whole month" = "نمایش کل ماه";
+"Nothing planned on this day." = "برای این روز برنامه‌ای نیست.";
+"Tap tags to add or remove them; an entry can have several." = "برای افزودن یا برداشتن تگ روی آن بزنید؛ هر مورد می‌تواند چند تگ داشته باشد.";
+"An entry can have several tags. The first tag in this list is the default; the kind tells the report what counts as work and what as life and fun." = "هر مورد می‌تواند چند تگ داشته باشد. اولین تگ این فهرست پیش‌فرض است؛ نوع تگ به گزارش می‌گوید چه چیزی کار و چه چیزی زندگی و تفریح حساب شود.";
+"Add tag" = "افزودن تگ";
+"Tag" = "تگ";
+"Dictionary language" = "زبان دیکشنری";
+"When the AI explains a word like a dictionary, it writes in this language – for example a Persian app with explanations in German." = "وقتی AI یک کلمه را مثل دیکشنری توضیح می‌دهد، به این زبان می‌نویسد – مثلاً برنامهٔ فارسی با توضیح به آلمانی.";
+"Tasks & reports language" = "زبان کارها و گزارش‌ها";
+"Task suggestions, tasks taken from e-mails and the descriptions the AI writes for tasks and reports are in this language." = "پیشنهادهای کار، کارهایی که از ایمیل‌ها گرفته می‌شوند و توضیحاتی که AI برای کارها و گزارش‌ها می‌نویسد به این زبان هستند.";
+"Reading" = "خوانا";
+"Move" = "انتقال";
+"Report" = "گزارش";
+"Style" = "سبک";
+"Gist" = "چکیده";
+"Thread" = "گفتگو";
+"New" = "جدید";
+"Draft" = "پیش‌نویس";

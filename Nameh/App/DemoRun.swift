@@ -427,7 +427,20 @@ extension DemoRun {
         messageScope = scope
         let screen = scene.screen.bounds.size
         let width = min(860, screen.width - 60), height = min(780, screen.height - 60)
-        scene.requestGeometryUpdate(.Mac(systemFrame: CGRect(x: screen.width - width - 10, y: 30, width: width, height: height)))
+        let frame = CGRect(x: screen.width - width - 10, y: 30, width: width, height: height)
+        scene.requestGeometryUpdate(.Mac(systemFrame: frame))
+        // Check that the window can be made wider than it opened, then put it back.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            let before = scene.effectiveGeometry.systemFrame
+            print("DEMO message window max size \(scene.sizeRestrictions?.maximumSize ?? .zero) frame \(before)")
+            let wider = CGRect(x: max(0, before.minX - 250), y: before.minY, width: before.width + 250, height: before.height)
+            scene.requestGeometryUpdate(.Mac(systemFrame: wider))
+            try? await Task.sleep(for: .seconds(2))
+            let after = scene.effectiveGeometry.systemFrame
+            print("DEMO message window widen \(before.width) -> \(after.width) \(after.width > before.width + 100 ? "OK" : "FAILED")")
+            scene.requestGeometryUpdate(.Mac(systemFrame: frame))
+        }
     }
 
     @MainActor

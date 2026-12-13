@@ -85,6 +85,8 @@ struct NamehApp: App {
         }
         .modelContainer(container)
         .defaultSize(width: 920, height: 820)
+        // Freely resizable (wider too); only the content's minimum size counts.
+        .windowResizability(.contentMinSize)
 
         // On the Mac each new message gets a window of its own.
         WindowGroup(id: ComposeWindow.sceneID, for: UUID.self) { $id in

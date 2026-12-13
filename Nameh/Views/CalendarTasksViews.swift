@@ -20,6 +20,13 @@ struct CalendarScreen: View {
     @State private var rangeItems: [AgendaItem] = []
     @State private var selectedDay: Date?
     @State private var choosingCalendar = false
+    /// An iOS calendar event being edited in the system editor.
+    @State private var editingEvent: EventRef?
+    /// A CalDAV event being edited.
+    @State private var editingDav: DavEdit?
+    @State private var reporting: ReportPrefill?
+    @State private var addedTask: String?
+    @Environment(\.modelContext) private var context
     private var dav: DavStore { .shared }
     private var mode: CalendarMode { CalendarMode(rawValue: modeRaw) ?? .day }
 
@@ -53,6 +60,33 @@ struct CalendarScreen: View {
                 .environment(\.theme, theme)
                 .environment(settings)
         }
+        .sheet(item: $editingEvent) { ref in
+            EventEditView(store: service.store, title: ref.event.title ?? "", event: ref.event) { editingEvent = nil; reload() }
+                .ignoresSafeArea()
+        }
+        .sheet(item: $editingDav) { edit in
+            DavEventEditor(target: edit.target, editing: edit.event) { reload() }
+                .environment(\.theme, theme)
+                .environment(settings)
+        }
+        .sheet(item: $reporting) { prefill in
+            ReportEntrySheet(prefill: prefill)
+                .environment(\.theme, theme)
+                .environment(settings)
+                .environment(service)
+        }
+        .overlay(alignment: .bottom) {
+            if let addedTask {
+                Label(addedTask, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .task { try? await Task.sleep(for: .seconds(2)); withAnimation { self.addedTask = nil } }
+            }
+        }
+        .environment(\.eventAction, handle)
         .confirmationDialog("New event", isPresented: $choosingCalendar, titleVisibility: .visible) {
             if service.eventsAccess {
                 Button("iOS calendars") { showEditor = true }
@@ -170,13 +204,7 @@ struct CalendarScreen: View {
                     ForEach(agenda) { item in
                         Button { open(item) } label: { EventRow(item: item) }
                             .buttonStyle(.plain)
-                            .contextMenu {
-                                if let event = item.dav {
-                                    Button(role: .destructive) {
-                                        Task { try? await dav.deleteEvent(event); reload() }
-                                    } label: { Label("Delete", systemImage: "trash") }
-                                }
-                            }
+                            .eventMenu(item)
                     }
                 }
             } header: {
@@ -301,6 +329,7 @@ struct CalendarScreen: View {
                     ForEach(items) { item in
                         Button { open(item) } label: { EventRow(item: item) }
                             .buttonStyle(.plain)
+                            .eventMenu(item)
                             .swipeActions {
                                 if let event = item.dav {
                                     Button(role: .destructive) {
@@ -342,15 +371,48 @@ struct CalendarScreen: View {
                 List {
                     Section {
                         MonthGridView(month: date, items: rangeItems, selected: selectedDay) { day in
-                            selectedDay = day
-                            withAnimation { proxy.scrollTo(calendar.startOfDay(for: day), anchor: .top) }
+                            // A second tap on the chosen day shows the whole month again.
+                            withAnimation {
+                                if let selected = selectedDay, calendar.isDate(selected, inSameDayAs: day) {
+                                    selectedDay = nil
+                                } else {
+                                    selectedDay = day
+                                }
+                            }
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
                     }
                     .listRowBackground(theme.surface)
                     accessPrompt.listRowBackground(theme.surface)
-                    AgendaDaySections(range: calendar.dateInterval(of: .month, for: date) ?? range,
-                                      items: rangeItems, onOpenDay: openDay, onTap: open)
+                    if let selected = selectedDay, let dayRange = calendar.dateInterval(of: .day, for: selected) {
+                        // Only the chosen day.
+                        let entries = AgendaItem.on(selected, in: rangeItems, calendar: calendar)
+                        Section {
+                            if entries.isEmpty {
+                                Text("Nothing planned on this day.").foregroundStyle(theme.secondaryText)
+                            }
+                            ForEach(entries) { item in
+                                Button { open(item) } label: { EventRow(item: item) }
+                                    .buttonStyle(.plain)
+                                    .eventMenu(item)
+                            }
+                            Button { withAnimation { selectedDay = nil } } label: {
+                                Label("Show the whole month", systemImage: "list.bullet")
+                            }
+                        } header: {
+                            Button { openDay(dayRange.start) } label: {
+                                HStack {
+                                    Text(verbatim: settings.format(selected, date: .complete, time: .omitted))
+                                    if calendar.isDateInToday(selected) { Text("Today").foregroundStyle(theme.accent) }
+                                }
+                            }
+                        }
+                        .listRowBackground(theme.surface)
+                        .id(dayRange.start)
+                    } else {
+                        AgendaDaySections(range: calendar.dateInterval(of: .month, for: date) ?? range,
+                                          items: rangeItems, onOpenDay: openDay, onTap: open)
+                    }
                 }
                 .themedList(theme)
                 .refreshable { dav.invalidate(); reload() }
@@ -403,9 +465,51 @@ struct CalendarScreen: View {
             _ = NotificationRouter.shared.open(url)
         } else if Platform.isMac {
             // The sidebar lists the day with the event's details.
-            selectedDay = item.start
+            if selectedDay.map({ calendar.isDate($0, inSameDayAs: item.start) }) == true && item.canEdit {
+                handle(item, .edit)
+            } else {
+                selectedDay = item.start
+            }
         } else if mode != .day {
             openDay(item.start)
+        } else if item.canEdit {
+            handle(item, .edit)
+        }
+    }
+
+    /// Edit, add to tasks, add to report or delete an event (from its context menu).
+    private func handle(_ item: AgendaItem, _ action: EventAction) {
+        switch action {
+        case .edit:
+            if let ek = item.ek {
+                editingEvent = EventRef(event: ek)
+            } else if let event = item.dav,
+                      let account = dav.accounts.first(where: { $0.id == event.accountID }),
+                      let collection = account.collections.first(where: { $0.name == event.calendarName }) ?? account.collections.first {
+                editingDav = DavEdit(target: DavTarget(account: account, collection: collection, date: event.start), event: event)
+            }
+        case .task:
+            var notes: [String] = []
+            notes.append(item.allDay ? settings.format(item.start, date: .complete, time: .omitted)
+                                     : "\(settings.format(item.start, date: .complete, time: .shortened)) – \(settings.format(item.end, date: .omitted, time: .shortened))")
+            if let location = item.location, !location.isEmpty { notes.append(location) }
+            let task = TaskItem(title: item.title, notes: notes.joined(separator: "\n"), dueDate: calendar.startOfDay(for: item.start))
+            context.insert(task)
+            try? context.save()
+            withAnimation { addedTask = String(localized: "Added to tasks") }
+        case .report:
+            let minutes = max(5, Int(item.end.timeIntervalSince(item.start) / 60))
+            let link = ReportLink(kind: .event, ref: item.ek?.eventIdentifier ?? item.dav?.uid ?? item.id, title: item.title,
+                                  date: item.start, detail: item.calendarName)
+            reporting = ReportPrefill(title: item.title, note: item.location ?? "", links: [link],
+                                      end: item.allDay ? .now : item.end, minutes: item.allDay ? nil : min(minutes, 24 * 60))
+        case .delete:
+            if let ek = item.ek {
+                try? service.store.remove(ek, span: .thisEvent, commit: true)
+                reload()
+            } else if let event = item.dav {
+                Task { try? await dav.deleteEvent(event); reload() }
+            }
         }
     }
 
@@ -449,6 +553,8 @@ struct AgendaItem: Identifiable {
     var color: Color
     var calendarName: String
     var dav: DavEvent?
+    /// The event of an iOS calendar (iCloud, Google, Exchange … added in the system Settings).
+    var ek: EKEvent?
     /// Set for a task shown at its due date.
     var taskID: UUID?
     var done = false
@@ -462,6 +568,13 @@ struct AgendaItem: Identifiable {
         location = e.location
         color = Color(cgColor: e.calendar.cgColor)
         calendarName = e.calendar.title
+        ek = e
+    }
+
+    /// Events of a calendar that can be changed (not birthdays, holidays or subscribed calendars).
+    var canEdit: Bool {
+        if dav != nil { return true }
+        return ek?.calendar.allowsContentModifications == true
     }
 
     init(_ e: DavEvent) {
@@ -524,6 +637,18 @@ struct EventRow: View {
     }
 }
 
+/// An EKEvent for `.sheet(item:)`.
+struct EventRef: Identifiable {
+    let event: EKEvent
+    var id: ObjectIdentifier { ObjectIdentifier(event) }
+}
+
+struct DavEdit: Identifiable {
+    let target: DavTarget
+    let event: DavEvent
+    var id: String { event.id }
+}
+
 struct DavTarget: Identifiable {
     let account: DavAccount
     let collection: DavCollection
@@ -534,6 +659,8 @@ struct DavTarget: Identifiable {
 /// New event in a CalDAV calendar.
 struct DavEventEditor: View {
     let target: DavTarget
+    /// An event to change instead of a new one.
+    var editing: DavEvent? = nil
     var onSaved: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
@@ -576,11 +703,21 @@ struct DavEventEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if saving { ProgressView() } else {
-                        Button("Add") { Task { await save() } }.disabled(title.trimmed.isEmpty)
+                        Button(editing == nil ? "Add" : "Save") { Task { await save() } }.disabled(title.trimmed.isEmpty)
                     }
                 }
             }
             .onAppear {
+                if let editing {
+                    title = editing.title
+                    location = editing.location ?? ""
+                    notes = editing.notes ?? ""
+                    allDay = editing.allDay
+                    start = editing.start
+                    // All-day events end at midnight after their last day.
+                    end = editing.allDay ? max(editing.start, editing.end.addingTimeInterval(-1)) : editing.end
+                    return
+                }
                 let cal = Calendar.current
                 let hour = cal.component(.hour, from: .now) + 1
                 start = cal.date(bySettingHour: min(hour, 23), minute: 0, second: 0, of: target.date) ?? target.date
@@ -599,8 +736,13 @@ struct DavEventEditor: View {
             e = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: end)) ?? s
         }
         do {
-            try await DavStore.shared.createEvent(account: target.account, collection: target.collection, title: title.trimmed,
-                                                  start: s, end: e, allDay: allDay, location: location, notes: notes)
+            if let editing {
+                try await DavStore.shared.updateEvent(editing, title: title.trimmed, start: s, end: e, allDay: allDay,
+                                                      location: location, notes: notes)
+            } else {
+                try await DavStore.shared.createEvent(account: target.account, collection: target.collection, title: title.trimmed,
+                                                      start: s, end: e, allDay: allDay, location: location, notes: notes)
+            }
             onSaved()
             dismiss()
         } catch {

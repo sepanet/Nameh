@@ -58,6 +58,8 @@ struct BackupFile: Codable {
         var categoryID: UUID?
         var links: String? = nil
         var createdAt: Date? = nil
+        /// Tags after the first.
+        var moreTags: [UUID]? = nil
     }
 
     struct AccountRecord: Codable {
@@ -269,7 +271,8 @@ final class BackupService {
         }
         file.journal = ((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map {
             .init(id: $0.id, start: $0.start, end: $0.end, title: $0.title, note: $0.note, categoryID: $0.categoryID,
-                  links: $0.linksJSON.isEmpty ? nil : $0.linksJSON, createdAt: $0.createdAt)
+                  links: $0.linksJSON.isEmpty ? nil : $0.linksJSON, createdAt: $0.createdAt,
+                  moreTags: $0.moreTagsRaw.isEmpty ? nil : $0.moreTags)
         }
         file.memory = MemoryService.shared.state
         file.timers = ReportTimers.shared.running
@@ -490,6 +493,7 @@ final class BackupService {
                 let e = JournalEntry(start: r.start, end: r.end, title: r.title, note: r.note, categoryID: r.categoryID)
                 e.id = r.id
                 e.linksJSON = r.links ?? ""
+                e.moreTags = r.moreTags ?? []
                 if let created = r.createdAt { e.createdAt = created }
                 context.insert(e)
             }

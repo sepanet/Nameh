@@ -223,7 +223,7 @@ struct StartTimerSheet: View {
     @Query(sort: \JournalEntry.start, order: .reverse) private var entries: [JournalEntry]
     @State private var title = ""
     @State private var note = ""
-    @State private var category: UUID?
+    @State private var tags: [UUID] = []
     @State private var startedAgo = 0
     @FocusState private var focused: Bool
 
@@ -237,12 +237,7 @@ struct StartTimerSheet: View {
                         .onSubmit(start)
                         .environment(\.layoutDirection, title.isRTL ? .rightToLeft : .leftToRight)
                         .dictation($title)
-                    Picker("Category", selection: Binding(get: { category ?? guessed }, set: { category = $0 })) {
-                        ForEach(settings.data.journalCategories) { c in
-                            Label { Text(verbatim: c.name) } icon: { Image.swatch(UIColor(Color(hex: c.colorHex)), checked: false) }
-                                .tag(Optional(c.id))
-                        }
-                    }
+                    ReportTagChips(tags: $tags, automatic: guessed)
                     Picker("Started", selection: $startedAgo) {
                         Text("Just now").tag(0)
                         ForEach([5, 10, 15, 30, 60], id: \.self) { m in
@@ -292,8 +287,10 @@ struct StartTimerSheet: View {
     private func start() {
         let t = title.trimmed
         guard !t.isEmpty else { return }
-        let cat = category ?? guessed
-        let timer = ReportTimer(title: t, categoryID: cat, note: note.trimmed, links: prefill?.links ?? [],
+        let chosen = tags.isEmpty ? [guessed].compactMap { $0 } : tags
+        let cat = chosen.first
+        let timer = ReportTimer(title: t, categoryID: cat, moreTags: chosen.count > 1 ? Array(chosen.dropFirst()) : nil,
+                                note: note.trimmed, links: prefill?.links ?? [],
                                 start: Date.now.addingTimeInterval(-Double(startedAgo) * 60))
         let hex = settings.data.journalCategories.first { $0.id == cat }?.colorHex ?? "#4C6EF5"
         ReportTimers.shared.start(timer, colorHex: hex)

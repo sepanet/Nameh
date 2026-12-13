@@ -194,7 +194,7 @@ struct DictionaryLookupView: View {
                 aiText = try await AIService.shared.translate(request.term, to: translationTarget)
             case .dictionary:
                 aiText = try await AIService.shared.explain(word: request.term, context: request.context,
-                                                            language: settings.uiLanguageCode)
+                                                            language: settings.dictionaryLanguageCode)
             }
         } catch {
             aiError = error.localizedDescription

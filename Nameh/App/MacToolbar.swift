@@ -231,8 +231,9 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         let bar = NSToolbar(identifier: NSToolbar.Identifier("nameh.toolbar." + name(of: module)))
         bar.delegate = self
         bar.displayMode = .iconAndLabel
-        // The buttons are chosen in Settings › Toolbar & shortcuts (Customize Toolbar did not work in Catalyst).
-        bar.allowsUserCustomization = false
+        // Right-click › Customize Toolbar… adds, removes and moves buttons; the result is kept in Settings
+        // (Settings › Toolbar & shortcuts shows the same list), not in the toolbar's own saved layout.
+        bar.allowsUserCustomization = true
         bar.autosavesConfiguration = false
         toolbars[module] = bar
         return bar
@@ -281,6 +282,35 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         allowed(moduleOf(toolbar))
     }
 
+    /// Customize Toolbar…: keep what the user put together.
+    @objc func toolbarWillAddItem(_ notification: Notification) {
+        guard let toolbar = notification.object as? NSToolbar else { return }
+        DispatchQueue.main.async { self.keepLayout(of: toolbar) }
+    }
+
+    @objc func toolbarDidRemoveItem(_ notification: Notification) {
+        guard let toolbar = notification.object as? NSToolbar else { return }
+        DispatchQueue.main.async { self.keepLayout(of: toolbar) }
+    }
+
+    /// Saves the buttons of a toolbar (after Customize Toolbar…) in Settings.
+    private func keepLayout(of toolbar: NSToolbar) {
+        guard toolbars.values.contains(where: { $0 === toolbar }) else { return }
+        let module = moduleOf(toolbar)
+        let ids: [String] = toolbar.items.map { item in
+            switch item.itemIdentifier {
+            case .space: "space"
+            case .flexibleSpace: "flexibleSpace"
+            default: String(item.itemIdentifier.rawValue.dropFirst("nameh.".count))
+            }
+        }
+        let allowed = Set(MacChrome.allowedItems(module))
+        let list = ids.filter { allowed.contains($0) }
+        guard !list.isEmpty, list != MacChrome.items(module) else { return }
+        SettingsStore.shared.data.macToolbars[MacChrome.key(module)] = list
+        refresh()
+    }
+
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch itemIdentifier {
@@ -303,7 +333,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         case Self.aiMenu:
             let item = button(itemIdentifier, String(localized: "Ask AI about this e-mail"), "sparkles", label: String(localized: "AI"))
             return item
-        case Self.newEvent: return button(itemIdentifier, String(localized: "New event"), "calendar.badge.plus")
+        case Self.newEvent: return button(itemIdentifier, String(localized: "New event"), "calendar.badge.plus", label: String(localized: "New"))
         case Self.today: return button(itemIdentifier, String(localized: "Today"), "calendar.circle")
         case Self.calendarBack: return button(itemIdentifier, String(localized: "Previous"), "chevron.backward")
         case Self.calendarForward: return button(itemIdentifier, String(localized: "Next"), "chevron.forward")
@@ -327,7 +357,7 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
         case Self.chatHistory: return button(itemIdentifier, String(localized: "Chat history"), "clock.arrow.circlepath")
         default:
             guard let action = messageAction(itemIdentifier) else { return nil }
-            return button(itemIdentifier, action.titleText, action.icon)
+            return button(itemIdentifier, action.titleText, action.icon, label: action.shortLabel)
         }
     }
 
@@ -426,14 +456,14 @@ final class MacToolbar: NSObject, NSToolbarDelegate {
             item.label = state.isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
         case .readAloud:
             item.image = UIImage(systemName: state.speaking ? "stop.circle" : "speaker.wave.2")
-            item.label = state.speaking ? String(localized: "Stop") : String(localized: "Read aloud")
+            item.label = state.speaking ? String(localized: "Stop") : String(localized: "Listen")
         case .readingMode:
             item.image = UIImage(systemName: state.readingMode ? "doc.richtext" : "text.magnifyingglass")
-            item.label = state.readingMode ? String(localized: "Original layout") : String(localized: "Reading mode")
+            item.label = state.readingMode ? String(localized: "Original") : String(localized: "Reading")
         case .translate:
             item.label = state.translated ? String(localized: "Original") : String(localized: "Translate")
         case .reply:
-            item.label = state.isDraft ? String(localized: "Edit draft") : String(localized: "Reply")
+            item.label = state.isDraft ? String(localized: "Draft") : String(localized: "Reply")
         case .comments:
             item.image = UIImage(systemName: state.hasNotes ? "square.and.pencil.circle.fill" : "square.and.pencil")
         default: break

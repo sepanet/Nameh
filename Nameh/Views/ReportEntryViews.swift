@@ -88,7 +88,7 @@ enum ReportDay {
 // MARK: - Timing and guesses
 
 enum ReportTiming {
-    static let presets = [5, 10, 30, 60, 120, 180, 300]
+    static let presets = [5, 10, 15, 30, 60, 120, 180]
 
     /// Simple entries: "just now" ends now; a part of the day sets the start. Nothing ends in the future.
     static func simple(minutes: Int, dayOffset: Int, part: DayPart, now: Date = .now) -> (start: Date, end: Date) {
@@ -260,6 +260,8 @@ struct ReportPrefill: Identifiable {
     var links: [ReportLink] = []
     /// When it ended.
     var end = Date()
+    /// How long it took, when known (an event of the calendar).
+    var minutes: Int? = nil
 }
 
 /// A new report entry in one of three modes. Simple: the day and a timeline to drag the start on, plus how long.
@@ -278,8 +280,11 @@ struct ReportEntrySheet: View {
     @State private var titleEdited = false
     @State private var note: String
     @State private var links: [ReportLink]
+    /// The suggested tag (from the title or a habit), shown until tags are chosen.
     @State private var category: UUID?
     @State private var categoryTouched = false
+    /// Tags chosen by the user (several at once).
+    @State private var tags: [UUID] = []
     @State private var dayOffset: Int
     /// Simple: when it started, in minutes after midnight.
     @State private var startMinute: Int
@@ -305,7 +310,7 @@ struct ReportEntrySheet: View {
         let cal = Calendar.current
         let now = Date.now
         let end = TimeStep.rounded(min(prefill?.end ?? now, now))
-        let length = (UserDefaults.standard.object(forKey: "reports.lastMinutes") as? Int) ?? 30
+        let length = prefill?.minutes ?? (UserDefaults.standard.object(forKey: "reports.lastMinutes") as? Int) ?? 30
         let offset = max(0, cal.dateComponents([.day], from: cal.startOfDay(for: end), to: cal.startOfDay(for: now)).day ?? 0)
         prefilled = prefill != nil
         _minutes = State(initialValue: length)
@@ -421,35 +426,11 @@ struct ReportEntrySheet: View {
                     }
                 }
             }
-            categoryChips
+            ReportTagChips(tags: $tags, automatic: category ?? settings.data.journalCategories.first?.id)
         } footer: {
             Text(verbatim: modeHint)
         }
         .listRowBackground(theme.surface)
-    }
-
-    private var categoryChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(settings.data.journalCategories) { c in
-                    let on = (category ?? settings.data.journalCategories.first?.id) == c.id
-                    Button {
-                        category = c.id
-                        categoryTouched = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color(hex: c.colorHex)).frame(width: 8, height: 8)
-                            Text(verbatim: c.name)
-                        }
-                        .font(.footnote.weight(on ? .semibold : .regular))
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(Capsule().fill(on ? Color(hex: c.colorHex).opacity(0.25) : theme.separator.opacity(0.2)))
-                        .foregroundStyle(theme.text)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
     }
 
     private var modeHint: String {
@@ -743,6 +724,7 @@ struct ReportEntrySheet: View {
         // Description and links are edited in Medium and Detailed; given ones (a task added to the report) are kept in Simple too.
         let entry = JournalEntry(start: span.start, end: span.end, title: text, note: note.trimmed,
                                  categoryID: category ?? settings.data.journalCategories.first?.id)
+        if !tags.isEmpty { entry.tagIDs = tags }
         entry.links = links
         context.insert(entry)
         try? context.save()
