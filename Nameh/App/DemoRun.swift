@@ -241,6 +241,8 @@ extension DemoRun {
         let onboarding = Onboarding.shared
         onboarding.demoPhase = .terms
         await step("14-terms")
+        onboarding.demoPhase = .icloud
+        await step("14b-icloud")
         onboarding.demoPhase = .account
         await step("15-account")
         onboarding.demoPhase = .tour
@@ -269,6 +271,16 @@ extension DemoRun {
         UserDefaults.standard.set(SettingsTopic.help.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goSettings)
         await step("22-help")
+        UserDefaults.standard.set(SettingsTopic.icloud.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        center.send(.goSettings)
+        await step("23-icloud")
+        UserDefaults.standard.set(SettingsTopic.backup.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        center.send(.goSettings)
+        await step("24-backup")
         UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goMail)
         stage("done")
@@ -288,6 +300,8 @@ extension DemoRun {
         let settings = SettingsStore.shared
         onboarding.demoPhase = .terms
         await step("p01-terms")
+        onboarding.demoPhase = .icloud
+        await step("p01b-icloud")
         onboarding.demoPhase = .account
         await step("p02-account")
         onboarding.demoPhase = .tour
@@ -308,6 +322,8 @@ extension DemoRun {
         onboarding.tourStep = nil
         onboarding.demoPhase = .terms
         await step("p12-terms-fa")
+        onboarding.demoPhase = .icloud
+        await step("p12b-icloud-fa")
         onboarding.demoPhase = .account
         await step("p13-account-fa")
         settings.data.appLanguage = .system
