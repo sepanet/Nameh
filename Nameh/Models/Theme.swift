@@ -31,10 +31,22 @@ struct Theme: Codable, Identifiable, Hashable {
 }
 
 extension Theme {
-    static let paper = Theme(id: "paper", name: "Paper", isDark: false,
-                             backgroundHex: "#F4F4F1", surfaceHex: "#FFFFFF", textHex: "#1C1C1E",
-                             secondaryTextHex: "#6B6B70", accentHex: "#3B5BDB", separatorHex: "#E3E3E6",
+    /// The default: white with a light, clear blue like desktop mail programs. (Its id stays "paper", the old default,
+    /// so everyone who kept the default gets it.)
+    static let paper = Theme(id: "paper", name: "Sky", isDark: false,
+                             backgroundHex: "#F1F5FA", surfaceHex: "#FFFFFF", textHex: "#1B1F24",
+                             secondaryTextHex: "#5F6873", accentHex: "#0F6CBD", separatorHex: "#DFE6EE",
                              readingBackgroundHex: "#FFFFFF")
+    /// Soft blush with a raspberry rose.
+    static let rose = Theme(id: "rose", name: "Rose", isDark: false,
+                            backgroundHex: "#FCF0F4", surfaceHex: "#FFFFFF", textHex: "#2E1A23",
+                            secondaryTextHex: "#8C6B7A", accentHex: "#D63F7A", separatorHex: "#F3D9E3",
+                            readingBackgroundHex: "#FFF9FB")
+    /// Pale lilac with a deep orchid purple.
+    static let orchid = Theme(id: "orchid", name: "Orchid", isDark: false,
+                              backgroundHex: "#F7F0FA", surfaceHex: "#FFFFFF", textHex: "#26182C",
+                              secondaryTextHex: "#7A6585", accentHex: "#9C36B5", separatorHex: "#EADCF0",
+                              readingBackgroundHex: "#FDFAFF")
     /// Cream background + dark brown text: reduces glare, often recommended for dyslexic readers.
     static let sepia = Theme(id: "sepia", name: "Sepia", isDark: false,
                              backgroundHex: "#EFE6D2", surfaceHex: "#F8F1E1", textHex: "#3B2F25",
@@ -57,6 +69,14 @@ extension Theme {
                                 backgroundHex: "#0E1116", surfaceHex: "#171B22", textHex: "#E6EDF3",
                                 secondaryTextHex: "#8B949E", accentHex: "#7AA2F7", separatorHex: "#262C36",
                                 readingBackgroundHex: "#12161C")
+    static let roseNight = Theme(id: "rose-night", name: "Rose night", isDark: true,
+                                 backgroundHex: "#1C1217", surfaceHex: "#281A21", textHex: "#F8E8EF",
+                                 secondaryTextHex: "#C29FAE", accentHex: "#FF8FB8", separatorHex: "#3B2630",
+                                 readingBackgroundHex: "#21151B")
+    static let velvet = Theme(id: "velvet", name: "Velvet", isDark: true,
+                              backgroundHex: "#16111D", surfaceHex: "#211929", textHex: "#EFE5F7",
+                              secondaryTextHex: "#AC9BBE", accentHex: "#C77DFF", separatorHex: "#322640",
+                              readingBackgroundHex: "#1A1422")
     static let ocean = Theme(id: "ocean", name: "Ocean", isDark: true,
                              backgroundHex: "#0B1A2A", surfaceHex: "#11253B", textHex: "#DCEBFA",
                              secondaryTextHex: "#8FA7BF", accentHex: "#4FC3F7", separatorHex: "#1D3550",
@@ -70,8 +90,8 @@ extension Theme {
                                         secondaryTextHex: "#E0E0E0", accentHex: "#FFD60A", separatorHex: "#FFFFFF",
                                         readingBackgroundHex: "#000000")
 
-    static let builtIns: [Theme] = [paper, sepia, forest, lavender, highContrastLight,
-                                     midnight, ocean, dusk, highContrastDark]
+    static let builtIns: [Theme] = [paper, rose, orchid, sepia, forest, lavender, highContrastLight,
+                                     midnight, roseNight, velvet, ocean, dusk, highContrastDark]
 }
 
 private struct ThemeKey: EnvironmentKey {

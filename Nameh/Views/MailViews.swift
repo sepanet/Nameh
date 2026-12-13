@@ -730,6 +730,8 @@ struct MessageListView: View {
         .listStyle(.plain)
         // Mac: the card around the list colours the bar above it.
         .themedList(theme, bars: !Platform.isMac)
+        // Mac: the whole column is white like its rows (and the e-mail beside it), not the window's gray.
+        .background(Platform.isMac ? theme.surface : Color.clear)
         .macNoScrollEdgeEffect()
         .overlay {
             if isEmpty {
@@ -792,8 +794,8 @@ struct MessageListView: View {
                 if selecting { selectAllBar }
             }
         }
-        // Mac: the list (with its search field) is a white card on the window's gray.
-        .macColumnCard(theme)
+        // Mac: the list (with its title, buttons and search field) is a white card on the window's gray.
+        .macColumnCard(theme, fill: theme.surface)
         .sheet(isPresented: $showFilter) {
             MailFilterSheet(filter: $advanced, messages: filtered, calendar: settings.calendar)
                 .environment(\.theme, theme)

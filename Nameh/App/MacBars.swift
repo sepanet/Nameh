@@ -10,6 +10,11 @@ extension Theme {
         isDark ? Self.mix(backgroundHex, "#000000", 0.32) : Self.mix(backgroundHex, textHex, 0.055)
     }
 
+    /// Mac: the module rail, a shade lighter than the window's gray around it.
+    var rail: Color {
+        isDark ? Self.mix(backgroundHex, surfaceHex, 0.55) : Self.mix(backgroundHex, surfaceHex, 0.6)
+    }
+
     /// Mac: the colour of the band at the top of the main window.
     func band(_ choice: MacBandColor) -> Color {
         switch choice {

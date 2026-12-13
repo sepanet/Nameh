@@ -168,6 +168,7 @@ struct MacWindowShell<Content: View>: View {
 struct MacRail: View {
     @Binding var tab: PhoneTab
     @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
 
     /// The modules in the rail, in their order (at least Mail).
     static func items(_ d: SettingsData) -> [PhoneTab] {
@@ -208,6 +209,18 @@ struct MacRail: View {
         .padding(.horizontal, 6)
         .frame(width: titles ? 76 : 54)
         .frame(maxHeight: .infinity)
+        // A rounded panel a shade lighter than the gray around it, as in desktop mail programs.
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(theme.rail)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(theme.separator.opacity(0.8), lineWidth: 0.5)
+                )
+        )
+        .padding(.top, 6)
+        .padding(.bottom, 8)
+        .padding(.horizontal, 5)
         .contentShape(Rectangle())
         .contextMenu {
             Picker(selection: $s.data.macRailOnRight) {
