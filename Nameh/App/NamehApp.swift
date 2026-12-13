@@ -101,6 +101,7 @@ struct NamehApp: App {
             guard phase == .background else { return }
             mail.flushPending()
             mail.stopLiveUpdates()
+            mail.closeConnections()
             NotificationService.scheduleBackgroundRefresh()
             mail.attach(container.mainContext)
             Task {

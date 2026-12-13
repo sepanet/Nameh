@@ -1,5 +1,11 @@
 # Changelog
 
+## 11.1
+- First start: adding an e-mail account can be skipped ("Skip for now"); add one later in Settings › Accounts or from Mail.
+- The tour can be left at every step ("Skip tour", or Esc on the Mac); replay it at any time in Settings › Help.
+- Tasks: the + next to the quick field adds the task (with an empty field it puts the cursor there).
+- Mail: the error "Too many simultaneous connections" (Gmail and other IMAP servers). Several jobs at once – sync, opening an e-mail, search, flags – could mix their commands on one connection; each failure opened a new connection without closing the old one, until the server refused more. Now each account's jobs take turns on one connection, a broken connection is closed before a new one is opened, and connections are closed when the app goes to the background, when an account is changed or removed, and after the account test.
+
 ## 11.0
 - Mac: the crash on the </> button (technical details of an e-mail) is fixed. On the Mac, sheets opened from an e-mail did not get the app's mail store and the app quit; every sheet now gets it explicitly (also move, comments, tags, filters, new task, new report entry and account set-up).
 - First start: the terms of use and privacy come first and must be accepted ("Accept and continue"); they are in all five languages and can be read again in Settings › Help. The language can be changed right there.
