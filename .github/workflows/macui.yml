@@ -22,6 +22,11 @@ jobs:
           if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
           xcodebuild -version
           sw_vers
+      - name: SwiftData without CloudKit mirroring
+        continue-on-error: true
+        run: |
+          xcrun swiftc -parse-as-library Config/ci/SwiftDataCloudKitCheck.swift -o sdcheck 2>&1 | tail -20
+          ./sdcheck 2>&1 | grep -v "^CoreData: debug" | cut -c1-600 | head -20
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
