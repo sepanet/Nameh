@@ -71,7 +71,8 @@ enum MacChrome {
              "message.archive", "message.delete", "message.move", "message.flag", "flexibleSpace",
              "message.translate", "aiMenu", "message.readAloud", "message.comments", "space",
              "message.previous", "message.next"]
-        case .calendar: ["newEvent", "space", "today", "calendarBack", "calendarForward", "flexibleSpace", "calendarMode", "flexibleSpace"]
+        // The calendar's own header has the calendars, previous / today / next and the view picker.
+        case .calendar: ["newEvent", "flexibleSpace"]
         case .tasks: ["newTask", "flexibleSpace"]
         case .notes: ["newNote", "flexibleSpace"]
         case .reports: ["newReport", "startTimer", "flexibleSpace"]
