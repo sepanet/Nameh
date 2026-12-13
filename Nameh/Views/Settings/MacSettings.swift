@@ -176,6 +176,7 @@ struct MacToolbarSettingsView: View {
         ("Mail", "⌘1"), ("Calendar", "⌘2"), ("Tasks", "⌘3"), ("Notes", "⌘4"), ("Reports", "⌘5"), ("Assistant", "⌘6"),
         ("Settings", "⌘,"),
         ("Today", "⇧⌘T"), ("New event", "⇧⌘E"), ("New task", "⇧⌘K"), ("New note", "⇧⌘J"),
+        ("Search everything", "⌘K"),
     ]
 
     private var toolbarItems: Binding<[String]> {
@@ -222,12 +223,19 @@ struct MacToolbarSettingsView: View {
             .listRowBackground(theme.surface)
 
             Section {
+                Picker(selection: $s.data.macBandColor) {
+                    ForEach(MacBandColor.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Label("Top bar colour", systemImage: "paintpalette")
+                }
                 Picker(selection: $style) {
                     ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
                 } label: {
                     Label("Toolbar shows", systemImage: "menubar.rectangle")
                 }
                 .onChange(of: style) { _, new in MacChrome.style = new }
+            } footer: {
+                Text("The band at the top of the window holds the search over everything (⌘K). A right click on the row of buttons changes what they show.")
             }
             .listRowBackground(theme.surface)
 

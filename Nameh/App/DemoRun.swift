@@ -38,6 +38,8 @@ enum DemoRun {
     /// Opens (or, with userInfo["show"] = false, closes) the technical details (</>) of the e-mail in the window
     /// whose scope is the notification's object ("main" when there is none).
     static let showTechnical = Notification.Name("nameh.demo.showTechnical")
+    /// Types userInfo["text"] into the search over everything in the band at the top of the Mac window.
+    static let searchText = Notification.Name("nameh.demo.searchText")
 }
 
 #if NAMEH_DEMO
@@ -237,6 +239,26 @@ extension DemoRun {
         settings.data.macRailOnRight = false
         settings.data.macRailFromBottom = false
         settings.data.macRailTitles = true
+        // The search over everything in the band: e-mails, contacts, tasks, notes … in one panel.
+        NotificationCenter.default.post(name: searchText, object: nil, userInfo: ["text": "report"])
+        await step("13b-search", wait: 4)
+        NotificationCenter.default.post(name: searchText, object: nil, userInfo: ["text": ""])
+        try? await Task.sleep(for: .seconds(1))
+        // Right to left: the row of buttons starts at the right and every button is in view.
+        settings.data.appLanguage = .fa
+        try? await Task.sleep(for: .seconds(2))
+        center.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        post(selectFirst)
+        await step("13c-mail-fa", wait: 4)
+        center.send(.goReports)
+        await step("13d-reports-fa")
+        settings.data.macBandColor = .blue
+        center.send(.goMail)
+        await step("13e-mail-fa-blue")
+        settings.data.macBandColor = .accent
+        settings.data.appLanguage = .system
+        try? await Task.sleep(for: .seconds(2))
         // The first start: the terms, the first account, the tour; then the AI set-up guide and Settings › Help.
         let onboarding = Onboarding.shared
         onboarding.demoPhase = .terms

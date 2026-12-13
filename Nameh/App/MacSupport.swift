@@ -15,6 +15,7 @@ enum AppCommand: String {
     case newEvent, calendarToday, calendarBack, calendarForward
     case newTask, newNote, newChat, chatHistory, newReport, startTimer
     case zoomIn, zoomOut, zoomReset
+    case searchEverything
 
     /// The module that carries out this command; the app switches to it first.
     var module: AppTab? {
@@ -242,6 +243,8 @@ struct NamehCommands: Commands {
             Button("New note") { center.send(.newNote) }.keyboardShortcut("j", modifiers: [.command, .shift])
             Button("New report entry") { center.send(.newReport) }
             Button("Start timer") { center.send(.startTimer) }
+            Divider()
+            Button("Search everything") { center.send(.searchEverything) }.keyboardShortcut("k")
         }
     }
 }

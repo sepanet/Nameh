@@ -493,6 +493,12 @@ struct RootView: View {
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
         }
         .onAppCommand { command in
+            // The Mac has the search over everything in the band at the top of the window (it answers there).
+            if command == .searchEverything && !Platform.isMac {
+                UniversalSearch.shared.clear()
+                router.showUniversalSearch = true
+                return
+            }
             // Commands for another module switch to it first; that module picks the command up when it appears.
             guard let module = command.module else { return }
             if Platform.isMac {

@@ -109,14 +109,86 @@ struct WorkFloatingBar: View {
     }
 }
 
+/// Mac: the floating bar as a row of large, coloured buttons with icon and title at the bottom of the page,
+/// within easy reach (the same buttons as on iPhone, chosen in Settings).
+struct MacWorkBar: View {
+    let items: [WorkFloatingBar.Item]
+    let action: (String) -> Void
+    let customize: () -> Void
+    @Environment(\.theme) private var theme
+
+    private static let colours: [Color] = [
+        Color(red: 0.18, green: 0.62, blue: 0.36), Color(red: 0.91, green: 0.51, blue: 0.23),
+        Color(red: 0.56, green: 0.36, blue: 0.85), Color(red: 0.42, green: 0.45, blue: 0.50),
+    ]
+
+    private func colour(_ index: Int) -> Color {
+        index == 0 ? theme.accent : Self.colours[(index - 1) % Self.colours.count]
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                MacWorkBarButton(item: item, colour: colour(index)) { action(item.id) }
+                    .contextMenu {
+                        Button(action: customize) { Label("Customize buttons…", systemImage: "slider.horizontal.3") }
+                    }
+            }
+        }
+        .padding(8)
+        .background(theme.background.opacity(0.92), in: Capsule())
+        .overlay(Capsule().strokeBorder(theme.secondaryText.opacity(0.18)))
+        .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+        .padding(.bottom, 18)
+    }
+}
+
+private struct MacWorkBarButton: View {
+    let item: WorkFloatingBar.Item
+    let colour: Color
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 17, weight: .bold))
+                Text(verbatim: item.title)
+                    .font(.system(size: 14, weight: .bold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .background(Capsule().fill(colour.opacity(hovering ? 0.85 : 1)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(Text(verbatim: item.title))
+        .accessibilityLabel(Text(verbatim: item.title))
+    }
+}
+
 extension View {
-    /// The floating bar of Tasks or Reports, at the bottom of the list (not on the Mac, which has its toolbar).
+    /// The floating bar of Tasks or Reports, at the bottom of the list (on the Mac as large coloured buttons).
+    @ViewBuilder
     func workFloatingBar(show: Bool, items: [WorkFloatingBar.Item], action: @escaping (String) -> Void,
                          customize: @escaping () -> Void) -> some View {
-        overlay(alignment: .bottom) {
-            if show && !items.isEmpty && !Platform.isMac {
-                WorkFloatingBar(items: items, action: action, customize: customize)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        if Platform.isMac {
+            contentMargins(.bottom, show && !items.isEmpty ? 84 : 0, for: .scrollContent)
+                .overlay(alignment: .bottom) {
+                    if show && !items.isEmpty {
+                        MacWorkBar(items: items, action: action, customize: customize)
+                    }
+                }
+        } else {
+            overlay(alignment: .bottom) {
+                if show && !items.isEmpty {
+                    WorkFloatingBar(items: items, action: action, customize: customize)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
     }

@@ -237,7 +237,8 @@ struct ReportsScreen: View {
                 }
                 }
             }
-            .themedList(theme)
+            // Mac: the page uses more of a wide window (charts and the timeline get the room).
+            .themedList(theme, macWidth: 1120)
             .scrollDismissesKeyboard(.interactively)
             .searchable(text: $query, isPresented: $searching, prompt: Text("Search reports"))
             .workFloatingBar(show: settings.data.showReportsBar && !searching && !quickFocused,

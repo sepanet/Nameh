@@ -64,18 +64,22 @@ struct MailRootView: View {
                     }
                 }
         } detail: {
-            if let message = selectedMessage, message.isLive {
-                MessageDetailView(message: message, onClose: { selectedMessage = nil },
-                                  neighbor: { step in neighbor(of: message, step: step) },
-                                  canStep: { step in
-                                      guard let i = mail.listOrder.firstIndex(of: message.uid) else { return false }
-                                      return mail.listOrder.indices.contains(i + step)
-                                  },
-                                  onNavigate: { selectedMessage = $0 })
-                    .id(message.uid)
-            } else {
-                ContentUnavailableView("No message selected", systemImage: "envelope.open")
+            Group {
+                if let message = selectedMessage, message.isLive {
+                    MessageDetailView(message: message, onClose: { selectedMessage = nil },
+                                      neighbor: { step in neighbor(of: message, step: step) },
+                                      canStep: { step in
+                                          guard let i = mail.listOrder.firstIndex(of: message.uid) else { return false }
+                                          return mail.listOrder.indices.contains(i + step)
+                                      },
+                                      onNavigate: { selectedMessage = $0 })
+                        .id(message.uid)
+                } else {
+                    ContentUnavailableView("No message selected", systemImage: "envelope.open")
+                }
             }
+            // Mac: the e-mail is a card of its own next to the list.
+            .macColumnCard(theme, fill: theme.readingBackground)
         }
         .composer(item: $composing)
         #if NAMEH_DEMO
@@ -159,7 +163,7 @@ struct MailboxSidebar: View {
                 Label("All Inboxes", systemImage: "tray.2").tag(MailboxSelection.allInboxes)
                 Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
             }
-            .listRowBackground(theme.surface)
+            .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
 
             if !settings.data.mailTags.isEmpty && settings.data.showTagsInSidebar {
                 Section(isExpanded: expansion("tags", Self.tagsSectionID, default: true)) {
@@ -170,7 +174,7 @@ struct MailboxSidebar: View {
                 } header: {
                     Text("Tags")
                 }
-                .listRowBackground(theme.surface)
+                .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
             }
 
             ForEach(accounts) { account in
@@ -225,18 +229,18 @@ struct MailboxSidebar: View {
                     }
                     .opacity(hidden ? 0.6 : 1)
                 }
-                .listRowBackground(theme.surface)
+                .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
             }
 
             if accounts.isEmpty {
                 Button { addingAccount = true } label: {
                     Label("Add account", systemImage: "plus.circle.fill")
                 }
-                .listRowBackground(theme.surface)
+                .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
             }
         }
         .listStyle(.sidebar)
-        .themedList(theme)
+        .macSidebarList(theme)
         .navigationTitle("Mailboxes")
         .toolbar {
             Button { addingAccount = true } label: { Image(systemName: "person.crop.circle.badge.plus") }
@@ -699,7 +703,8 @@ struct MessageListView: View {
             #endif
         }
         .listStyle(.plain)
-        .themedList(theme)
+        // Mac: the card around the list colours the bar above it.
+        .themedList(theme, bars: !Platform.isMac)
         .overlay {
             if isEmpty {
                 if accounts.isEmpty {
@@ -760,6 +765,8 @@ struct MessageListView: View {
                 if selecting { selectAllBar }
             }
         }
+        // Mac: the list (with its search field) is a white card on the window's gray.
+        .macColumnCard(theme)
         .sheet(isPresented: $showFilter) {
             MailFilterSheet(filter: $advanced, messages: filtered, calendar: settings.calendar)
                 .environment(\.theme, theme)

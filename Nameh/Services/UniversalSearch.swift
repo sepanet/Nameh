@@ -76,6 +76,8 @@ final class UniversalSearch {
 
     var isEmpty: Bool { hits.values.allSatisfy(\.isEmpty) }
     var total: Int { hits.values.reduce(0) { $0 + $1.count } }
+    /// The first thing found, in the order the results are shown (Return opens it).
+    var firstHit: Hit? { Kind.allCases.lazy.compactMap { self.hits[$0]?.first }.first }
 
     /// Calendar events are read once and kept for a few minutes (a search types several letters in a row).
     @ObservationIgnored private var eventCache: (time: Date, events: [EKEvent])?

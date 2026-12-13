@@ -21,11 +21,21 @@ extension View {
         modifier(AppFontModifier(style: style, weight: weight))
     }
 
-    func themedList(_ theme: Theme) -> some View {
-        scrollContentBackground(.hidden)
-            .background(theme.background.ignoresSafeArea())
-            .modifier(MacReadableWidth())
-            .macSolidBars(theme)
+    /// `bars`: also colour the top bar (off where a Mac card around the list colours it).
+    @ViewBuilder
+    /// `macWidth`: how wide the list may grow in a wide Mac window.
+    @ViewBuilder
+    func themedList(_ theme: Theme, bars: Bool = true, macWidth: CGFloat = 780) -> some View {
+        if bars {
+            scrollContentBackground(.hidden)
+                .background(theme.background.ignoresSafeArea())
+                .modifier(MacReadableWidth(maxWidth: macWidth))
+                .macSolidBars(theme)
+        } else {
+            scrollContentBackground(.hidden)
+                .background(theme.background.ignoresSafeArea())
+                .modifier(MacReadableWidth(maxWidth: macWidth))
+        }
     }
 
     /// On a Mac: lets the user resize this split-view column between `min` and `max`.

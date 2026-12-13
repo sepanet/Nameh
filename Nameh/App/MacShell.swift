@@ -9,10 +9,7 @@ struct MacFrameBackground: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ZStack {
-            theme.background
-            theme.text.opacity(0.045)
-        }
+        theme.frame
     }
 }
 
@@ -99,13 +96,19 @@ extension View {
     /// Mac: the bar above a column (title, search, buttons) is solid in the app's colour, so nothing shows
     /// through it while the list scrolls. Nothing changes on iPhone and iPad.
     @ViewBuilder
-    func macSolidBars(_ theme: Theme) -> some View {
+    func macSolidBars(_ theme: Theme, color: Color? = nil) -> some View {
         if Platform.isMac {
-            if #available(iOS 18.0, *) {
-                toolbarBackground(theme.background, for: .navigationBar)
+            let fill = color ?? theme.background
+            if #available(iOS 26.0, *) {
+                // Newer systems blur what scrolls under a bar instead of covering it: a hard edge, nothing shows through.
+                toolbarBackground(fill, for: .navigationBar)
+                    .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+                    .scrollEdgeEffectStyle(.hard, for: .top)
+            } else if #available(iOS 18.0, *) {
+                toolbarBackground(fill, for: .navigationBar)
                     .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             } else {
-                toolbarBackground(theme.background, for: .navigationBar)
+                toolbarBackground(fill, for: .navigationBar)
                     .toolbarBackground(.visible, for: .navigationBar)
             }
         } else {
@@ -114,7 +117,8 @@ extension View {
     }
 }
 
-/// The main window on a Mac: the solid strip under the toolbar, the module rail at the side, and the module.
+/// The main window on a Mac: the coloured band with the search at the top, the module rail at the side,
+/// the module's buttons in a row and the module itself as a card on the window's gray.
 struct MacWindowShell<Content: View>: View {
     @Binding var tab: PhoneTab
     @ViewBuilder var content: Content
@@ -126,24 +130,21 @@ struct MacWindowShell<Content: View>: View {
     private var railFirst: Bool { settings.data.macRailOnRight == (direction == .rightToLeft) }
 
     var body: some View {
-        MacSolidTop {
+        MacTopBand {
             HStack(spacing: 0) {
-                if railFirst {
-                    MacRail(tab: $tab)
-                    edge
+                if railFirst { MacRail(tab: $tab) }
+                VStack(spacing: 0) {
+                    MacActionBar(module: tab, tab: $tab)
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // Mail has a card per column (folders on the gray, then the list and the e-mail).
+                        .modifier(MacModuleCard(enabled: tab != .mail))
                 }
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if !railFirst {
-                    edge
-                    MacRail(tab: $tab)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if !railFirst { MacRail(tab: $tab) }
             }
+            .background(theme.frame.ignoresSafeArea())
         }
-    }
-
-    private var edge: some View {
-        theme.separator.frame(width: 0.5)
     }
 }
 
@@ -195,7 +196,6 @@ struct MacRail: View {
         .padding(.horizontal, 6)
         .frame(width: titles ? 76 : 54)
         .frame(maxHeight: .infinity)
-        .background(MacFrameBackground())
         .contentShape(Rectangle())
         .contextMenu {
             Picker(selection: $s.data.macRailOnRight) {
@@ -465,7 +465,7 @@ final class MessageWindowChrome: NSObject, NSToolbarDelegate {
             case Self.next: item.isEnabled = state?.hasNext ?? false
             default:
                 guard let act = messageAction(of: item.itemIdentifier) else { continue }
-                MacToolbar.apply(state, to: item, action: act)
+                MacChrome.apply(state, to: item, action: act)
             }
         }
     }
