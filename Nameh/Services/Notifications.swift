@@ -66,6 +66,14 @@ final class NotificationRouter {
     var assistantMessageUID: String?
     /// Open Reports with the Start work sheet.
     var startTimer = false
+    /// A report entry to open (from the search over everything).
+    var reportEntryID: UUID?
+    /// An assistant chat to open (from the search over everything).
+    var assistantChatID: UUID?
+    /// Text for the mail search ("from:address" shows a contact's e-mails).
+    var mailSearch: String?
+    /// iPhone and iPad: open the search over everything.
+    var showUniversalSearch = false
 
     /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
     /// Returns false for any other URL.

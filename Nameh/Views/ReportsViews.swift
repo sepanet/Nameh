@@ -285,6 +285,16 @@ struct ReportsScreen: View {
             .onChange(of: NotificationRouter.shared.startTimer) { _, start in
                 if start { NotificationRouter.shared.startTimer = false; startingTimer = true }
             }
+            // An entry found by the search over everything opens in its editor.
+            .onChange(of: NotificationRouter.shared.reportEntryID, initial: true) { _, id in
+                guard let id else { return }
+                NotificationRouter.shared.reportEntryID = nil
+                var d = FetchDescriptor<JournalEntry>(predicate: #Predicate { $0.id == id })
+                d.fetchLimit = 1
+                if let entry = try? context.fetch(d).first {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { editing = entry }
+                }
+            }
             // Mac: the toolbar's "New entry" and "Start timer", and the Go menu.
             .onAppCommand(pending: [.newReport, .startTimer]) { command in
                 switch command {

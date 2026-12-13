@@ -39,18 +39,38 @@ struct CalendarScreen: View {
         .map { AgendaItem(task: $0, calendar: calendar) }
     }
 
-    /// Events from iOS calendars and from calendars added in Nameh, in one list.
+    /// Events from iOS calendars and from calendars added in Nameh, in one list (without hidden calendars).
     private var items: [AgendaItem] {
-        let ek = service.eventsAccess ? service.events.map(AgendaItem.init) : []
+        let ek = service.eventsAccess ? visible(service.events).map(AgendaItem.init) : []
         let day = CalendarMode.day.interval(for: date, calendar: calendar)
-        return (ek + davEvents.map(AgendaItem.init) + tasks(in: day))
+        return (ek + visible(davEvents).map(AgendaItem.init) + tasks(in: day))
             .sorted { ($0.allDay ? 0 : 1, $0.start) < ($1.allDay ? 0 : 1, $1.start) }
     }
+
+    /// Leaves out the calendars unticked in the Calendars list.
+    private func visible(_ events: [EKEvent]) -> [EKEvent] {
+        guard !settings.data.hiddenCalendars.isEmpty else { return events }
+        return events.filter { !settings.isHidden(calendarID: $0.calendar?.calendarIdentifier) }
+    }
+
+    private func visible(_ events: [DavEvent]) -> [DavEvent] {
+        guard !settings.data.hiddenCalendars.isEmpty else { return events }
+        return events.filter { !settings.isHidden(calendarID: DavCalendarKey.key($0)) }
+    }
+
+    @State private var showCalendars = false
 
     var body: some View {
         Group {
             if Platform.isMac { macLayout } else { phoneLayout }
         }
+        .sheet(isPresented: $showCalendars) {
+            CalendarVisibilitySheet()
+                .environment(\.theme, theme)
+                .environment(settings)
+                .environment(service)
+        }
+        .onChange(of: settings.data.hiddenCalendars) { reload() }
         .sheet(isPresented: $showEditor) {
             EventEditView(store: service.store, title: "") { showEditor = false; reload() }
                 .ignoresSafeArea()
@@ -139,8 +159,10 @@ struct CalendarScreen: View {
             .navigationTitle("Calendar")
             .navigationBarTitleDisplayMode(mode == .day ? .automatic : .inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button("Today") { date = .now; selectedDay = nil }
+                    // Like Apple's Calendar: tick which calendars show.
+                    Button { showCalendars = true } label: { Text("Calendars") }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
@@ -222,6 +244,11 @@ struct CalendarScreen: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Spacer(minLength: 12)
+            Button { showCalendars = true } label: {
+                Label("Calendars", systemImage: "checklist")
+            }
+            .buttonStyle(.bordered)
+            .help(Text("Choose which calendars show"))
             HStack(spacing: 2) {
                 Button { withAnimation { date = mode.step(date, by: -1, calendar: calendar); selectedDay = nil } } label: {
                     Image(systemName: "chevron.backward").frame(width: 28, height: 24)
@@ -528,7 +555,7 @@ struct CalendarScreen: View {
             }
         } else {
             let range = mode.interval(for: date, calendar: calendar)
-            let ek = service.events(from: range.start, to: range.end).map(AgendaItem.init)
+            let ek = visible(service.events(from: range.start, to: range.end)).map(AgendaItem.init)
             let local = ek + tasks(in: range)
             rangeItems = local
             guard dav.hasCalendars else { return }
@@ -536,7 +563,7 @@ struct CalendarScreen: View {
             Task {
                 let list = await dav.events(from: range.start, to: range.end)
                 guard requested == (modeRaw, date) else { return }
-                rangeItems = local + list.filter { $0.end > range.start }.map(AgendaItem.init)
+                rangeItems = local + visible(list).filter { $0.end > range.start }.map(AgendaItem.init)
             }
         }
     }

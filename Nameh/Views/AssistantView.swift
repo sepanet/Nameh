@@ -124,6 +124,14 @@ struct AssistantScreen: View {
         return try? context.fetch(d).first
     }
 
+    /// Opens a chat found by the search over everything.
+    private func openRoutedChat() {
+        let router = NotificationRouter.shared
+        guard let id = router.assistantChatID else { return }
+        router.assistantChatID = nil
+        if let saved = ChatArchive.shared.chats.first(where: { $0.id == id }) { open(saved) }
+    }
+
     /// Opens the chat about the e-mail the AI button was pressed on, or starts it.
     private func openPendingEmailChat() {
         let router = NotificationRouter.shared
@@ -160,8 +168,9 @@ struct AssistantScreen: View {
             default: break
             }
         }
-        .onAppear { openPendingEmailChat() }
+        .onAppear { openPendingEmailChat(); openRoutedChat() }
         .onChange(of: NotificationRouter.shared.assistantMessageUID) { openPendingEmailChat() }
+        .onChange(of: NotificationRouter.shared.assistantChatID) { openRoutedChat() }
     }
 
     private var macChatList: some View {

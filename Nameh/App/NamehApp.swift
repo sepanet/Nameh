@@ -450,6 +450,13 @@ struct RootView: View {
                 .environment(settings)
                 .environment(lookup)
         }
+        .sheet(isPresented: Bindable(router).showUniversalSearch) {
+            UniversalSearchSheet(text: UniversalSearch.consumePending())
+                .environment(\.theme, theme)
+                .environment(\.calendar, settings.calendar)
+                .environment(settings)
+                .environment(calendarService)
+        }
         .overlay(alignment: .bottom) {
             if let banner = mail.undoBanner {
                 UndoBar(banner: banner) { mail.undoBanner = nil }

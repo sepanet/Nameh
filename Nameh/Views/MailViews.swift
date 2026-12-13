@@ -33,39 +33,18 @@ struct MailRootView: View {
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search,
                             selecting: $selecting, setSearch: { search = $0 })
-                // Mac: the search field stays in sight, as in desktop mail programs.
-                .searchable(text: $search,
-                            placement: Platform.isMac ? SearchFieldPlacement.navigationBarDrawer(displayMode: .always)
-                                                      : SearchFieldPlacement.automatic,
-                            prompt: Text("Search mail"))
-                .searchSuggestions {
-                    if search.isEmpty && !history.isEmpty {
-                        Section {
-                            ForEach(history, id: \.self) { term in
-                                HStack {
-                                    Label { Text(verbatim: term) } icon: { Image(systemName: "clock.arrow.circlepath") }
-                                        .foregroundStyle(theme.text)
-                                    Spacer()
-                                    Button {
-                                        withAnimation { history = history.filter { $0 != term } }
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel(Text("Remove from history"))
-                                }
-                                .searchCompletion(term)
-                            }
-                            Button(role: .destructive) { withAnimation { history = [] } } label: {
-                                Text("Clear search history").font(.footnote)
-                            }
-                        } header: {
-                            Text("Recent searches")
-                        }
-                    }
-                }
+                // iPhone and iPad: the system's search field. The Mac draws its own field in the list (the system's
+                // dimmed the list whenever it took focus, also while scrolling).
+                .modifier(SystemMailSearch(search: $search, history: Binding(get: { history }, set: { history = $0 })))
                 .macColumnWidth(min: 280, ideal: 380, max: 640)
                 .onSubmit(of: .search) { remember(search) }
+                .onChange(of: NotificationRouter.shared.mailSearch, initial: true) { _, value in
+                    // "Show e-mails from …" in the search over everything.
+                    guard let value else { return }
+                    NotificationRouter.shared.mailSearch = nil
+                    selecting = false
+                    search = value
+                }
                 .onChange(of: selectedMessage) { _, new in if new != nil, !search.trimmed.isEmpty { remember(search) } }
                 .toolbar {
                     // On a Mac "New message" sits in the window toolbar; while picking e-mails the bar shows their actions.
@@ -750,6 +729,26 @@ struct MessageListView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                if Platform.isMac && !selecting {
+                    MacListSearchField(text: Binding(get: { search }, set: setSearch))
+                }
+                if !Platform.isMac && sender == nil && !searchWords.isEmpty {
+                    // The same words in tasks, notes, reports, calendars, contacts and chats.
+                    Button {
+                        UniversalSearch.shared.clear()
+                        UniversalSearch.pendingText = searchWords
+                        NotificationRouter.shared.showUniversalSearch = true
+                    } label: {
+                        Label("Search everywhere for “\(searchWords)”", systemImage: "sparkle.magnifyingglass")
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.accent)
+                    .background(theme.accent.opacity(0.08))
+                }
                 if let sender {
                     SenderSearchBar(name: messages.first?.senderDisplay ?? sender, searching: senderSearching) { setSearch("") }
                 }
@@ -789,6 +788,13 @@ struct MessageListView: View {
             } else {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     viewMenu
+                    if !Platform.isMac {
+                        // The Mac has this search in the band at the top of the window.
+                        Button { NotificationRouter.shared.showUniversalSearch = true } label: {
+                            Image(systemName: "sparkle.magnifyingglass")
+                        }
+                        .accessibilityLabel(Text("Search everything"))
+                    }
                     Button { showFilter = true } label: {
                         Image(systemName: advanced.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     }
@@ -1374,5 +1380,113 @@ struct MoveToFolderSheet: View {
                 for id in accountIDs where mail.mailboxes[id] == nil { await mail.refresh(accountID: id) }
             }
         }
+    }
+}
+
+// MARK: - Search field of the list
+
+/// iPhone and iPad: the system search field above the list, with the last searches as suggestions.
+private struct SystemMailSearch: ViewModifier {
+    @Binding var search: String
+    @Binding var history: [String]
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if Platform.isMac {
+            content
+        } else {
+            content
+                .searchable(text: $search, prompt: Text("Search mail"))
+                .searchSuggestions {
+                    if search.isEmpty && !history.isEmpty {
+                        Section {
+                            ForEach(history, id: \.self) { term in
+                                HStack {
+                                    Label { Text(verbatim: term) } icon: { Image(systemName: "clock.arrow.circlepath") }
+                                        .foregroundStyle(theme.text)
+                                    Spacer()
+                                    Button {
+                                        withAnimation { history = history.filter { $0 != term } }
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(Text("Remove from history"))
+                                }
+                                .searchCompletion(term)
+                            }
+                            Button(role: .destructive) { withAnimation { history = [] } } label: {
+                                Text("Clear search history").font(.footnote)
+                            }
+                        } header: {
+                            Text("Recent searches")
+                        }
+                    }
+                }
+        }
+    }
+}
+
+/// Mac: the list's own search field (it never dims the list), with the last searches behind the clock.
+struct MacListSearchField: View {
+    @Binding var text: String
+    @AppStorage("search.history") private var historyRaw = ""
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+
+    private var history: [String] { historyRaw.isEmpty ? [] : historyRaw.components(separatedBy: "\u{1F}") }
+
+    /// The last ten searches, newest first (the same list as on iPhone).
+    private func remember() {
+        let t = text.trimmed
+        guard !t.isEmpty else { return }
+        let list = [t] + history.filter { $0.caseInsensitiveCompare(t) != .orderedSame }
+        historyRaw = list.prefix(10).joined(separator: "\u{1F}")
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(theme.secondaryText)
+            TextField("Search mail", text: $text)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onSubmit(remember)
+                .onKeyPress(.escape) {
+                    guard !text.isEmpty else { return .ignored }
+                    text = ""
+                    return .handled
+                }
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(theme.secondaryText)
+                    .accessibilityLabel(Text("Clear"))
+            }
+            if !history.isEmpty {
+                Menu {
+                    Section("Recent searches") {
+                        ForEach(history, id: \.self) { term in
+                            Button { text = term } label: { Label { Text(verbatim: term) } icon: { Image(systemName: "clock.arrow.circlepath") } }
+                        }
+                    }
+                    Button(role: .destructive) { historyRaw = "" } label: { Text("Clear search history") }
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .foregroundStyle(theme.secondaryText)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .accessibilityLabel(Text("Recent searches"))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(focused ? theme.accent.opacity(0.6) : .clear, lineWidth: 1.5))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 }

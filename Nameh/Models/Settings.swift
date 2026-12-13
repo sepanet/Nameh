@@ -89,6 +89,20 @@ enum DetailStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Mac: the colour of the band at the top of the main window (with the search over everything).
+enum MacBandColor: String, Codable, CaseIterable, Identifiable {
+    case accent, blue, graphite, plain
+    var id: String { rawValue }
+    var title: LocalizedStringKey {
+        switch self {
+        case .accent: "Theme colour"
+        case .blue: "Blue"
+        case .graphite: "Graphite"
+        case .plain: "Like the window"
+        }
+    }
+}
+
 /// Where an open e-mail goes after it is deleted, archived or moved.
 enum AfterRemoval: String, Codable, CaseIterable, Identifiable {
     case previous, next, list
@@ -407,6 +421,11 @@ struct SettingsData: Codable, Equatable {
     var dictionaryLanguage = ""
     /// Language of the AI's task suggestions and of the descriptions it writes for tasks and reports ("" = the app's language).
     var workLanguage = ""
+    /// Calendars not shown in the calendar (like the Calendars list of Apple's Calendar): EventKit calendar ids, and
+    /// "dav:account|name" for calendars added in Nameh.
+    var hiddenCalendars: [String] = []
+    /// Mac: the colour of the band at the top of the window.
+    var macBandColor: MacBandColor = .accent
     /// Microphone in text fields.
     var dictationEnabled = true
     /// Languages the iPhone cannot recognise are sent to an AI speech service.
@@ -525,6 +544,8 @@ extension SettingsData {
         d.summaryLanguage = c.value(.summaryLanguage) ?? d.summaryLanguage
         d.dictionaryLanguage = c.value(.dictionaryLanguage) ?? d.dictionaryLanguage
         d.workLanguage = c.value(.workLanguage) ?? d.workLanguage
+        d.hiddenCalendars = c.value(.hiddenCalendars) ?? d.hiddenCalendars
+        d.macBandColor = c.value(.macBandColor) ?? d.macBandColor
         d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
         d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
@@ -652,6 +673,20 @@ final class SettingsStore {
     var summaryLanguageCode: String { data.summaryLanguage.isEmpty ? uiLanguageCode : data.summaryLanguage }
     var dictionaryLanguageCode: String { data.dictionaryLanguage.isEmpty ? uiLanguageCode : data.dictionaryLanguage }
     var workLanguageCode: String { data.workLanguage.isEmpty ? uiLanguageCode : data.workLanguage }
+
+    /// Whether an event's calendar was hidden in the Calendars list.
+    func isHidden(calendarID: String?) -> Bool {
+        guard let calendarID, !data.hiddenCalendars.isEmpty else { return false }
+        return data.hiddenCalendars.contains(calendarID)
+    }
+
+    func toggleCalendar(_ id: String) {
+        if let i = data.hiddenCalendars.firstIndex(of: id) {
+            data.hiddenCalendars.remove(at: i)
+        } else {
+            data.hiddenCalendars.append(id)
+        }
+    }
 
     var defaultAIProvider: AIProviderConfig? {
         data.aiProviders.first { $0.id == data.defaultAIProviderID } ?? data.aiProviders.first

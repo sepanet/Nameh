@@ -1,4 +1,5 @@
 import SwiftUI
+import EventKit
 
 /// The ways the Calendar tab can show time: one day, a few days or a week on an hour grid,
 /// a month grid with everything in that month listed below, an upcoming list, and a year overview.
@@ -718,4 +719,111 @@ private struct EventMenu: ViewModifier {
 extension View {
     /// Edit, add to tasks, add to report and delete, for an event of the calendar.
     func eventMenu(_ item: AgendaItem) -> some View { modifier(EventMenu(item: item)) }
+}
+
+// MARK: - Which calendars show
+
+/// The calendars of the iPhone or Mac (iCloud, Google, Exchange …) and those added in Nameh, each with a tick:
+/// untick one and its events leave the calendar, like the Calendars list of Apple's Calendar. Nothing is deleted.
+struct CalendarVisibilitySheet: View {
+    @Environment(CalendarService.self) private var service
+    @Environment(SettingsStore.self) private var settings
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    /// iOS calendars by account (source), in the system's order.
+    private var groups: [(title: String, calendars: [EKCalendar])] {
+        guard service.eventsAccess else { return [] }
+        let all = service.store.calendars(for: .event)
+        var order: [String] = []
+        var map: [String: [EKCalendar]] = [:]
+        for c in all {
+            let key = c.source?.title ?? ""
+            if map[key] == nil { order.append(key) }
+            map[key, default: []].append(c)
+        }
+        return order.map { ($0, (map[$0] ?? []).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) }
+    }
+
+    private var davGroups: [(account: DavAccount, collections: [DavCollection])] {
+        DavStore.shared.calendarAccounts.map { ($0, $0.collections.filter(\.enabled)) }.filter { !$0.collections.isEmpty }
+    }
+
+    private var allIDs: [String] {
+        groups.flatMap { $0.calendars.map(\.calendarIdentifier) }
+            + davGroups.flatMap { g in g.collections.map { DavCalendarKey.key(account: g.account.id, name: $0.name) } }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !service.eventsAccess && davGroups.isEmpty {
+                    Text("Nameh has no access to your calendars yet.")
+                        .foregroundStyle(theme.secondaryText)
+                        .listRowBackground(theme.surface)
+                }
+                ForEach(groups, id: \.title) { group in
+                    Section {
+                        ForEach(group.calendars, id: \.calendarIdentifier) { c in
+                            row(title: c.title, color: Color(cgColor: c.cgColor), id: c.calendarIdentifier)
+                        }
+                    } header: {
+                        Text(verbatim: group.title.isEmpty ? String(localized: "Calendars") : group.title)
+                    }
+                    .listRowBackground(theme.surface)
+                }
+                ForEach(davGroups, id: \.account.id) { group in
+                    Section {
+                        ForEach(group.collections) { c in
+                            row(title: c.name, color: Color(hex: c.colorHex ?? group.account.colorHex),
+                                id: DavCalendarKey.key(account: group.account.id, name: c.name))
+                        }
+                    } header: {
+                        Text(verbatim: group.account.name)
+                    }
+                    .listRowBackground(theme.surface)
+                }
+                if !allIDs.isEmpty {
+                    Section {
+                        let anyHidden = allIDs.contains { settings.data.hiddenCalendars.contains($0) }
+                        Button(anyHidden ? "Show all" : "Hide all") {
+                            withAnimation {
+                                if anyHidden {
+                                    settings.data.hiddenCalendars.removeAll { allIDs.contains($0) }
+                                } else {
+                                    settings.data.hiddenCalendars = Array(Set(settings.data.hiddenCalendars + allIDs))
+                                }
+                            }
+                        }
+                    } footer: {
+                        Text("Hidden calendars are only left out here; their events stay in the calendar app and on the server.")
+                    }
+                    .listRowBackground(theme.surface)
+                }
+            }
+            .themedList(theme)
+            .navigationTitle("Calendars")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func row(title: String, color: Color, id: String) -> some View {
+        let shown = !settings.data.hiddenCalendars.contains(id)
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) { settings.toggleCalendar(id) }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: shown ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(shown ? color : theme.secondaryText)
+                Text(verbatim: title)
+                    .foregroundStyle(shown ? theme.text : theme.secondaryText)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(shown ? .isSelected : [])
+    }
 }
