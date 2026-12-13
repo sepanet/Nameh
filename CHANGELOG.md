@@ -1,5 +1,17 @@
 # Changelog
 
+## 13.0
+- Search everything (new): one search over e-mails, contacts, tasks, calendars, notes, reports and assistant chats, like Spotlight. On the Mac it sits in the band at the top of the window (⌘K, or click it); the results open in a panel below, grouped by kind, and a click opens what was found. On iPhone and iPad: the sparkle magnifier in the mail list, or "Search everywhere for …" under a mail search. It searches only on the device, waits until you stop typing and shows a few hits of each kind, so the app stays light.
+- Mac, new look: a solid coloured band at the top (Settings › Toolbar & shortcuts › Top bar colour: theme colour, blue, graphite or like the window), the module's buttons in a row under it, and the content as white rounded cards on a gray window – in Mail the folder list sits on the gray, the e-mail list and the open e-mail are cards of their own. Nothing shows through the top bars any more.
+- Mac: the window toolbar is replaced by Nameh's own row of buttons. In Persian (right to left) all buttons stay in view instead of being pushed into an overflow menu; buttons that really do not fit the window go into a More menu at the end. Right-click the row to show icons, titles or both, or to customize the buttons.
+- Mac, mail list: the search field is drawn by Nameh itself, so the list no longer turns blurred ("masked") by itself while scrolling.
+- Mac, Reports: "New entry" and "Start work" are also at the bottom of the page as large coloured buttons (the same buttons as the floating bar on iPhone; Tasks too), and the page uses more of a wide window.
+- Calendar: choose which calendars are shown (iPhone: "Calendars" at the top; Mac: "Calendars" next to the view picker), like Apple's Calendar. Hidden calendars are only left out in Nameh; their events stay in the calendar app and on the server.
+- Tasks, AI suggestions: tapping a suggestion opens it first – change the title, notes or due date, see the e-mail it came from, then "Add task" or "Dismiss suggestion". "Hide all" puts the whole list away at once; the More menu (…) › "Show AI suggestions" brings it back.
+- Mail list, conversations: the header of a conversation shows only the senders and the number of e-mails (the count now matches the e-mails in it); open it to see each e-mail with its subject.
+- Dictionary: the lookup in an e-mail works as before 12.1 again – all dictionaries in one row. 12.1 showed only the dictionaries of the word's language, which could leave nothing to show.
+- Fixed: tapping a notification of a task (or any notification) could stop the app.
+
 ## 12.3
 - Fixed: Nameh quit as soon as iCloud sync was turned on – in the first-start step "iCloud" or later in Settings › iCloud. When sync starts for the first time, Apple's iCloud sync engine reports "signed in to iCloud", and Nameh answered by starting a new round of sync right there, from inside that report. Apple's engine does not allow this and stops the app on purpose. Nameh now starts that round separately, after the report, and never runs two rounds at once. Nothing was lost: the data on the device was not touched, and sync (Apple's iCloud service; Nameh has no server of its own and stores no data on any server) can be turned on again in Settings › iCloud or in the system Settings › [your name] › iCloud.
 - TestFlight feedback: the crash summary now shows the newest crash reports first, from iPhone, iPad and Mac.

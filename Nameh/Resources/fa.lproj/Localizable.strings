@@ -1363,3 +1363,25 @@
 "Thread" = "گفتگو";
 "New" = "جدید";
 "Draft" = "پیش‌نویس";
+
+/* 13.0 */
+"Choose which calendars show" = "انتخاب تقویم‌هایی که نمایش داده می‌شوند";
+"Customize toolbar…" = "تنظیم نوار ابزار…";
+"Dismiss suggestion" = "رد کردن پیشنهاد";
+"From the e-mail" = "از ایمیل";
+"Graphite" = "گرافیتی";
+"Hidden calendars are only left out here; their events stay in the calendar app and on the server." = "تقویم‌های پنهان فقط در اینجا نشان داده نمی‌شوند؛ رویدادهایشان در برنامه تقویم و روی سرور باقی می‌مانند.";
+"Hide all" = "پنهان کردن همه";
+"Like the window" = "هم‌رنگ پنجره";
+"Nameh has no access to your calendars yet." = "نامه هنوز به تقویم‌های شما دسترسی ندارد.";
+"Nothing found for “%@”." = "چیزی برای «%@» پیدا نشد.";
+"Search everything" = "جستجو در همه‌چیز";
+"Search everywhere for “%@”" = "جستجوی «%@» در همه‌جا";
+"Show AI suggestions (%lld)" = "نمایش پیشنهادهای AI (%lld)";
+"Suggested by AI. Change anything before you add it." = "پیشنهاد AI است. پیش از افزودن، هر چیزی را که می‌خواهید تغییر دهید.";
+"Suggestion" = "پیشنهاد";
+"The band at the top of the window holds the search over everything (⌘K). A right click on the row of buttons changes what they show." = "نوار بالای پنجره جستجو در همه‌چیز را در خود دارد (⌘K). با کلیک راست روی ردیف دکمه‌ها می‌توانید نحوه نمایش آن‌ها را تغییر دهید.";
+"The suggestions can be shown again from the More menu." = "پیشنهادها را می‌توانید دوباره از منوی «بیشتر» (…) نمایش دهید.";
+"Theme colour" = "رنگ پوسته";
+"Top bar colour" = "رنگ نوار بالا";
+"Type at least two letters. Nameh looks through e-mails, contacts, tasks, calendars, notes, reports and assistant chats." = "دست‌کم دو حرف بنویسید. نامه در ایمیل‌ها، مخاطبان، کارها، تقویم‌ها، یادداشت‌ها، گزارش‌ها و گفتگوهای دستیار جستجو می‌کند.";

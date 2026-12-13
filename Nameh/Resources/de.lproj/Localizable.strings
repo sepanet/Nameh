@@ -1363,3 +1363,25 @@
 "Thread" = "Verlauf";
 "New" = "Neu";
 "Draft" = "Entwurf";
+
+/* 13.0 */
+"Choose which calendars show" = "Wählen, welche Kalender angezeigt werden";
+"Customize toolbar…" = "Symbolleiste anpassen…";
+"Dismiss suggestion" = "Vorschlag verwerfen";
+"From the e-mail" = "Aus der E-Mail";
+"Graphite" = "Graphit";
+"Hidden calendars are only left out here; their events stay in the calendar app and on the server." = "Ausgeblendete Kalender fehlen nur hier; ihre Termine bleiben in der Kalender-App und auf dem Server.";
+"Hide all" = "Alle ausblenden";
+"Like the window" = "Wie das Fenster";
+"Nameh has no access to your calendars yet." = "Nameh hat noch keinen Zugriff auf deine Kalender.";
+"Nothing found for “%@”." = "Nichts gefunden für „%@“.";
+"Search everything" = "Alles durchsuchen";
+"Search everywhere for “%@”" = "Überall nach „%@“ suchen";
+"Show AI suggestions (%lld)" = "KI-Vorschläge anzeigen (%lld)";
+"Suggested by AI. Change anything before you add it." = "Von der KI vorgeschlagen. Ändere vor dem Hinzufügen, was du möchtest.";
+"Suggestion" = "Vorschlag";
+"The band at the top of the window holds the search over everything (⌘K). A right click on the row of buttons changes what they show." = "Das Band oben im Fenster enthält die Suche über alles (⌘K). Ein Rechtsklick auf die Tastenreihe ändert, was die Tasten zeigen.";
+"The suggestions can be shown again from the More menu." = "Die Vorschläge lassen sich im Menü „Mehr“ wieder einblenden.";
+"Theme colour" = "Farbe des Designs";
+"Top bar colour" = "Farbe der oberen Leiste";
+"Type at least two letters. Nameh looks through e-mails, contacts, tasks, calendars, notes, reports and assistant chats." = "Gib mindestens zwei Buchstaben ein. Nameh durchsucht E-Mails, Kontakte, Aufgaben, Kalender, Notizen, Berichte und Assistenten-Chats.";
