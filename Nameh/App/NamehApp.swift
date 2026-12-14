@@ -527,7 +527,8 @@ struct RootView: View {
         // Kept out of RootView itself: a change here must not redraw the whole app.
         .background { if Platform.isMac { MacToolbarSync() } }
         .onChange(of: settings.data.undoSeconds, initial: true) { _, new in mail.undoSeconds = new }
-        .onChange(of: router.tab) { _, new in
+        // `initial`: a notification tapped while the app was closed sets the tab before this window exists.
+        .onChange(of: router.tab, initial: true) { _, new in
             guard let new else { return }
             go(new, section: router.tabSection ?? (new == .tasks ? "tasks" : nil))
             if new == .tasks && router.tabSection != "notes" { router.openSuggestions = false }

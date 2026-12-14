@@ -91,6 +91,7 @@ struct MailRootView: View {
         }
         #endif
         .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
+        .onChange(of: NotificationRouter.shared.messageHint, initial: true) { _, _ in openHintedMessage() }
         .onAppCommand(pending: [.newMessage, .newMessageAI, .refresh]) { command in
             switch command {
             // The Mac opens each message in its own window, so several can be open at once.
@@ -109,6 +110,37 @@ struct MailRootView: View {
         guard let i = order.firstIndex(of: message.uid), order.indices.contains(i + step) else { return nil }
         let uid = order[i + step]
         return try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
+    }
+
+    /// A push notification names the account and the server's number of the new e-mail: it is looked for on the device,
+    /// fetched first when it is not there yet, and opened; without a number the account's inbox opens.
+    private func openHintedMessage() {
+        let router = NotificationRouter.shared
+        guard let hint = router.messageHint else { return }
+        router.messageHint = nil
+        let account = hint.account
+        let inbox = MailboxRole.inbox.rawValue
+        func find() -> MailMessage? {
+            guard let remoteID = hint.remoteID else { return nil }
+            var d = FetchDescriptor<MailMessage>(predicate: #Predicate {
+                $0.accountID == account && $0.remoteID == remoteID && $0.mailboxRole == inbox })
+            d.fetchLimit = 1
+            return try? modelContext.fetch(d).first
+        }
+        if let found = find() {
+            router.messageUID = found.uid
+            return
+        }
+        if let box = mail.mailboxes[account]?.first(where: { $0.role == .inbox }) {
+            mail.selection = .mailbox(account: account, id: box.id, role: .inbox)
+        } else {
+            mail.selection = .allInboxes
+        }
+        guard hint.remoteID != nil else { return }
+        Task { @MainActor in
+            await mail.refresh(accountID: account)
+            if let found = find() { router.messageUID = found.uid }
+        }
     }
 
     /// Opens the e-mail a notification, task or assistant link points to.

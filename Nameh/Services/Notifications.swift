@@ -76,6 +76,13 @@ final class NotificationRouter {
     var showUniversalSearch = false
     /// Show the e-mails that are waiting to be sent.
     var showOutbox = false
+    /// From a push notification: the account and the server's number of the new e-mail (it may not be on the device yet).
+    var messageHint: MessageHint?
+
+    struct MessageHint: Equatable {
+        var account: UUID
+        var remoteID: String?
+    }
 
     /// Opens an in-app link (`nameh://mail?id=…`, `nameh://task?id=…`, `nameh://calendar?date=…`).
     /// Returns false for any other URL.
@@ -201,7 +208,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             }
             content.threadIdentifier = account.id.uuidString
             content.sound = settings.sound ? .default : nil
-            content.userInfo = ["kind": "mail"]
+            content.userInfo = ["kind": "mail", "account": account.id.uuidString]
             post("mail.batch.\(account.id.uuidString)", content)
         }
     }
@@ -316,7 +323,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             if let place = e.location, !place.isEmpty { body += " · " + place }
             content.body = body
             content.sound = settings.sound ? .default : nil
-            content.userInfo = ["kind": "event"]
+            content.userInfo = ["kind": "event", "date": FlexibleDate.string(e.start)]
             post("event.\(e.id).\(Int(e.start.timeIntervalSince1970))", content, trigger: calendarTrigger(e.start.addingTimeInterval(-lead)))
         }
     }
@@ -358,14 +365,22 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         let kind = info["kind"] as? String
         let uid = info["uid"] as? String
         let taskID = (info["id"] as? String).flatMap(UUID.init(uuidString:))
+        // Push notifications from the push server name the account and the server's number of the e-mail.
+        let account = (info["account"] as? String).flatMap(UUID.init(uuidString:))
+        let hint = info["uid_hint"] as? String
+        let date = FlexibleDate.parse(info["date"] as? String)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let router = NotificationRouter.shared
                 switch kind {
                 case "task": router.taskID = taskID; router.tabSection = "tasks"; router.tab = .tasks
                 case "suggestion": router.tab = .tasks; router.openSuggestions = true
-                case "event": router.tab = .calendar
-                default: router.keepMailbox = uid != nil; router.tab = .mail; router.messageUID = uid
+                case "event": router.eventDate = date ?? .now; router.tab = .calendar
+                default:
+                    router.keepMailbox = uid != nil || account != nil
+                    if uid == nil, let account { router.messageHint = .init(account: account, remoteID: hint) }
+                    router.tab = .mail
+                    router.messageUID = uid
                 }
             }
             completionHandler()
