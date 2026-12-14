@@ -1441,3 +1441,12 @@
 "How the mail list, notes and search results show when something came. Each example shows a date and how it looks in the list." = "Comment la liste des e-mails, les notes et les résultats de recherche indiquent quand quelque chose est arrivé. Chaque exemple montre une date et son aspect dans la liste.";
 "Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory, unsent e-mails in the Outbox and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe." = "Contient tout ce que vous avez créé dans Nameh : réglages, thèmes, comptes (réglages du serveur), tâches, notes, rapports et minuteurs en cours, notes sur les e-mails, traductions, résumés, étiquettes, conversations de l’assistant, la mémoire de l’IA, les e-mails non envoyés de la boîte d’envoi et tous les messages POP3. Les mots de passe ne sont inclus que dans une sauvegarde protégée par un mot de passe, qui est alors chiffrée (AES-256). Sans le mot de passe, la sauvegarde ne peut pas être ouverte – conservez-le en lieu sûr.";
 "Send again" = "Renvoyer";
+"Sent, but the copy in Sent could not be saved: %@" = "Envoyé, mais la copie dans « Envoyés » n’a pas pu être enregistrée : %@";
+"No Sent folder was found on the server." = "Aucun dossier « Envoyés » n’a été trouvé sur le serveur.";
+"An e-mail you were writing was kept." = "Un e-mail que vous étiez en train d’écrire a été conservé.";
+"%lld e-mails you were writing were kept." = "%lld e-mails que vous étiez en train d’écrire ont été conservés.";
+"Not finished" = "Inachevés";
+"Nameh keeps what you write while you write it, so an e-mail is not lost when the app closes or stops. These are never sent by themselves." = "Nameh conserve ce que vous écrivez au fur et à mesure, pour qu’aucun e-mail ne soit perdu si l’app se ferme ou s’arrête. Ils ne sont jamais envoyés tout seuls.";
+"Remove it from the Outbox? The e-mail was sent; only its copy in Sent is missing." = "La retirer de la boîte d’envoi ? L’e-mail a été envoyé ; seule sa copie dans « Envoyés » manque.";
+"Saving the copy in Sent…" = "Enregistrement de la copie dans « Envoyés »…";
+"Save the copy again" = "Réenregistrer la copie";

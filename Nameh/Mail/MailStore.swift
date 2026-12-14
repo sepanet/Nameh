@@ -580,7 +580,9 @@ final class MailStore {
     }
 
     /// Sends after `delay` seconds unless the user taps Undo; then the message reopens in the composer.
-    func scheduleSend(_ message: OutgoingMessage, accountID: UUID, delay: Int, reopen: ComposeContext) {
+    /// `outboxID`: the composer's kept copy of the e-mail; it stays on the device during the wait (so the e-mail
+    /// survives the app stopping) and becomes the outbox entry when it is sent.
+    func scheduleSend(_ message: OutgoingMessage, accountID: UUID, delay: Int, reopen: ComposeContext, outboxID: UUID? = nil) {
         let id = UUID()
         let task = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -588,19 +590,38 @@ final class MailStore {
             self.pending.removeValue(forKey: id)
             if self.undoBanner?.id == id { self.undoBanner = nil }
             do {
-                try await Outbox.shared.send(message, accountID: accountID)
+                try await Outbox.shared.send(message, accountID: accountID, id: outboxID)
             } catch {
                 self.sendFailed(error)
             }
         }
         pending[id] = PendingChange(finish: {
             // Leaving the app: it goes out now, and stays in the outbox if that fails.
-            Task { try? await Outbox.shared.send(message, accountID: accountID) }
+            Task { try? await Outbox.shared.send(message, accountID: accountID, id: outboxID) }
         }, task: task)
         undoBanner = UndoBanner(id: id, title: String(localized: "Sending…"), deadline: .now.addingTimeInterval(TimeInterval(delay))) { [weak self] in
             guard let self, let change = self.pending.removeValue(forKey: id) else { return }
             change.task.cancel()
+            // The composer opens again and keeps its own copy from here on.
+            if let outboxID { Outbox.shared.dropUnfinished(outboxID) }
             self.reopenCompose = reopen
+        }
+    }
+
+    /// E-mails that were being written when the app last stopped: the bar offers to go on writing
+    /// (one e-mail) or opens the outbox (several).
+    func unfinishedFound(_ items: [Outbox.Item]) {
+        let one = items.count == 1 ? items.first : nil
+        undoBanner = UndoBanner(id: UUID(),
+                                title: one != nil ? String(localized: "An e-mail you were writing was kept.")
+                                                  : String(localized: "\(items.count) e-mails you were writing were kept."),
+                                deadline: .now.addingTimeInterval(30),
+                                actionTitle: one != nil ? String(localized: "Continue writing") : String(localized: "Outbox")) { [weak self] in
+            if let one, let context = Outbox.shared.takeForEditing(one.id) {
+                self?.reopenCompose = context
+            } else {
+                NotificationRouter.shared.showOutbox = true
+            }
         }
     }
 
@@ -617,6 +638,12 @@ final class MailStore {
     func send(_ message: OutgoingMessage, accountID: UUID) async throws {
         guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
         try await provider.send(message)
+    }
+
+    /// Puts the copy of an e-mail that already went out into Sent (see `SentCopyError`).
+    func saveSentCopy(_ message: OutgoingMessage, accountID: UUID) async throws {
+        guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
+        try await provider.saveSentCopy(message)
     }
 
     func saveDraft(_ message: OutgoingMessage, accountID: UUID) async throws {

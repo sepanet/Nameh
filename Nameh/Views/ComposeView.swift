@@ -154,7 +154,14 @@ struct ComposeView: View {
     @State private var quoteRemoved = false
     @State private var quoteHeight: CGFloat = 160
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focus: Field?
+    /// What is written is kept on the device under this ID while the composer is open (see `Outbox.keepUnfinished`),
+    /// so it survives the app being closed or stopping; sending turns it into the outbox entry.
+    @State private var keptID = UUID()
+    @State private var keepTask: Task<Void, Never>?
+    /// Sent or handed to the undo countdown: the kept copy is the outbox's now.
+    @State private var handedOff = false
 
     enum Field { case to, cc, bcc, subject }
 
@@ -182,11 +189,50 @@ struct ComposeView: View {
 
     var body: some View {
         composer.countsAsComposer()
+            .onDisappear {
+                // Closed without a decision (e.g. the Mac window was closed): what was kept stays in the outbox.
+                if !handedOff { keepNow(); Outbox.shared.composerClosed(keptID) }
+            }
     }
 
     /// Closes the sheet, or the window on the Mac.
     private func close() {
         if let closeComposer { closeComposer() } else { dismiss() }
+    }
+
+    /// Something of the user's own is in it (a reply's prefilled address and quote alone are not worth keeping).
+    private var worthKeeping: Bool {
+        !ownTextEmpty || !attachments.isEmpty || draft.restored
+            || (draft.quoted == nil && (!draft.to.trimmed.isEmpty || !draft.subject.trimmed.isEmpty))
+    }
+
+    /// Keeps what is written on the device now.
+    private func keepNow() {
+        keepTask?.cancel()
+        guard !handedOff, let account else { return }
+        if worthKeeping {
+            Outbox.shared.keepUnfinished(buildMessage(account), accountID: account.id, id: keptID)
+        } else {
+            Outbox.shared.dropUnfinished(keptID)
+        }
+    }
+
+    /// Keeps it a moment after the last change.
+    private func keepSoon() {
+        keepTask?.cancel()
+        keepTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            keepNow()
+        }
+    }
+
+    /// Closed after a decision (draft saved, deleted, nothing written): the kept copy goes.
+    private func closeAndForget() {
+        keepTask?.cancel()
+        handedOff = true
+        Outbox.shared.dropUnfinished(keptID)
+        close()
     }
 
     private var composer: some View {
@@ -240,7 +286,7 @@ struct ComposeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { if hasContent { confirmCancel = true } else { close() } }
+                    Button("Cancel") { if hasContent { confirmCancel = true } else { closeAndForget() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if sending {
@@ -253,8 +299,8 @@ struct ComposeView: View {
                 }
             }
             .confirmationDialog("Save this message as a draft?", isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button("Save draft") { Task { if await saveDraft() { close() } } }
-                Button("Delete", role: .destructive) { close() }
+                Button("Save draft") { Task { if await saveDraft() { closeAndForget() } } }
+                Button("Delete", role: .destructive) { closeAndForget() }
                 Button("Keep editing", role: .cancel) {}
             }
             .sheet(isPresented: $showAISheet) {
@@ -313,7 +359,15 @@ struct ComposeView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editor.textView?.becomeFirstResponder() }
                 }
             }
-            .onChange(of: editor.revision) { draftSaved = false }
+            .onChange(of: editor.revision) { draftSaved = false; keepSoon() }
+            // Kept on the device while writing, and at once when the app goes to the background.
+            .onChange(of: draft.to) { keepSoon() }
+            .onChange(of: draft.cc) { keepSoon() }
+            .onChange(of: draft.bcc) { keepSoon() }
+            .onChange(of: draft.subject) { keepSoon() }
+            .onChange(of: attachments.count) { keepSoon() }
+            .onChange(of: quoteRemoved) { keepSoon() }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { keepNow() } }
             // Files dropped on the text itself are attached too (pictures still go into the text).
             .onAppear {
                 editor.onDropFiles = { providers in
@@ -875,14 +929,21 @@ struct ComposeView: View {
             again.restored = true
             if quoteRemoved { again.quoted = nil }
             again.accountID = account.id
-            mail.scheduleSend(buildMessage(account), accountID: account.id, delay: delay, reopen: again)
+            let message = buildMessage(account)
+            // The latest text is kept until it goes out, so the countdown survives the app stopping.
+            keepTask?.cancel()
+            Outbox.shared.keepUnfinished(message, accountID: account.id, id: keptID)
+            handedOff = true
+            mail.scheduleSend(message, accountID: account.id, delay: delay, reopen: again, outboxID: keptID)
             close()
             return
         }
         sending = true
         errorText = nil
+        keepTask?.cancel()
+        handedOff = true
         do {
-            try await Outbox.shared.send(buildMessage(account), accountID: account.id)
+            try await Outbox.shared.send(buildMessage(account), accountID: account.id, id: keptID)
             close()
         } catch {
             // Nothing is lost: the e-mail waits in the outbox, which tries again and can be opened from the bar.

@@ -1441,3 +1441,12 @@
 "How the mail list, notes and search results show when something came. Each example shows a date and how it looks in the list." = "این‌که فهرست ایمیل، یادداشت‌ها و نتایج جستجو زمانِ هر مورد را چگونه نشان دهند. هر نمونه یک تاریخ و شکل آن در فهرست را نشان می‌دهد.";
 "Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory, unsent e-mails in the Outbox and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe." = "شامل همهٔ چیزهایی است که در نامه ساخته‌اید: تنظیمات، پوسته‌ها، حساب‌ها (تنظیمات سرور)، کارها، یادداشت‌ها، گزارش‌ها و زمان‌سنج‌های در حال اجرا، یادداشت‌های ایمیل، ترجمه‌ها، خلاصه‌ها، برچسب‌ها، گفت‌وگوهای دستیار، حافظهٔ AI، ایمیل‌های ارسال‌نشده در صندوق خروجی و همهٔ پیام‌های POP3. رمزها فقط در پشتیبانِ دارای رمز ذخیره می‌شوند که در این حالت کل فایل رمزنگاری می‌شود (AES-256). بدون رمز، پشتیبان باز نمی‌شود؛ آن را جای امنی نگه دارید.";
 "Send again" = "ارسال دوباره";
+"Sent, but the copy in Sent could not be saved: %@" = "ارسال شد، اما نسخهٔ آن در پوشهٔ «ارسال‌شده» ذخیره نشد: %@";
+"No Sent folder was found on the server." = "پوشهٔ «ارسال‌شده» روی سرور پیدا نشد.";
+"An e-mail you were writing was kept." = "ایمیلی که در حال نوشتنش بودید نگه داشته شد.";
+"%lld e-mails you were writing were kept." = "%lld ایمیلی که در حال نوشتنشان بودید نگه داشته شدند.";
+"Not finished" = "تمام‌نشده";
+"Nameh keeps what you write while you write it, so an e-mail is not lost when the app closes or stops. These are never sent by themselves." = "نامه هر چه می‌نویسید را همان موقع نگه می‌دارد تا اگر برنامه بسته شد یا از کار افتاد، ایمیل از دست نرود. این‌ها هرگز خودبه‌خود ارسال نمی‌شوند.";
+"Remove it from the Outbox? The e-mail was sent; only its copy in Sent is missing." = "از صندوق خروجی حذف شود؟ ایمیل ارسال شده است؛ فقط نسخهٔ آن در «ارسال‌شده» نیست.";
+"Saving the copy in Sent…" = "در حال ذخیرهٔ نسخه در «ارسال‌شده»…";
+"Save the copy again" = "ذخیرهٔ دوبارهٔ نسخه";

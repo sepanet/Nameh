@@ -1441,3 +1441,12 @@
 "How the mail list, notes and search results show when something came. Each example shows a date and how it looks in the list." = "Cómo muestran la lista de correo, las notas y los resultados de búsqueda cuándo llegó algo. Cada ejemplo muestra una fecha y cómo se ve en la lista.";
 "Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory, unsent e-mails in the Outbox and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe." = "Contiene todo lo que has creado en Nameh: ajustes, temas, cuentas (ajustes del servidor), tareas, notas, informes y temporizadores en marcha, notas en correos, traducciones, resúmenes, etiquetas, chats del asistente, la memoria de la IA, los correos sin enviar de la bandeja de salida y todos los mensajes POP3. Las contraseñas solo se incluyen en una copia protegida con contraseña, que entonces se cifra (AES-256). Sin la contraseña no se puede abrir la copia: guárdala en un lugar seguro.";
 "Send again" = "Enviar de nuevo";
+"Sent, but the copy in Sent could not be saved: %@" = "Enviado, pero no se pudo guardar la copia en Enviados: %@";
+"No Sent folder was found on the server." = "No se encontró la carpeta Enviados en el servidor.";
+"An e-mail you were writing was kept." = "Se guardó un correo que estabas escribiendo.";
+"%lld e-mails you were writing were kept." = "Se guardaron %lld correos que estabas escribiendo.";
+"Not finished" = "Sin terminar";
+"Nameh keeps what you write while you write it, so an e-mail is not lost when the app closes or stops. These are never sent by themselves." = "Nameh guarda lo que escribes mientras lo escribes, para que ningún correo se pierda si la app se cierra o se detiene. Nunca se envían solos.";
+"Remove it from the Outbox? The e-mail was sent; only its copy in Sent is missing." = "¿Quitarlo de la bandeja de salida? El correo se envió; solo falta su copia en Enviados.";
+"Saving the copy in Sent…" = "Guardando la copia en Enviados…";
+"Save the copy again" = "Guardar la copia de nuevo";

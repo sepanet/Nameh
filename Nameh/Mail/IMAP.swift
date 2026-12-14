@@ -454,14 +454,34 @@ actor IMAPProvider: MailProvider {
         try await SMTPClient(host: account.outgoingHost, port: account.outgoingPort, security: account.outgoingSecurity)
             .send(raw: raw, from: message.from, recipients: message.allRecipients,
                   username: account.username, password: secret)
-        // Gmail and Outlook store sent mail themselves.
+        try await appendToSent(raw)
+    }
+
+    func saveSentCopy(_ message: OutgoingMessage) async throws {
+        try await appendToSent(MIMEBuilder.build(message))
+    }
+
+    /// The copy in Sent, after the e-mail went out. Gmail and Outlook store sent mail themselves.
+    /// When it fails the e-mail was still sent: `SentCopyError` says so, and only the copy is tried again.
+    private func appendToSent(_ raw: Data) async throws {
         let host = account.incomingHost.lowercased()
-        if !host.contains("gmail") && !host.contains("office365") && !host.contains("outlook") {
+        guard !host.contains("gmail") && !host.contains("office365") && !host.contains("outlook") else { return }
+        var lastError: Error?
+        for round in 0..<2 {
+            if round > 0 { try? await Task.sleep(for: .seconds(2)) }
             if sentMailbox == nil { _ = try? await mailboxes() }
-            if let sent = sentMailbox {
-                try? await withSession { try await $0.append(raw, to: sent) }
+            guard let sent = sentMailbox else {
+                lastError = MailError.unsupported(String(localized: "No Sent folder was found on the server."))
+                continue
+            }
+            do {
+                try await withSession { try await $0.append(raw, to: sent) }
+                return
+            } catch {
+                lastError = error
             }
         }
+        throw SentCopyError(reason: lastError?.localizedDescription ?? "")
     }
 
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {

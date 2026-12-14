@@ -1,5 +1,14 @@
 import Foundation
 
+/// The server took the e-mail, but keeping a copy of it in the Sent folder did not work.
+/// The e-mail itself went out: it must never be sent again because of this, only the copy is tried again.
+struct SentCopyError: LocalizedError {
+    let reason: String
+    var errorDescription: String? {
+        String(localized: "Sent, but the copy in Sent could not be saved: \(reason)")
+    }
+}
+
 enum MailError: LocalizedError {
     case connectionClosed
     case server(String)
@@ -364,6 +373,8 @@ protocol MailProvider: Sendable {
     /// Moves to `trash` when given (and different), otherwise deletes permanently.
     func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws
     func send(_ message: OutgoingMessage) async throws
+    /// Puts a copy of an e-mail that was already sent into the Sent folder (where the server does not do it itself).
+    func saveSentCopy(_ message: OutgoingMessage) async throws
     /// Stores the message in the server's Drafts folder.
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws
     /// Adds or removes a tag on the server. `all` is the message's full tag list after the change.
@@ -375,6 +386,9 @@ protocol MailProvider: Sendable {
 
 extension MailProvider {
     func headerText(of remoteID: String, in mailbox: String) async throws -> String? { nil }
+
+    /// Most servers keep the copy of sent mail themselves.
+    func saveSentCopy(_ message: OutgoingMessage) async throws {}
 
     /// Ends the provider's open connection, if it keeps one (IMAP). The next call connects again.
     func close() async {}

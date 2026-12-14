@@ -326,7 +326,20 @@ extension DemoRun {
             message: OutgoingMessage(from: "me@example.com", fromName: "Demo", to: ["sara@example.com"],
                                      subject: "Quarterly numbers", body: "Here they are."),
             created: .now.addingTimeInterval(-600), attempts: Outbox.automaticAttempts,
-            lastAttempt: .now.addingTimeInterval(-60), lastError: "The server did not answer.")])
+            lastAttempt: .now.addingTimeInterval(-60), lastError: "The server did not answer."),
+            // Sent, but the copy in Sent is missing; and one that was being written when the app stopped.
+            Outbox.Item(
+                id: UUID(), accountID: accountID,
+                message: OutgoingMessage(from: "me@example.com", fromName: "Demo", to: ["jonas@example.com"],
+                                         subject: "Re: Draft of the annual report", body: "Looks good to me."),
+                created: .now.addingTimeInterval(-1_800), attempts: Outbox.automaticAttempts,
+                lastAttempt: .now.addingTimeInterval(-120),
+                lastError: SentCopyError(reason: "The server did not answer.").localizedDescription, sent: true),
+            Outbox.Item(
+                id: UUID(), accountID: accountID,
+                message: OutgoingMessage(from: "me@example.com", fromName: "Demo", to: ["lea@example.com"],
+                                         subject: "Lunch next week?", body: "Tuesday works for me, shall we say 12:30 at"),
+                created: .now.addingTimeInterval(-300), unfinished: true, saved: .now.addingTimeInterval(-240))])
         await step("28-outbox-row")
         NotificationRouter.shared.showOutbox = true
         await step("29-outbox")

@@ -212,7 +212,11 @@ enum InvitationStore {
                                       body: "\(me.display) – \(verb.lowercased()): \(inv.title)")
             out.inReplyTo = message.messageIDHeader
             out.calendarReply = inv.reply(answer, as: me)
-            try await mail.send(out, accountID: account.id)
+            do {
+                try await mail.send(out, accountID: account.id)
+            } catch is SentCopyError {
+                // The answer went out; only its copy in Sent is missing.
+            }
         }
         UserDefaults.standard.set(answer.rawValue, forKey: k + ".answer")
     }

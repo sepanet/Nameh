@@ -1441,3 +1441,12 @@
 "How the mail list, notes and search results show when something came. Each example shows a date and how it looks in the list." = "Wie die Mailliste, Notizen und Suchergebnisse zeigen, wann etwas kam. Jedes Beispiel zeigt ein Datum und wie es in der Liste aussieht.";
 "Contains everything you made in Nameh: settings, themes, accounts (server settings), tasks, notes, reports and running timers, notes on e-mails, translations, summaries, tags, assistant chats, the AI memory, unsent e-mails in the Outbox and all POP3 messages. Passwords are only included in a backup protected with a password, which is then encrypted (AES-256). Without the password the backup cannot be opened – keep it somewhere safe." = "Enthält alles, was du in Nameh angelegt hast: Einstellungen, Designs, Konten (Servereinstellungen), Aufgaben, Notizen, Berichte und laufende Timer, Notizen zu E-Mails, Übersetzungen, Zusammenfassungen, Tags, Assistenten-Chats, das KI-Gedächtnis, nicht gesendete E-Mails im Postausgang und alle POP3-Nachrichten. Passwörter sind nur in einem passwortgeschützten Backup enthalten, das dann verschlüsselt wird (AES-256). Ohne das Passwort lässt sich das Backup nicht öffnen – bewahre es sicher auf.";
 "Send again" = "Erneut senden";
+"Sent, but the copy in Sent could not be saved: %@" = "Gesendet, aber die Kopie unter „Gesendet“ konnte nicht gesichert werden: %@";
+"No Sent folder was found on the server." = "Auf dem Server wurde kein Ordner „Gesendet“ gefunden.";
+"An e-mail you were writing was kept." = "Eine E-Mail, die du gerade geschrieben hast, wurde aufbewahrt.";
+"%lld e-mails you were writing were kept." = "%lld E-Mails, die du gerade geschrieben hast, wurden aufbewahrt.";
+"Not finished" = "Nicht fertig";
+"Nameh keeps what you write while you write it, so an e-mail is not lost when the app closes or stops. These are never sent by themselves." = "Nameh bewahrt auf, was du schreibst, während du schreibst – so geht keine E-Mail verloren, wenn die App geschlossen wird oder abstürzt. Diese werden nie von selbst gesendet.";
+"Remove it from the Outbox? The e-mail was sent; only its copy in Sent is missing." = "Aus dem Postausgang entfernen? Die E-Mail wurde gesendet; nur ihre Kopie unter „Gesendet“ fehlt.";
+"Saving the copy in Sent…" = "Kopie wird unter „Gesendet“ gesichert …";
+"Save the copy again" = "Kopie erneut sichern";
