@@ -76,6 +76,8 @@ struct MailRootView: View {
                         .id(message.uid)
                 } else {
                     ContentUnavailableView("No message selected", systemImage: "envelope.open")
+                        // Mac: no bar above it either, so the empty card starts as high as the list beside it.
+                        .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
                 }
             }
             // Mac: the e-mail is a card of its own next to the list.
@@ -182,7 +184,7 @@ struct MailboxSidebar: View {
                     .foregroundStyle(theme.text)
                 }
             }
-            .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
+            .listRowBackground(Platform.isMac ? nil : theme.surface)
 
             if !settings.data.mailTags.isEmpty && settings.data.showTagsInSidebar {
                 Section(isExpanded: expansion("tags", Self.tagsSectionID, default: true)) {
@@ -193,7 +195,7 @@ struct MailboxSidebar: View {
                 } header: {
                     Text("Tags")
                 }
-                .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
+                .listRowBackground(Platform.isMac ? nil : theme.surface)
             }
 
             ForEach(accounts) { account in
@@ -263,14 +265,14 @@ struct MailboxSidebar: View {
                     }
                     .opacity(hidden ? 0.6 : 1)
                 }
-                .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
+                .listRowBackground(Platform.isMac ? nil : theme.surface)
             }
 
             if accounts.isEmpty {
                 Button { addingAccount = true } label: {
                     Label("Add account", systemImage: "plus.circle.fill")
                 }
-                .listRowBackground(Platform.isMac ? Color.clear : theme.surface)
+                .listRowBackground(Platform.isMac ? nil : theme.surface)
             }
         }
         .listStyle(.sidebar)
@@ -811,6 +813,8 @@ struct MessageListView: View {
                 }
                 if selecting { selectAllBar }
             }
+            // Mac: there is no bar above the list, so its title and search field cover the rows scrolling under them.
+            .background(Platform.isMac ? theme.surface : Color.clear)
         }
         // Mac: the list (with its title, buttons and search field) is a white card on the window's gray.
         .macColumnCard(theme, fill: theme.surface)

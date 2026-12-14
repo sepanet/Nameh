@@ -30,7 +30,7 @@ struct AttachmentList: View {
                     .tint(theme.accent)
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 8, alignment: .leading)],
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 8, alignment: .leading)],
                       alignment: .leading, spacing: 8) {
                 ForEach(shown) { file in
                     if let url = file.fileURL {
@@ -86,7 +86,7 @@ private struct AttachmentCard: View {
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(verbatim: [type?.localizedDescription, size].compactMap { $0 }.joined(separator: " · "))
+                        Text(verbatim: [size, type?.localizedDescription].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption)
                             .foregroundStyle(theme.secondaryText)
                             .lineLimit(1)
@@ -101,6 +101,7 @@ private struct AttachmentCard: View {
             Button(action: onSave) {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 18))
+                    .foregroundStyle(theme.accent)
                     .frame(width: 30, height: 30)
                     .contentShape(Rectangle())
             }
@@ -112,6 +113,7 @@ private struct AttachmentCard: View {
             Menu { actions } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 18))
+                    .foregroundStyle(theme.accent)
                     .frame(width: 30, height: 30)
                     .contentShape(Rectangle())
             }
