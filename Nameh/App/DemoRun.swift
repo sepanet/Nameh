@@ -320,19 +320,23 @@ extension DemoRun {
         }
         settings.data.lightThemeID = Theme.paper.id
         // An e-mail that could not be sent: the Outbox row in the folder list, then the Outbox itself.
-        // Its tries are used up, so it is not sent again by itself during the walk.
+        // Added like from a backup, so it is not sent again by itself during the walk.
         Outbox.shared.restore([Outbox.Item(
             id: UUID(), accountID: accountID,
             message: OutgoingMessage(from: "me@example.com", fromName: "Demo", to: ["sara@example.com"],
                                      subject: "Quarterly numbers", body: "Here they are."),
-            created: .now.addingTimeInterval(-600), attempts: Outbox.automaticAttempts,
-            lastAttempt: .now.addingTimeInterval(-60), lastError: "The server did not answer."),
-            // Sent, but the copy in Sent is missing; and one that was being written when the app stopped.
+            created: .now.addingTimeInterval(-600), attempts: 3,
+            lastAttempt: .now.addingTimeInterval(-60), lastError: "The server did not answer.",
+            log: [.init(date: .now.addingTimeInterval(-540), text: String(localized: "No internet connection. It goes out by itself as soon as the connection is back.")),
+                  .init(date: .now.addingTimeInterval(-300), text: "The server did not answer."),
+                  .init(date: .now.addingTimeInterval(-60), text: "The server did not answer.")]),
+            // Sent, but the copy in Sent is missing; and one that was being written when the app stopped
+            // (it shows at the top of Drafts, not in the Outbox).
             Outbox.Item(
                 id: UUID(), accountID: accountID,
                 message: OutgoingMessage(from: "me@example.com", fromName: "Demo", to: ["jonas@example.com"],
                                          subject: "Re: Draft of the annual report", body: "Looks good to me."),
-                created: .now.addingTimeInterval(-1_800), attempts: Outbox.automaticAttempts,
+                created: .now.addingTimeInterval(-1_800), attempts: 2,
                 lastAttempt: .now.addingTimeInterval(-120),
                 lastError: SentCopyError(reason: "The server did not answer.").localizedDescription, sent: true),
             Outbox.Item(

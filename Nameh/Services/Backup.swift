@@ -515,7 +515,7 @@ final class BackupService {
 
         if options.outbox, let waiting = file.outbox, !waiting.isEmpty {
             // Added, not sent by itself: the user decides in the outbox (they may have been sent elsewhere since).
-            Outbox.shared.restore(waiting.map { var item = $0; item.attempts = max(item.attempts, Outbox.automaticAttempts); return item })
+            Outbox.shared.restore(waiting)
         }
 
         if options.messages {

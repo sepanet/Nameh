@@ -608,21 +608,55 @@ final class MailStore {
         }
     }
 
-    /// E-mails that were being written when the app last stopped: the bar offers to go on writing
-    /// (one e-mail) or opens the outbox (several).
-    func unfinishedFound(_ items: [Outbox.Item]) {
-        let one = items.count == 1 ? items.first : nil
-        undoBanner = UndoBanner(id: UUID(),
-                                title: one != nil ? String(localized: "An e-mail you were writing was kept.")
-                                                  : String(localized: "\(items.count) e-mails you were writing were kept."),
-                                deadline: .now.addingTimeInterval(30),
-                                actionTitle: one != nil ? String(localized: "Continue writing") : String(localized: "Outbox")) { [weak self] in
-            if let one, let context = Outbox.shared.takeForEditing(one.id) {
-                self?.reopenCompose = context
+    /// E-mails that were being written when the app last stopped (now in Drafts, or still on this device when that
+    /// did not work): the bar offers to go on writing (one e-mail) or opens Drafts (several).
+    func unfinishedFound(_ items: [Outbox.Item], savedInDrafts: Bool) {
+        guard let first = items.first else { return }
+        let one = items.count == 1 ? first : nil
+        let title: String
+        if savedInDrafts {
+            title = one != nil ? String(localized: "An e-mail you were writing was saved in Drafts.")
+                               : String(localized: "\(items.count) e-mails you were writing were saved in Drafts.")
+        } else {
+            title = one != nil ? String(localized: "An e-mail you were writing was kept.")
+                               : String(localized: "\(items.count) e-mails you were writing were kept.")
+        }
+        var context: ComposeContext?
+        if let one {
+            var c = ComposeContext()
+            c.accountID = one.accountID
+            c.to = one.message.to.joined(separator: ", ")
+            c.cc = one.message.cc.joined(separator: ", ")
+            c.bcc = one.message.bcc.joined(separator: ", ")
+            c.subject = one.message.subject
+            c.body = one.message.body
+            c.inReplyTo = one.message.inReplyTo
+            c.messageID = one.message.messageID
+            c.attachments = one.message.attachments + one.message.inlineImages.map {
+                OutgoingPart(filename: $0.filename, mimeType: $0.mimeType, data: $0.data)
+            }
+            c.restored = true
+            context = c
+        }
+        undoBanner = UndoBanner(id: UUID(), title: title, deadline: .now.addingTimeInterval(30),
+                                actionTitle: one != nil ? String(localized: "Continue writing") : String(localized: "Drafts")) { [weak self] in
+            guard let self else { return }
+            if let context {
+                // Taken from this device too, when it is still here (the composer keeps it from now on).
+                if let one { Outbox.shared.dropUnfinished(one.id) }
+                self.reopenCompose = context
             } else {
-                NotificationRouter.shared.showOutbox = true
+                self.showDrafts(accountID: first.accountID)
             }
         }
+    }
+
+    /// Opens the account's Drafts folder.
+    func showDrafts(accountID: UUID) {
+        guard let box = mailboxes[accountID]?.first(where: { $0.role == .drafts }) else { return }
+        NotificationRouter.shared.keepMailbox = true
+        NotificationRouter.shared.tab = .mail
+        selection = .mailbox(account: accountID, id: box.id, role: .drafts)
     }
 
     /// A message could not be sent: it waits in the outbox; the bar says why and opens the outbox.
@@ -646,14 +680,45 @@ final class MailStore {
         try await provider.saveSentCopy(message)
     }
 
+    /// Saves the e-mail in the account's Drafts folder. An earlier copy of the same e-mail (same Message-ID) is
+    /// removed once the new one is there, so saving again replaces it instead of adding another draft.
     func saveDraft(_ message: OutgoingMessage, accountID: UUID) async throws {
         guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
         if mailboxes[accountID] == nil { await refresh(accountID: accountID) }
-        let drafts = mailboxes[accountID]?.first { $0.role == .drafts }?.id
-        try await provider.saveDraft(message, draftsMailbox: drafts)
-        if let drafts, let box = mailboxes[accountID]?.first(where: { $0.id == drafts }) {
-            try? await sync(accountID: accountID, mailbox: box, provider: provider)
+        let drafts = mailboxes[accountID]?.first { $0.role == .drafts }
+        let earlier = message.messageID.map { draftCopies(of: $0, accountID: accountID) } ?? []
+        try await provider.saveDraft(message, draftsMailbox: drafts?.id)
+        await removeQuietly(earlier, provider: provider)
+        if let drafts { try? await sync(accountID: accountID, mailbox: drafts, provider: provider) }
+    }
+
+    /// Removes the drafts of an e-mail (it was sent, or the user threw it away).
+    func removeDrafts(messageID: String, accountID: UUID) async {
+        let copies = draftCopies(of: messageID, accountID: accountID)
+        guard !copies.isEmpty, let provider = provider(for: accountID) else { return }
+        await removeQuietly(copies, provider: provider)
+    }
+
+    /// The copies of a draft on this device (same Message-ID) in the account's Drafts folder.
+    private func draftCopies(of messageID: String, accountID: UUID) -> [MailMessage] {
+        guard let context else { return [] }
+        let role = MailboxRole.drafts.rawValue
+        let bare = messageID.trimmingCharacters(in: CharacterSet(charactersIn: "<> "))
+        guard !bare.isEmpty else { return [] }
+        let found = (try? context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate {
+            $0.accountID == accountID && $0.mailboxRole == role }))) ?? []
+        return found.filter { ($0.messageIDHeader ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<> ")) == bare }
+    }
+
+    /// Deletes for good, on the server and here, without an undo bar (copies of drafts).
+    private func removeQuietly(_ list: [MailMessage], provider: any MailProvider) async {
+        guard let context, !list.isEmpty else { return }
+        for m in list {
+            let remoteID = m.remoteID, box = m.mailbox
+            try? await provider.delete(remoteID, in: box, trash: nil)
+            context.delete(m)
         }
+        try? context.save()
     }
 
     /// Verifies credentials before an account is saved.

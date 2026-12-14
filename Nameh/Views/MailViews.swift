@@ -197,14 +197,14 @@ struct MailboxSidebar: View {
             Section {
                 Label("All Inboxes", systemImage: "tray.2").tag(MailboxSelection.allInboxes)
                 Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
-                if !Outbox.shared.visible.isEmpty {
+                if !Outbox.shared.waiting.isEmpty {
                     // E-mails waiting to be sent (they could not go out yet).
                     Button { NotificationRouter.shared.showOutbox = true } label: {
                         HStack {
                             Label("Outbox", systemImage: "tray.and.arrow.up")
                             Spacer()
                             let failed = Outbox.shared.failedCount
-                            Text(Outbox.shared.visible.count, format: .number)
+                            Text(Outbox.shared.waiting.count, format: .number)
                                 .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(failed > 0 ? Color.white : theme.secondaryText)
                                 .padding(.horizontal, 7).padding(.vertical, 2)
@@ -440,6 +440,21 @@ struct MessageListView: View {
                                         \.subject, \.preview, \.hasAttachments, \.date, \.isRead, \.isFlagged, \.tags,
                                         \.translatedText, \.messageIDHeader]
         _messages = Query(descriptor)
+    }
+
+    /// E-mails that were being written and could not be saved in the server's Drafts yet: shown at the top of Drafts
+    /// (and of All Inboxes for accounts that have no Drafts folder).
+    private var deviceDraftsHere: [Outbox.Item] {
+        let items = Outbox.shared.deviceDrafts
+        guard !items.isEmpty else { return [] }
+        switch selection {
+        case .mailbox(let accountID, _, let role) where role == .drafts:
+            return items.filter { $0.accountID == accountID }
+        case .allInboxes:
+            return items.filter { item in mail.mailboxes[item.accountID]?.contains { $0.role == .drafts } != true }
+        default:
+            return []
+        }
     }
 
     /// "from:someone@example.com more words" → "someone@example.com"; nil when the search is not a sender search.
@@ -844,6 +859,9 @@ struct MessageListView: View {
                                   onClear: { advanced = MailFilter(); settings.data.listFilter = .all })
                 }
                 if selecting { selectAllBar }
+                if !deviceDraftsHere.isEmpty {
+                    DeviceDraftsBar(items: deviceDraftsHere)
+                }
             }
             // Mac: there is no bar above the list, so its title and search field cover the rows scrolling under them.
             .background(Platform.isMac ? theme.surface : Color.clear)
@@ -1666,5 +1684,54 @@ struct MacListSearchField: View {
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(focused ? theme.accent.opacity(0.6) : .clear, lineWidth: 1.5))
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+}
+
+
+/// E-mails that were being written and are kept on this device until they can be saved in Drafts on the server.
+struct DeviceDraftsBar: View {
+    let items: [Outbox.Item]
+    @Environment(MailStore.self) private var mail
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(items.count == 1 ? Text("Kept on this device until it can be saved in Drafts")
+                                   : Text("\(items.count) e-mails are kept on this device until they can be saved in Drafts"),
+                  systemImage: "iphone.and.arrow.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.secondaryText)
+            ForEach(items) { item in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Group {
+                            if item.message.subject.trimmed.isEmpty { Text("(No subject)") } else { BidiText(item.message.subject) }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(theme.text)
+                        .lineLimit(1)
+                        if let error = item.lastError {
+                            Text(verbatim: error).font(.caption).foregroundStyle(.orange).lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    Button {
+                        if let context = Outbox.shared.takeForEditing(item.id) { mail.reopenCompose = context }
+                    } label: {
+                        Text("Continue writing")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    Button(role: .destructive) { Outbox.shared.delete(item.id) } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("Delete"))
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.accent.opacity(0.08))
     }
 }

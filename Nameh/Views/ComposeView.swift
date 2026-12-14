@@ -27,6 +27,8 @@ struct ComposeContext: Identifiable {
     var aiForwardInstruction = ""
     /// The e-mail answered or forwarded, in its own layout below the user's text.
     var quoted: QuotedOriginal?
+    /// Message-ID of the e-mail being continued (a draft): its drafts are replaced when saved again, removed when sent.
+    var messageID: String?
 
     /// `attachments`: the original's files (pictures inside it travel with the quote; a forward sends all of them).
     @MainActor static func reply(to m: MailMessage, all: Bool, account: MailAccount?,
@@ -60,6 +62,8 @@ struct ComposeContext: Identifiable {
     /// Continue editing a message from the Drafts folder.
     static func editDraft(_ m: MailMessage) -> ComposeContext {
         var c = ComposeContext()
+        // Saving again replaces this draft, and sending removes it.
+        c.messageID = m.messageIDHeader
         c.accountID = m.accountID
         c.to = m.toAddresses.joined(separator: ", ")
         c.cc = m.ccAddresses.joined(separator: ", ")
@@ -162,6 +166,12 @@ struct ComposeView: View {
     @State private var keepTask: Task<Void, Never>?
     /// Sent or handed to the undo countdown: the kept copy is the outbox's now.
     @State private var handedOff = false
+    /// One Message-ID for this e-mail: each save in Drafts replaces the one before, and sending removes them.
+    @State private var messageID: String
+    /// Saves in Drafts on the server a while after the last change.
+    @State private var draftTask: Task<Void, Never>?
+    /// A copy is in Drafts on the server (saved here, or the e-mail came from there).
+    @State private var inDrafts = false
 
     enum Field { case to, cc, bcc, subject }
 
@@ -170,6 +180,8 @@ struct ComposeView: View {
         // A forward carries the original's files; after Undo send they are already in the list.
         _attachments = State(initialValue: context.restored ? context.attachments : context.attachments + (context.quoted?.files ?? []))
         _showCc = State(initialValue: !context.cc.trimmed.isEmpty || !context.bcc.trimmed.isEmpty)
+        _messageID = State(initialValue: context.messageID ?? "<\(UUID().uuidString)@nameh.app>")
+        _inDrafts = State(initialValue: context.messageID != nil)
     }
 
     private var account: MailAccount? {
@@ -209,7 +221,12 @@ struct ComposeView: View {
             .onChange(of: draft.subject) { keepSoon() }
             .onChange(of: attachments.count) { keepSoon() }
             .onChange(of: quoteRemoved) { keepSoon() }
-            .onChange(of: scenePhase) { _, phase in if phase != .active { keepNow() } }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase != .active else { return }
+                keepNow()
+                // Leaving the app: the e-mail goes to Drafts on the server too.
+                if phase == .background { draftTask?.cancel(); Task { await saveDraftQuietly() } }
+            }
     }
 
     /// Something of the user's own is in it (a reply's prefilled address and quote alone are not worth keeping).
@@ -229,22 +246,50 @@ struct ComposeView: View {
         }
     }
 
-    /// Keeps it a moment after the last change.
+    /// Keeps it a moment after the last change, and saves it in Drafts on the server a while later.
     private func keepSoon() {
+        draftSaved = false
         keepTask?.cancel()
         keepTask = Task {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             keepNow()
         }
+        draftTask?.cancel()
+        draftTask = Task {
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            await saveDraftQuietly()
+        }
+    }
+
+    /// Saves in Drafts without a message on failure (what is written stays kept on the device meanwhile).
+    private func saveDraftQuietly() async {
+        guard !handedOff, !savingDraft, !draftSaved, worthKeeping, let account else { return }
+        savingDraft = true
+        defer { savingDraft = false }
+        if (try? await mail.saveDraft(buildMessage(account), accountID: account.id)) != nil {
+            inDrafts = true
+            draftSaved = true
+        }
     }
 
     /// Closed after a decision (draft saved, deleted, nothing written): the kept copy goes.
     private func closeAndForget() {
         keepTask?.cancel()
+        draftTask?.cancel()
         handedOff = true
         Outbox.shared.dropUnfinished(keptID)
         close()
+    }
+
+    /// Thrown away: its copies in Drafts go too.
+    private func discard() {
+        if inDrafts, let account {
+            let id = messageID, accountID = account.id, mail = mail
+            Task { await mail.removeDrafts(messageID: id, accountID: accountID) }
+        }
+        closeAndForget()
     }
 
     private var composer: some View {
@@ -312,7 +357,7 @@ struct ComposeView: View {
             }
             .confirmationDialog("Save this message as a draft?", isPresented: $confirmCancel, titleVisibility: .visible) {
                 Button("Save draft") { Task { if await saveDraft() { closeAndForget() } } }
-                Button("Delete", role: .destructive) { closeAndForget() }
+                Button("Delete", role: .destructive) { discard() }
                 Button("Keep editing", role: .cancel) {}
             }
             .sheet(isPresented: $showAISheet) {
@@ -371,7 +416,7 @@ struct ComposeView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editor.textView?.becomeFirstResponder() }
                 }
             }
-            .onChange(of: editor.revision) { draftSaved = false; keepSoon() }
+            .onChange(of: editor.revision) { keepSoon() }
             // Files dropped on the text itself are attached too (pictures still go into the text).
             .onAppear {
                 editor.onDropFiles = { providers in
@@ -902,6 +947,7 @@ struct ComposeView: View {
         message.htmlBody = html.isEmpty ? nil : html
         message.inlineImages = images
         message.attachments = attachments
+        message.messageID = messageID
         return message
     }
 
@@ -914,6 +960,7 @@ struct ComposeView: View {
         do {
             try await mail.saveDraft(buildMessage(account), accountID: account.id)
             draftSaved = true
+            inDrafts = true
             return true
         } catch {
             errorText = error.localizedDescription
@@ -933,9 +980,11 @@ struct ComposeView: View {
             again.restored = true
             if quoteRemoved { again.quoted = nil }
             again.accountID = account.id
+            again.messageID = messageID
             let message = buildMessage(account)
             // The latest text is kept until it goes out, so the countdown survives the app stopping.
             keepTask?.cancel()
+            draftTask?.cancel()
             Outbox.shared.keepUnfinished(message, accountID: account.id, id: keptID)
             handedOff = true
             mail.scheduleSend(message, accountID: account.id, delay: delay, reopen: again, outboxID: keptID)
@@ -945,6 +994,7 @@ struct ComposeView: View {
         sending = true
         errorText = nil
         keepTask?.cancel()
+        draftTask?.cancel()
         handedOff = true
         do {
             try await Outbox.shared.send(buildMessage(account), accountID: account.id, id: keptID)
