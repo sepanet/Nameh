@@ -6,6 +6,7 @@ import WidgetKit
 struct NamehLiveBundle: WidgetBundle {
     var body: some Widget {
         ReportTimerLiveActivity()
+        BoardWidget()
     }
 }
 
@@ -88,7 +89,7 @@ private struct LockScreenTimer: View {
     }
 }
 
-private extension Color {
+extension Color {
     init(liveHex hex: String) {
         let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
         let value = UInt64(digits, radix: 16) ?? 0x3B5BDB

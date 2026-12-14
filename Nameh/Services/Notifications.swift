@@ -66,6 +66,9 @@ final class NotificationRouter {
     var assistantMessageUID: String?
     /// Open Reports with the Start work sheet.
     var startTimer = false
+    /// Open Tasks with a new task, or Reports with a new entry (from a widget).
+    var newTask = false
+    var newReport = false
     /// A report entry to open (from the search over everything).
     var reportEntryID: UUID?
     /// An assistant chat to open (from the search over everything).
@@ -104,6 +107,11 @@ final class NotificationRouter {
             tabSection = "reports"
             tab = .tasks
             if comps.queryItems?.contains(where: { $0.name == "start" }) == true { startTimer = true }
+            if comps.queryItems?.contains(where: { $0.name == "new" }) == true { newReport = true }
+        case "tasks":
+            tabSection = "tasks"
+            tab = .tasks
+            if comps.queryItems?.contains(where: { $0.name == "new" }) == true { newTask = true }
         default: return false
         }
         return true

@@ -111,20 +111,47 @@ jobs:
             ENTITLEMENTS="Config/Nameh-Push.entitlements"
           fi
           echo "Entitlements: iOS '${ENTITLEMENTS:-none}', Mac '$MAC_ENTITLEMENTS', iCloud $ICLOUD"
-          mkdir -p private_keys
+          mkdir -p private_keys build
           printf '%s' "$P8" > private_keys/AuthKey.p8
+          # Widgets (iPhone and iPad): the app and its widget share a folder, the App Group group.app.nameh.ios.
+          # Automatic signing registers it; if Apple's service refuses, the build goes on without it and the
+          # widget only asks to open the app.
+          GROUP=YES
+          if [ "${{ matrix.platform }}" = "mac" ]; then GROUP=NO; fi
+          entitlements() {
+            APP_ENT="$ENTITLEMENTS"; WIDGET_ENT=""
+            if [ "$GROUP" = YES ]; then
+              APP_ENT="build/Nameh-app.entitlements"; WIDGET_ENT="build/NamehLive.entitlements"
+              rm -f "$APP_ENT" "$WIDGET_ENT"
+              if [ -n "$ENTITLEMENTS" ]; then cp "$ENTITLEMENTS" "$APP_ENT"; fi
+              for f in "$APP_ENT" "$WIDGET_ENT"; do
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.application-groups array" \
+                  -c "Add :com.apple.security.application-groups:0 string group.app.nameh.ios" "$f" > /dev/null
+              done
+            fi
+            echo "App Group $GROUP: iOS app '${APP_ENT:-none}', widget '${WIDGET_ENT:-none}'"
+          }
+          entitlements
           # Apple's signing service sometimes answers 401 for a moment: try up to three times.
-          for attempt in 1 2 3; do
+          attempt=0
+          while true; do
+          attempt=$((attempt + 1))
           xcodebuild archive \
             -project Nameh.xcodeproj -scheme Nameh -configuration Release \
             -destination '${{ matrix.destination }}' -archivePath build/Nameh.xcarchive \
             DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
-            NAMEH_ENTITLEMENTS="$ENTITLEMENTS" NAMEH_MAC_ENTITLEMENTS="$MAC_ENTITLEMENTS" NAMEH_ICLOUD="$ICLOUD" \
+            NAMEH_ENTITLEMENTS="$APP_ENT" NAMEH_WIDGET_ENTITLEMENTS="$WIDGET_ENT" \
+            NAMEH_MAC_ENTITLEMENTS="$MAC_ENTITLEMENTS" NAMEH_ICLOUD="$ICLOUD" \
             CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$PWD/private_keys/AuthKey.p8" \
-            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" | tail -40 && break
-          [ "$attempt" = 3 ] && exit 1
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" 2>&1 | tee build/archive.log | tail -40 && break
+          if [ "$GROUP" = YES ] && { grep -qiE "app ?group|application-groups|group\.app\.nameh" build/archive.log || [ "$attempt" -ge 2 ]; }; then
+            echo "::warning::The App Group for the widgets could not be set up; building without it (the widget then only opens the app)."
+            grep -iE "error|group" build/archive.log | tail -15 || true
+            GROUP=NO; entitlements; continue
+          fi
+          [ "$attempt" -ge 4 ] && exit 1
           echo "Archive failed (attempt $attempt), retrying in 60 s"; sleep 60
           done
 

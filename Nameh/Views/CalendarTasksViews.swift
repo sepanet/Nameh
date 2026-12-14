@@ -1044,6 +1044,12 @@ struct TasksScreen: View {
                     .environment(settings)
                     .environment(calendar)
             }
+            // The widget's + button.
+            .onChange(of: NotificationRouter.shared.newTask, initial: true) { _, new in
+                guard new else { return }
+                NotificationRouter.shared.newTask = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { editing = TaskDraft() }
+            }
             .onChange(of: NotificationRouter.shared.taskID, initial: true) { _, id in
                 guard let id else { return }
                 NotificationRouter.shared.taskID = nil

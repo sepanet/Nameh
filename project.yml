@@ -116,6 +116,11 @@ targets:
     sources:
       - path: NamehLive
       - path: Shared
+      # Persian and Arabic text in the widgets.
+      - path: Nameh/Resources/Fonts/Vazirmatn-Regular.ttf
+        buildPhase: resources
+      - path: Nameh/Resources/Fonts/Vazirmatn-Bold.ttf
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nameh.ios.live
@@ -124,8 +129,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
-        # No push or sandbox entitlements: the extension only draws the timer.
-        CODE_SIGN_ENTITLEMENTS: ""
+        # Only the shared folder with the app (App Group, for the widgets), set by testflight.yml when signing.
+        CODE_SIGN_ENTITLEMENTS: $(NAMEH_WIDGET_ENTITLEMENTS)
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig
@@ -144,3 +149,6 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - Vazirmatn-Regular.ttf
+          - Vazirmatn-Bold.ttf

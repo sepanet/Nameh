@@ -14,4 +14,8 @@ CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = $(NAMEH_MAC_ENTITLEMENTS)
 // from Info.plist (NamehICloud) and leaves every iCloud feature off without it, so it never touches CloudKit unsigned.
 NAMEH_ICLOUD = NO
 
+// The widgets read what the app writes into a shared folder (App Group group.app.nameh.ios). Signed builds add it to
+// both entitlements (testflight.yml); without it the widget only asks to open the app.
+NAMEH_WIDGET_ENTITLEMENTS =
+
 #include? "Local.xcconfig"

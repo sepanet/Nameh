@@ -13,6 +13,9 @@ struct NamehApp: App {
 
     init() {
         container = Self.openDatabase()
+        // Widgets: what they show, and their buttons (which the system may run in the app while it is in the background).
+        let database = container
+        MainActor.assumeIsolated { WidgetBridge.start(container: database) }
         #if NAMEH_DEMO
         if DemoRun.preparing { DemoRun.seed(container) }
         #endif
@@ -67,6 +70,8 @@ struct NamehApp: App {
                 .environment(\.locale, settings.locale)
                 .modifier(LanguageDirectionModifier(language: settings.data.appLanguage))
                 .preferredColorScheme(settings.data.appearance.colorScheme)
+                // Links from widgets, Live Activities and the assistant (nameh://…).
+                .onOpenURL { url in NotificationRouter.shared.open(url) }
         }
         .modelContainer(container)
         .commands { NamehCommands() }
@@ -123,9 +128,12 @@ struct NamehApp: App {
                 }
                 Task { await PushService.shared.registerIfEnabled(context: container.mainContext) }
                 if !Onboarding.shared.coversApp { Task { await NotificationService.shared.askOnce() } }
+                // Ticks made in a widget while the app was closed, then a fresh copy for the widgets.
+                WidgetBridge.catchUp()
             }
             guard phase == .background else { return }
             mail.flushPending()
+            WidgetBridge.publish()
             CloudSync.shared.pause()
             mail.stopLiveUpdates()
             mail.closeConnections()
@@ -151,6 +159,7 @@ struct NamehApp: App {
         await NotificationService.shared.rescheduleAll(context: container.mainContext, calendar: calendar)
         await BackupService.shared.autoBackupIfDue(context: container.mainContext)
         await MemoryService.shared.runIfDue(context: container.mainContext, calendar: calendar)
+        WidgetBridge.publish()
     }
 }
 

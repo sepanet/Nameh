@@ -283,8 +283,16 @@ struct ReportsScreen: View {
                     Text(verbatim: "\(ended.title) · \(settings.durationText(minutes: ended.duration / 60))")
                 }
             }
-            .onChange(of: NotificationRouter.shared.startTimer) { _, start in
-                if start { NotificationRouter.shared.startTimer = false; startingTimer = true }
+            .onChange(of: NotificationRouter.shared.startTimer, initial: true) { _, start in
+                guard start else { return }
+                NotificationRouter.shared.startTimer = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { startingTimer = true }
+            }
+            // The widget's + button.
+            .onChange(of: NotificationRouter.shared.newReport, initial: true) { _, new in
+                guard new else { return }
+                NotificationRouter.shared.newReport = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { creating = true }
             }
             // An entry found by the search over everything opens in its editor.
             .onChange(of: NotificationRouter.shared.reportEntryID, initial: true) { _, id in
