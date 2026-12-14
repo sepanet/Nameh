@@ -30,6 +30,7 @@ struct CalendarSettingsView: View {
         }
         .themedList(theme)
         .navigationTitle("Calendar")
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             if !calendar.eventsAccess { await calendar.requestAccess() }
             targets = InvitationStore.targets(calendar: calendar)
