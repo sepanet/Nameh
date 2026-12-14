@@ -1262,6 +1262,7 @@ struct MessageListView: View {
                     advanced = MailFilter()
                 }
             } label: { Label("Default view", systemImage: "arrow.counterclockwise") }
+            ModuleHelpButton(module: .mail)
         } label: {
             Image(systemName: "rectangle.grid.1x2")
         }

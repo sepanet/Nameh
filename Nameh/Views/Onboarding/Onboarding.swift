@@ -657,6 +657,19 @@ struct HelpSettingsView: View {
                 HelpRows()
             }
             .listRowBackground(theme.surface)
+
+            Section {
+                ForEach(PhoneTab.modules) { module in
+                    Button { NotificationRouter.shared.helpModule = module } label: {
+                        Label { Text(module.title).foregroundStyle(theme.text) } icon: { Image(systemName: module.icon) }
+                    }
+                }
+            } header: {
+                Text("Every part of Nameh")
+            } footer: {
+                Text("What each part does best, and the small things that are easy to miss. Also in the ••• menu of each part.")
+            }
+            .listRowBackground(theme.surface)
         }
         .themedList(theme)
         .navigationTitle("Help")

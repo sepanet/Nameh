@@ -497,6 +497,11 @@ struct RootView: View {
                 .environment(settings)
                 .environment(mail)
         }
+        .sheet(item: Bindable(router).helpModule) { module in
+            ModuleHelpView(module: module)
+                .environment(\.theme, theme)
+                .environment(settings)
+        }
         .sheet(isPresented: Bindable(router).showUniversalSearch) {
             UniversalSearchSheet(text: UniversalSearch.consumePending())
                 .environment(\.theme, theme)

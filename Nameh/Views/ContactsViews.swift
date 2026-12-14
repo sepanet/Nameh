@@ -97,8 +97,11 @@ struct ContactsScreen: View {
                         if refreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
                     }
                     .accessibilityLabel(Text("Refresh"))
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel(Text("Contact settings"))
+                    Menu {
+                        Button { showSettings = true } label: { Label("Contact settings", systemImage: "gearshape") }
+                        ModuleHelpButton(module: .contacts)
+                    } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel(Text("Contact settings"))
                 }
             }
             .sheet(isPresented: $showSettings) {

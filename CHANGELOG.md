@@ -1,5 +1,21 @@
 # Changelog
 
+## 16.0
+- Help in every part of the app: ••• › Help (or the gear in Contacts, the View menu in Mail, the Model menu in the Assistant) opens a page about that part – what it does best and the small things that are easy to miss – in all five languages. Settings › Help lists every part; on the Mac the Help menu has them too.
+- Text direction from the whole paragraph: a paragraph takes its direction from its first and last letters and, when they differ, from the script with clearly more letters. A Persian line that starts with an English name stays right to left – in the app's texts, in notes, in e-mails and their translations (an invisible direction mark, the e-mail's layout stays as it is), and in e-mails you send (each paragraph says its direction).
+- Locked notes without a password: a locked note opens with Face ID, Touch ID or the code of the device (the Mac's password) and locks again when you leave it or the app. Its text is sealed with a key in the keychain, which iCloud Keychain carries to your other devices. Nothing of a locked note is shown while it is locked. Notes locked with the notes password of 15.0 ask for it once and then switch over.
+- Dictation: a bar next to every microphone moves with your voice, and what you say is written into notes and e-mails while you speak. For languages the device does not recognise (Persian, for example) the speech goes in pieces, at each pause, to the best AI speech service you have a key for – OpenAI gpt-4o-transcribe, Groq Whisper large-v3 or now also Gemini – with the text so far as context; silence is never sent.
+- Settings › Accounts: send new e-mails from a chosen account, or be asked each time (with more than one account). Replies still go out from the account the e-mail came to.
+- Settings › Calendar (new): where accepted invitations go, or ask each time; accepting in an e-mail then asks which calendar.
+- Mac folder list: Favourites at the top – All Inboxes and Flagged can be taken out (••• or a right click) and any folder put in (right click › Add to Favourites). Add account is no longer in the folder list (Settings › Accounts).
+- Notes: the page no longer jumps to the top after Return, and keeps its place after every change. Settings › Notes has one Default font for every language (Automatic: the system font with Vazirmatn for Persian and Arabic letters).
+- Previews in the app's language: Reading & accessibility, the notes style, the test voice and the dictionary test follow the language of the app.
+- The top bar colour of the Mac moved to Settings › Themes; Blue is gone (it was the same as the theme colour).
+- AI memory can be deleted on the Mac (the bin, a right click, or Delete in the editor).
+- iPhone and iPad: a search shows Cancel again.
+- Return on an address suggestion takes it the first time.
+- Mac: closing a composer window no longer saves the draft twice.
+
 ## 15.0
 - Widgets (new, iPhone and iPad): one Nameh widget for the Home Screen (small, medium, large and, on iPad, extra large) and the Lock Screen. Hold it › Edit Widget to choose Tasks (all open, due today or important) or Work reports. Tasks are ticked off right in the widget; the tick reaches the app at once (or the next time it opens), with everything a tick does in the app. Work reports show today, this week, the last seven days and running timers, which can be ended in the widget. The + button opens a new task, a new report entry or the start of a timer. The widget speaks the app's language and uses Vazirmatn for Persian. The widget reads only a small copy that the app keeps on the device; nothing leaves the device.
 - Contacts (new module, in the rail and the tab bar, ⌘ shortcut like the others): everyone from the chosen address books, by letter, with search. A contact shows its e-mail addresses and phone numbers: write an e-mail, call, send a message or copy. Settings › Contacts chooses the address books: this device (with iCloud, Google or Exchange contacts added in the system), each CardDAV account (SOGo, Nextcloud, iCloud …) and the people you wrote to. The address suggestions while writing use the same choice.

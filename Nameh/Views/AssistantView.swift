@@ -259,6 +259,8 @@ struct AssistantScreen: View {
                             }
                         }
                         Toggle(isOn: $s.data.useMCPInAssistant) { Label("Use MCP tools", systemImage: "point.3.connected.trianglepath.dotted") }
+                        Divider()
+                        ModuleHelpButton(module: .assistant)
                     } label: {
                         Label("Model", systemImage: "cpu")
                     }

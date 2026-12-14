@@ -361,6 +361,19 @@ extension DemoRun {
         UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goNotes)
         await step("33-notes", wait: 2)
+        // 16.0: the help of a part of the app, Settings › Calendar, and the mail list's Favourites.
+        NotificationRouter.shared.helpModule = .notes
+        await step("34-help-notes", wait: 2)
+        NotificationRouter.shared.helpModule = nil
+        try? await Task.sleep(for: .seconds(1))
+        UserDefaults.standard.set(SettingsTopic.calendar.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        center.send(.goSettings)
+        await step("35-settings-calendar")
+        UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        await step("36-mail-favourites", wait: 2)
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)

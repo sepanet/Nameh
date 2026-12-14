@@ -230,6 +230,11 @@ struct NamehCommands: Commands {
             Button("Actual size") { center.zoom(.zoomReset) }
                 .keyboardShortcut("0")
         }
+        CommandGroup(replacing: .help) {
+            ForEach(PhoneTab.modules) { module in
+                Button { NotificationRouter.shared.helpModule = module } label: { Text(module.title) }
+            }
+        }
         CommandMenu("Go") {
             // ⌘1 … ⌘9 follow the order of the modules in the rail (Mac) or the tab bar (iPad).
             ForEach(Array(PhoneTab.shortcutOrder(SettingsStore.shared.data).enumerated()), id: \.element) { i, tab in

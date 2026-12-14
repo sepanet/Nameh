@@ -268,6 +268,7 @@ struct ReportsScreen: View {
                         Button { showSettings = true } label: { Label("Categories & settings", systemImage: "slider.horizontal.3") }
                         Divider()
                         Button { showAI = true } label: { Label("AI settings", systemImage: "gearshape") }
+                        ModuleHelpButton(module: .reports)
                     } label: { Image(systemName: "ellipsis") }
                     .accessibilityLabel(Text("More"))
                 }

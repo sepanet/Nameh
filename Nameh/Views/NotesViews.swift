@@ -182,6 +182,7 @@ struct NotesScreen: View {
                         Divider()
                         Button { showSettings = true } label: { Label("Notes settings", systemImage: "gearshape") }
                         Button { showAI = true } label: { Label("AI settings", systemImage: "sparkles") }
+                        ModuleHelpButton(module: .notes)
                     } label: { Image(systemName: "ellipsis") }
                     .accessibilityLabel(Text("More"))
                 }

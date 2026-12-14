@@ -79,6 +79,8 @@ final class NotificationRouter {
     var showUniversalSearch = false
     /// Show the e-mails that are waiting to be sent.
     var showOutbox = false
+    /// The help of a part of the app (••• › Help, or the Help menu on the Mac).
+    var helpModule: PhoneTab?
     /// From a push notification: the account and the server's number of the new e-mail (it may not be on the device yet).
     var messageHint: MessageHint?
 

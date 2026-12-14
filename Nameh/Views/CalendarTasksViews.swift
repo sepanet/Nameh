@@ -171,6 +171,8 @@ struct CalendarScreen: View {
                                 Label(m.title, systemImage: m.icon).tag(m.rawValue)
                             }
                         }
+                        Divider()
+                        ModuleHelpButton(module: .calendar)
                     } label: { Image(systemName: mode.icon) }
                     .accessibilityLabel(Text("View"))
                 }
@@ -1020,6 +1022,7 @@ struct TasksScreen: View {
                             .pickerStyle(.menu)
                             Divider()
                             Button { showAI = true } label: { Label("AI settings", systemImage: "gearshape") }
+                            ModuleHelpButton(module: .tasks)
                         } label: { Image(systemName: "ellipsis") }
                         .accessibilityLabel(Text("More"))
                     }
