@@ -163,7 +163,11 @@ jobs:
           import json, sys
           devices = json.load(sys.stdin)["devices"]
           phones = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if d["name"].startswith("iPhone")]
-          phones.sort(key=lambda p: (p[0], "Pro" in p[1]["name"] and "Max" not in p[1]["name"]))
+          # One ordinary screen: a phone with two screens (Duo, Fold) cannot be captured without naming a display.
+          single = [p for p in phones if not any(w in p[1]["name"] for w in ("Duo", "Fold", "Flip"))] or phones
+          single.sort(key=lambda p: (p[0], "Pro" in p[1]["name"] and "Max" not in p[1]["name"]))
+          phones = single
+          print(phones[-1][1]["name"], file=sys.stderr)
           print(phones[-1][1]["udid"])')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" || true
@@ -198,7 +202,7 @@ jobs:
             case "$s" in
               ""|_*|shot:*) ;;
               *) if [ "$s" != "$last" ]; then
-                   xcrun simctl io "$UDID" screenshot "shots/$s.png" > /dev/null 2>&1 && last="$s"
+                   xcrun simctl io "$UDID" screenshot "shots/$s.png" > /dev/null 2>> shot-errors.log && last="$s"
                    # The app waits for this before it goes on to the next step.
                    printf 'shot:%s' "$s" > /tmp/namehdemo/stage
                  fi ;;
@@ -206,6 +210,7 @@ jobs:
             if [ "$s" = done ]; then break; fi
           done
           sleep 5
+          echo "----- screenshot errors"; sort -u shot-errors.log 2>/dev/null | head -5
           echo "----- app log"; grep -a "DEMO\|Fatal\|error" app.log | tail -80
           echo "----- crash reports"
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i nameh || echo "none"
