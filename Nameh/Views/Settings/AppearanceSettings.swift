@@ -21,6 +21,20 @@ struct ThemeSettingsView: View {
                 themeGrid(title: "Light theme", dark: false, selection: $s.data.lightThemeID)
                 themeGrid(title: "Dark theme", dark: true, selection: $s.data.darkThemeID)
 
+                if Platform.isMac {
+                    // The band at the top of the window, with the search over everything (⌘K).
+                    HStack {
+                        Label("Top bar colour", systemImage: "paintpalette")
+                        Spacer()
+                        Picker("Top bar colour", selection: $s.data.macBandColor) {
+                            ForEach(MacBandColor.allCases) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                    }
+                    .padding(14)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                }
+
                 Toggle("Use reading font across the app", isOn: $s.data.useReadingFontInUI)
                     .padding(14)
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
@@ -162,10 +176,10 @@ struct ReadingSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
 
-    private let sample = """
-    نامه‌ای که خواندنش آسان باشد، نیمی از پاسخ را با خود دارد. فاصله‌ها، اندازه و رنگ‌ها را تا جایی تنظیم کنید که چشم‌تان آسوده باشد.
-    A message that is easy to read is already half answered. Adjust spacing, size and colours until reading feels effortless.
-    """
+    /// In the app's language.
+    private var sample: String {
+        String(localized: "A message that is easy to read is already half answered. Adjust spacing, size and colours until reading feels effortless.")
+    }
 
     var body: some View {
         @Bindable var s = settings
@@ -321,7 +335,7 @@ struct SpeechSettingsSection: View {
                     .environment(\.layoutDirection, .leftToRight)
             }
             Button {
-                SpeechReader.shared.speak("سلام! این یک آزمایش صداست. Hello, this is a voice test.")
+                SpeechReader.shared.speak(String(localized: "Hello! This is a voice test."))
             } label: {
                 Label("Test voice", systemImage: "speaker.wave.2")
             }

@@ -8,6 +8,15 @@ struct AccountsSettingsView: View {
     @Environment(\.theme) private var theme
     @State private var adding = false
 
+    /// The default sender; an unknown or empty value shows the first account, which is what is used then.
+    private var sender: Binding<String> {
+        Binding(get: {
+            let v = settings.data.defaultSendAccount
+            if v == "ask" || accounts.contains(where: { $0.id.uuidString == v }) { return v }
+            return accounts.first?.id.uuidString ?? ""
+        }, set: { settings.data.defaultSendAccount = $0 })
+    }
+
     var body: some View {
         @Bindable var s = settings
         List {
@@ -28,6 +37,20 @@ struct AccountsSettingsView: View {
                 Button { adding = true } label: { Label("Add account", systemImage: "plus.circle.fill") }
             }
             .listRowBackground(theme.surface)
+
+            if accounts.count > 1 {
+                Section {
+                    Picker(selection: sender) {
+                        ForEach(accounts) { a in Text(verbatim: a.email).tag(a.id.uuidString) }
+                        Text("None – ask every time").tag("ask")
+                    } label: {
+                        Label("Send new e-mails from", systemImage: "paperplane")
+                    }
+                } footer: {
+                    Text("Replies and forwards are always sent from the account the e-mail came to.")
+                }
+                .listRowBackground(theme.surface)
+            }
 
             if !settings.data.davAccounts.isEmpty {
                 Section {

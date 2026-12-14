@@ -457,6 +457,19 @@ struct DictionaryEditor: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.dismiss) private var dismiss
 
+    /// A common word in the dictionary's language (or the app's), to try the address with.
+    private var testWord: String {
+        let code = source.language == "*" ? settings.uiLanguageCode : source.language
+        return switch code {
+        case "fa": "نامه"
+        case "ar": "رسالة"
+        case "de": "Brief"
+        case "fr": "lettre"
+        case "es": "carta"
+        default: "letter"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -473,8 +486,8 @@ struct DictionaryEditor: View {
                 } footer: {
                     Text("Example: https://vajehyab.com/?q={q}")
                 }
-                if let url = source.url(for: "نامه") {
-                    Section("Test") { Link(destination: url) { Label("Try with “نامه”", systemImage: "safari") } }
+                if let url = source.url(for: testWord) {
+                    Section("Test") { Link(destination: url) { Label("Try with “\(testWord)”", systemImage: "safari") } }
                 }
             }
             .navigationTitle(source.name.isEmpty ? Text("New dictionary") : Text(verbatim: source.name))

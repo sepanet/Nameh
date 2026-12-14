@@ -187,15 +187,40 @@ enum InvitationStore {
         UserDefaults.standard.string(forKey: key(inv) + ".answer").flatMap(Invitation.Answer.init(rawValue:))
     }
 
+    /// A calendar an accepted invitation can go into: "ek:" and the identifier of a calendar of the device, or
+    /// "dav:" and the address of a CalDAV calendar added in Nameh.
+    struct CalendarTarget: Identifiable, Hashable {
+        var id: String
+        var title: String
+        var account: String
+        var label: String { account.isEmpty || account == title ? title : "\(title) – \(account)" }
+    }
+
+    /// Every calendar new events can go into.
+    @MainActor static func targets(calendar: CalendarService) -> [CalendarTarget] {
+        var list: [CalendarTarget] = []
+        if calendar.eventsAccess {
+            for c in calendar.store.calendars(for: .event) where c.allowsContentModifications {
+                list.append(CalendarTarget(id: "ek:" + c.calendarIdentifier, title: c.title, account: c.source?.title ?? ""))
+            }
+        }
+        for (account, collection) in DavStore.shared.writableCalendars {
+            list.append(CalendarTarget(id: "dav:" + collection.url, title: collection.name,
+                                       account: account.name.isEmpty ? account.username : account.name))
+        }
+        return list
+    }
+
     /// Answers an invitation: puts it in (or takes it out of) the calendar and, when asked, tells the organizer.
+    /// `target`: the calendar it goes into (see `CalendarTarget`); nil: the default calendar.
     static func respond(_ inv: Invitation, answer: Invitation.Answer, sendReply: Bool, message: MailMessage,
-                        mail: MailStore, calendar: CalendarService) async throws {
+                        mail: MailStore, calendar: CalendarService, target: String? = nil) async throws {
         let k = key(inv)
         // The calendar: accepted or tentative → in it; declined → out of it.
         if answer == .declined {
             removeFromCalendar(inv, calendar: calendar)
         } else {
-            try await addToCalendar(inv, tentative: answer == .tentative, calendar: calendar)
+            try await addToCalendar(inv, tentative: answer == .tentative, calendar: calendar, target: target)
         }
         if sendReply, let organizer = inv.organizer, let account = mail.account(message.accountID) {
             let addresses = [account.email, account.username] + message.toAddresses + message.ccAddresses
@@ -233,14 +258,29 @@ enum InvitationStore {
         return calendar.store.event(withIdentifier: id) != nil
     }
 
-    private static func addToCalendar(_ inv: Invitation, tentative: Bool, calendar: CalendarService) async throws {
+    private static func addToCalendar(_ inv: Invitation, tentative: Bool, calendar: CalendarService,
+                                      target: String? = nil) async throws {
         let k = key(inv) + ".event"
         var notes = inv.notes.trimmed
         if let url = inv.onlineURL, !notes.contains(url.absoluteString) { notes = url.absoluteString + "\n\n" + notes }
+        // A CalDAV calendar added in Nameh was chosen.
+        if let target, target.hasPrefix("dav:") {
+            let url = String(target.dropFirst(4))
+            guard UserDefaults.standard.string(forKey: k) == nil else { return }
+            if let (account, collection) = DavStore.shared.writableCalendars.first(where: { $0.1.url == url }) {
+                try await DavStore.shared.createEvent(account: account, collection: collection, title: inv.title, start: inv.start,
+                                                      end: inv.end, allDay: inv.allDay, location: inv.location, notes: notes)
+                UserDefaults.standard.set("dav:" + inv.uid, forKey: k)
+                return
+            }
+        }
         if !calendar.eventsAccess { await calendar.requestAccess() }
         if calendar.eventsAccess {
             let store = calendar.store
             let event = UserDefaults.standard.string(forKey: k).flatMap { store.event(withIdentifier: $0) } ?? EKEvent(eventStore: store)
+            if let target, target.hasPrefix("ek:"), let chosen = store.calendar(withIdentifier: String(target.dropFirst(3))) {
+                event.calendar = chosen
+            }
             if event.calendar == nil { event.calendar = store.defaultCalendarForNewEvents }
             event.title = inv.title
             event.startDate = inv.start

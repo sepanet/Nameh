@@ -182,6 +182,49 @@ struct HTMLMessageView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// Every block of an e-mail takes its direction from its first letter (`unicode-bidi: plaintext`), so a Persian
+    /// line that starts with an English name ran left to right. Each line whose first and last letters disagree is
+    /// weighed like `String.isRTL`; when the first letter would choose wrongly, an invisible direction mark (RLM or
+    /// LRM) goes in front of it. Tables and the layout of the e-mail stay exactly as they were.
+    static let directionScript = """
+    (function(){
+      var BLOCK = /^(P|DIV|TD|TH|LI|BLOCKQUOTE|H[1-6]|PRE|DD|DT|DL|SECTION|ARTICLE|CENTER|CAPTION|TABLE|TBODY|THEAD|TFOOT|TR|UL|OL|HEADER|FOOTER|NAV|ASIDE|MAIN|FIGURE|FIGCAPTION|ADDRESS|FORM|FIELDSET|HR|BODY)$/;
+      var SKIP = /^(SCRIPT|STYLE|HEAD|TITLE|NOSCRIPT|TEXTAREA|SVG)$/;
+      function rtl(c){ return (c>=0x590&&c<=0x8FF)||(c>=0xFB1D&&c<=0xFDFF)||(c>=0xFE70&&c<=0xFEFF); }
+      function letter(ch){ return ch.toLowerCase()!==ch.toUpperCase() || /\\p{L}/u.test(ch); }
+      var lines = [], cur = [];
+      function flush(){ if (cur.length) { lines.push(cur); cur = []; } }
+      function walk(node){
+        for (var c = node.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType === 3) { cur.push(c); continue; }
+          if (c.nodeType !== 1) continue;
+          var t = c.tagName.toUpperCase();
+          if (SKIP.test(t)) continue;
+          if (t === 'BR') { flush(); continue; }
+          if (BLOCK.test(t)) { flush(); walk(c); flush(); } else { walk(c); }
+        }
+      }
+      try {
+        walk(document.body); flush();
+        lines.forEach(function(nodes){
+          var first = null, last = null, r = 0, l = 0;
+          nodes.forEach(function(n){
+            for (var ch of n.data) {
+              if (!letter(ch)) continue;
+              var x = rtl(ch.codePointAt(0));
+              if (first === null) first = x;
+              last = x; if (x) r++; else l++;
+            }
+          });
+          if (first === null || first === last) return;
+          var want = (r * 2 >= l);
+          if (want === first) return;
+          nodes[0].data = (want ? '\\u200F' : '\\u200E') + nodes[0].data;
+        });
+      } catch (e) {}
+    })();
+    """
+
     func makeUIView(context: Context) -> LookupWebView {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link, .phoneNumber, .calendarEvent, .address]
@@ -197,6 +240,8 @@ struct HTMLMessageView: UIViewRepresentable {
           post();
         })();
         """
+        config.userContentController.addUserScript(
+            WKUserScript(source: Self.directionScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(
             WKUserScript(source: measure, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "height")

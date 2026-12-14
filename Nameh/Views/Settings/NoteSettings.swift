@@ -22,12 +22,12 @@ struct NoteSettingsView: View {
         @Bindable var s = settings
         Form {
             Section {
-                NoteStyleFields(style: style)
+                NoteStyleFields(style: style, isDefault: true)
                 NoteStylePreview(style: NoteStyle.defaults)
             } header: {
                 Text("Writing style")
             } footer: {
-                Text("Every note is written like this, unless you give a note a style of its own (••• › Note style).")
+                Text("Every note is written like this, in every language, unless you give a note a style of its own (••• › Note style). Automatic picks the best-looking font for each script.")
             }
             .listRowBackground(theme.surface)
 
@@ -73,14 +73,32 @@ struct NoteSettingsView: View {
 /// The pickers for a note style (Settings › Notes, and a note's own style).
 struct NoteStyleFields: View {
     @Binding var style: NoteStyle
+    /// Settings › Notes: the font every note starts with.
+    var isDefault = false
+
+    /// One font for every language. Automatic: the system font, with Vazirmatn for the letters of right-to-left
+    /// scripts, which reads best there.
+    private var fontChoice: Binding<String> {
+        Binding(get: {
+            style.font == .system && style.persianFont == .vazirmatn ? "auto" : style.font.rawValue
+        }, set: { value in
+            if value == "auto" {
+                style.font = .system
+                style.persianFont = .vazirmatn
+            } else if let font = ComposeFont(rawValue: value) {
+                style.font = font
+                style.persianFont = font
+            }
+        })
+    }
 
     var body: some View {
-        Picker(selection: $style.font) {
-            ForEach(ComposeFont.allCases) { Text($0.title).tag($0) }
-        } label: { Label("Font", systemImage: "textformat") }
-        Picker(selection: $style.persianFont) {
-            ForEach(ComposeFont.allCases) { Text($0.title).tag($0) }
-        } label: { Label("Font for Persian", systemImage: "character.textbox") }
+        Picker(selection: fontChoice) {
+            Text("Automatic").tag("auto")
+            ForEach(ComposeFont.allCases) { Text($0.title).tag($0.rawValue) }
+        } label: {
+            Label { Text(isDefault ? "Default font" : "Font") } icon: { Image(systemName: "textformat") }
+        }
         Picker(selection: $style.size) {
             ForEach(NoteStyle.sizes, id: \.self) { Text(verbatim: "\(Int($0))").tag($0) }
         } label: { Label("Size", systemImage: "textformat.size") }
@@ -93,7 +111,7 @@ struct NoteStyleFields: View {
     }
 }
 
-/// A few lines in the style, Persian and English.
+/// A few lines in the style, in the app's language.
 struct NoteStylePreview: View {
     let style: NoteStyle
     @Environment(\.theme) private var theme
@@ -104,10 +122,8 @@ struct NoteStylePreview: View {
 
     var body: some View {
         let spacing = max(0, (style.lineSpacing - 1) * style.size)
-        VStack(alignment: .leading, spacing: 6) {
-            line("این یک یادداشت است. نوشتن به فارسی و English در کنار هم.\nخط دوم یادداشت برای دیدن فاصله‌ی میان خطوط.", spacing)
-            line("This is a note, with a second line\nto show the space between lines.", spacing)
-        }
+        // In the app's language.
+        line(String(localized: "This is a note, with a second line\nto show the space between lines."), spacing)
         .foregroundStyle(theme.text)
         .padding(.vertical, 4)
     }

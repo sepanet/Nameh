@@ -172,6 +172,8 @@ struct ComposeView: View {
     @State private var draftTask: Task<Void, Never>?
     /// A copy is in Drafts on the server (saved here, or the e-mail came from there).
     @State private var inDrafts = false
+    /// Settings › Accounts says "Ask every time": which account sends this new e-mail.
+    @State private var choosingAccount = false
 
     enum Field { case to, cc, bcc, subject }
 
@@ -185,7 +187,11 @@ struct ComposeView: View {
     }
 
     private var account: MailAccount? {
-        accounts.first { $0.id == draft.accountID } ?? accounts.first
+        if let chosen = accounts.first(where: { $0.id == draft.accountID }) { return chosen }
+        // A new e-mail: the account chosen in Settings › Accounts.
+        if let id = UUID(uuidString: settings.data.defaultSendAccount),
+           let preferred = accounts.first(where: { $0.id == id }) { return preferred }
+        return accounts.first
     }
 
     /// True while the user has not written anything of their own yet.
@@ -403,6 +409,16 @@ struct ComposeView: View {
                 }
             }
             .onAppear {
+                if draft.accountID == nil, settings.data.defaultSendAccount == "ask", accounts.count > 1 {
+                    choosingAccount = true
+                }
+            }
+            .confirmationDialog("Send from which account?", isPresented: $choosingAccount, titleVisibility: .visible) {
+                ForEach(accounts) { a in
+                    Button(a.email) { chooseAccount(a.id) }
+                }
+            }
+            .onAppear {
                 // New messages, replies and forwards get the signature; drafts being continued already have theirs.
                 if !draft.restored, let signature = automaticSignature,
                    draft.quoted == nil ? draft.body.isEmpty : settings.data.signatureInReplies {
@@ -441,7 +457,7 @@ struct ComposeView: View {
         VStack(spacing: 0) {
             if accounts.count > 1 {
                 addressRow("From") {
-                    Picker("From", selection: Binding(get: { account?.id }, set: { draft.accountID = $0 })) {
+                    Picker("From", selection: Binding(get: { account?.id }, set: { if let id = $0 { chooseAccount(id) } })) {
                         ForEach(accounts) { Text(verbatim: $0.email).tag(Optional($0.id)) }
                     }
                     .labelsHidden()
@@ -700,6 +716,13 @@ struct ComposeView: View {
     // MARK: Signatures
 
     /// The account's own signature, or the default one from the library.
+    /// Another sender: an automatic signature follows the account.
+    private func chooseAccount(_ id: UUID) {
+        let hadSignature = insertedSignature != nil
+        draft.accountID = id
+        if hadSignature, !draft.restored { insertSignature(automaticSignature) }
+    }
+
     private var automaticSignature: NSAttributedString? {
         if let own = account?.signature.trimmed, !own.isEmpty { return plainSignature(own) }
         if let id = settings.data.defaultSignatureID, let sig = settings.data.signatures.first(where: { $0.id == id }),

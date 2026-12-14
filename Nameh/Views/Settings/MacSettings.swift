@@ -38,7 +38,7 @@ struct MacSettingsScreen: View {
 }
 
 enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
-    case general, accounts, contacts
+    case general, accounts, contacts, calendar
     case tasks, notes, reports
     case themes, reading, buttons, mailList
     case signatures, tags, undo
@@ -56,7 +56,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     }
 
     static let groups: [Group] = [
-        Group(title: "General", topics: [.general, .accounts, .contacts]),
+        Group(title: "General", topics: [.general, .accounts, .contacts, .calendar]),
         Group(title: "Tasks & Reports", topics: [.tasks, .notes, .reports]),
         Group(title: "Appearance & reading", topics: [.themes, .reading, .buttons, .mailList]),
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
@@ -71,6 +71,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .general: "General"
         case .accounts: "Accounts"
         case .contacts: "Contacts"
+        case .calendar: "Calendar"
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .themes: "Themes"
@@ -103,6 +104,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .general: "gearshape"
         case .accounts: "person.crop.circle"
         case .contacts: "person.2"
+        case .calendar: "calendar"
         case .tasks: "checklist"
         case .notes: "note.text"
         case .themes: "paintpalette"
@@ -136,6 +138,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .general: MacGeneralSettingsView()
         case .accounts: AccountsSettingsView()
         case .contacts: ContactSettingsView()
+        case .calendar: CalendarSettingsView()
         case .tasks: TaskSettingsView()
         case .notes: NoteSettingsView()
         case .themes: ThemeSettingsView()
@@ -228,11 +231,6 @@ struct MacToolbarSettingsView: View {
             .listRowBackground(theme.surface)
 
             Section {
-                Picker(selection: $s.data.macBandColor) {
-                    ForEach(MacBandColor.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    Label("Top bar colour", systemImage: "paintpalette")
-                }
                 Picker(selection: $style) {
                     ForEach(DetailStyle.allCases) { Text($0.title).tag($0) }
                 } label: {
@@ -240,7 +238,7 @@ struct MacToolbarSettingsView: View {
                 }
                 .onChange(of: style) { _, new in MacChrome.style = new }
             } footer: {
-                Text("The band at the top of the window holds the search over everything (⌘K). A right click on the row of buttons changes what they show.")
+                Text("A right click on the row of buttons changes what they show. The colour of the top bar is in Settings › Themes.")
             }
             .listRowBackground(theme.surface)
 

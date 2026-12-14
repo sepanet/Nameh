@@ -195,8 +195,15 @@ struct MailboxSidebar: View {
     var body: some View {
         List(selection: $selection) {
             Section {
-                Label("All Inboxes", systemImage: "tray.2").tag(MailboxSelection.allInboxes)
-                Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
+                if shows("allInboxes") {
+                    Label("All Inboxes", systemImage: "tray.2").tag(MailboxSelection.allInboxes)
+                        .contextMenu { removeButton { setShown("allInboxes", false) } }
+                }
+                if shows("flagged") {
+                    Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
+                        .contextMenu { removeButton { setShown("flagged", false) } }
+                }
+                ForEach(favorites, id: \.key) { fav in favoriteRow(fav.box, account: fav.account, key: fav.key) }
                 if !Outbox.shared.waiting.isEmpty {
                     // E-mails waiting to be sent (they could not go out yet).
                     Button { NotificationRouter.shared.showOutbox = true } label: {
@@ -214,6 +221,26 @@ struct MailboxSidebar: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(theme.text)
+                }
+            } header: {
+                HStack {
+                    Text("Favourites")
+                    Spacer()
+                    Menu {
+                        Toggle("All Inboxes", isOn: Binding(get: { shows("allInboxes") }, set: { setShown("allInboxes", $0) }))
+                        Toggle("Flagged", isOn: Binding(get: { shows("flagged") }, set: { setShown("flagged", $0) }))
+                        if !settings.data.sidebarFavorites.isEmpty {
+                            Divider()
+                            Button("Remove all folders from Favourites") { settings.data.sidebarFavorites = [] }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").foregroundStyle(theme.secondaryText)
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.borderless)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(Text("Edit Favourites"))
                 }
             }
             .listRowBackground(Platform.isMac ? nil : theme.surface)
@@ -311,8 +338,13 @@ struct MailboxSidebar: View {
         .macSidebarList(theme)
         .navigationTitle("Mailboxes")
         .toolbar {
-            Button { addingAccount = true } label: { Image(systemName: "person.crop.circle.badge.plus") }
-                .accessibilityLabel(Text("Add account"))
+            // The Mac adds accounts in Settings › Accounts only.
+            if !Platform.isMac {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { addingAccount = true } label: { Image(systemName: "person.crop.circle.badge.plus") }
+                        .accessibilityLabel(Text("Add account"))
+                }
+            }
         }
         .refreshable { await mail.refreshAll() }
         .sheet(isPresented: $addingAccount) {
@@ -349,6 +381,14 @@ struct MailboxSidebar: View {
         }
         .tag(MailboxSelection.mailbox(account: account.id, id: box.id, role: box.role))
         .contextMenu {
+            let key = Self.favoriteKey(account.id, box.id)
+            if settings.data.sidebarFavorites.contains(key) {
+                removeButton { settings.data.sidebarFavorites.removeAll { $0 == key } }
+            } else {
+                Button { settings.data.sidebarFavorites.append(key) } label: {
+                    Label("Add to Favourites", systemImage: "star")
+                }
+            }
             if !settings.isHidden(account: account.id) {
                 Button {
                     settings.setHidden(account: account.id, mailbox: box.id, !hidden)
@@ -358,6 +398,53 @@ struct MailboxSidebar: View {
                 }
             }
         }
+    }
+
+    // MARK: Favourites
+
+    private func shows(_ smart: String) -> Bool { !settings.data.sidebarHiddenSmart.contains(smart) }
+
+    private func setShown(_ smart: String, _ on: Bool) {
+        settings.data.sidebarHiddenSmart.removeAll { $0 == smart }
+        if !on { settings.data.sidebarHiddenSmart.append(smart) }
+    }
+
+    static func favoriteKey(_ account: UUID, _ box: String) -> String { account.uuidString + "|" + box }
+
+    /// The folders in Favourites that exist (folders of a removed account, or not loaded yet, are left out).
+    private var favorites: [(key: String, account: MailAccount, box: RemoteMailbox)] {
+        settings.data.sidebarFavorites.compactMap { key in
+            guard let bar = key.firstIndex(of: "|"), let id = UUID(uuidString: String(key[..<bar])),
+                  let account = accounts.first(where: { $0.id == id }) else { return nil }
+            let boxID = String(key[key.index(after: bar)...])
+            guard let box = mail.mailboxes[id]?.first(where: { $0.id == boxID }) else { return nil }
+            return (key, account, box)
+        }
+    }
+
+    private func favoriteRow(_ box: RemoteMailbox, account: MailAccount, key: String) -> some View {
+        HStack {
+            Label {
+                HStack(spacing: 5) {
+                    box.title
+                    if accounts.count > 1 {
+                        Circle().fill(Color(hex: account.colorHex)).frame(width: 6, height: 6)
+                    }
+                }
+            } icon: { Image(systemName: box.role.symbol) }
+            Spacer()
+            if box.unread > 0 {
+                Text(box.unread, format: .number)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(theme.secondaryText)
+            }
+        }
+        .tag(MailboxSelection.mailbox(account: account.id, id: box.id, role: box.role))
+        .contextMenu { removeButton { settings.data.sidebarFavorites.removeAll { $0 == key } } }
+    }
+
+    private func removeButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label("Remove from Favourites", systemImage: "star.slash") }
     }
 
     private static let tagsSectionID = UUID(uuidString: "00000000-0000-0000-0000-000000007A65")!
@@ -1598,13 +1685,14 @@ private struct SystemMailSearch: ViewModifier {
     @Binding var search: String
     @Binding var history: [String]
     @Environment(\.theme) private var theme
+    @State private var active = false
 
     func body(content: Content) -> some View {
         if Platform.isMac {
             content
         } else {
             content
-                .searchable(text: $search, prompt: Text("Search mail"))
+                .searchableWithCancel(text: $search, isPresented: $active, prompt: Text("Search mail"))
                 .searchSuggestions {
                     if search.isEmpty && !history.isEmpty {
                         Section {

@@ -19,7 +19,6 @@ extension Theme {
     func band(_ choice: MacBandColor) -> Color {
         switch choice {
         case .accent: accent
-        case .blue: Color(red: 0.06, green: 0.42, blue: 0.74)
         case .graphite: Color(red: 0.23, green: 0.25, blue: 0.28)
         case .plain: frame
         }

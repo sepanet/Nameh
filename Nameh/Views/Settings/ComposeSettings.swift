@@ -320,6 +320,14 @@ struct MailListSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
 
+    /// A combined mailbox at the top of the folder list (a folder joins Favourites from its menu, by holding or a right click).
+    private func smart(_ key: String) -> Binding<Bool> {
+        Binding(get: { !settings.data.sidebarHiddenSmart.contains(key) }, set: { on in
+            settings.data.sidebarHiddenSmart.removeAll { $0 == key }
+            if !on { settings.data.sidebarHiddenSmart.append(key) }
+        })
+    }
+
     var body: some View {
         @Bindable var s = settings
         Form {
@@ -329,6 +337,8 @@ struct MailListSettingsView: View {
                 }
                 Toggle("Show tags on each e-mail", isOn: $s.data.showTagsInList)
                 Toggle("Show tags in the folder list", isOn: $s.data.showTagsInSidebar)
+                Toggle("All Inboxes in Favourites", isOn: smart("allInboxes"))
+                Toggle("Flagged in Favourites", isOn: smart("flagged"))
                 Picker("Preview", selection: $s.data.listPreviewLines) {
                     Text("None").tag(0)
                     Text("1 line").tag(1)

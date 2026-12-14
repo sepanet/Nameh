@@ -964,7 +964,7 @@ struct TasksScreen: View {
             .listStyle(.sidebar)
             .themedList(theme)
             .scrollDismissesKeyboard(.interactively)
-            .searchable(text: $query, isPresented: $searching, prompt: Text("Search tasks"))
+            .searchableWithCancel(text: $query, isPresented: $searching, prompt: Text("Search tasks"))
             .workFloatingBar(show: settings.data.showTasksBar && !editMode.isEditing && !searching,
                              items: settings.data.tasksBar.compactMap(TaskBarAction.init(rawValue:))
                                 .filter { $0 != .suggest || settings.data.aiInTasks }

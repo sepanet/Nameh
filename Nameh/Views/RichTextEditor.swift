@@ -576,12 +576,11 @@ final class RichTextController {
         return rtlBlock && u.properties.isAlphabetic
     }
 
-    /// The direction of the first letter (digits and signs do not count); nil when there is none.
+    /// The direction of a paragraph from its letters (digits and signs do not count): one English word at the start
+    /// of a Persian sentence keeps it right to left. nil when there is no letter.
     nonisolated static func writingDirection(of text: String) -> NSWritingDirection? {
-        for u in text.unicodeScalars where u.properties.isAlphabetic {
-            return isRTLLetter(u) ? .rightToLeft : .leftToRight
-        }
-        return nil
+        guard let rtl = String.paragraphDirection(text) else { return nil }
+        return rtl ? .rightToLeft : .leftToRight
     }
 
     /// The whole text with formatting and pictures, for saving.
@@ -710,7 +709,8 @@ final class RichTextController {
                     inner += Self.span(ns.substring(with: range), attrs, defaultFont: defaultFont)
                 }
             }
-            let dir = s.string.isEmpty ? "auto" : "auto"
+            // Each paragraph says its own direction, so no recipient's program lays it out by its first word.
+            let dir = content.length > 0 ? ns.substring(with: content).htmlDirection : "auto"
             html += "<div dir=\"\(dir)\"\(align.isEmpty ? "" : " style=\"\(align.trimmed)\"")>\(inner.isEmpty ? "<br>" : inner)</div>\n"
             if lineRange.length == 0 || NSMaxRange(lineRange) >= ns.length { break }
             location = NSMaxRange(lineRange)

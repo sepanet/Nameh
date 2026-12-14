@@ -11,6 +11,7 @@ struct ContactsScreen: View {
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
     @State private var search = ""
+    @State private var searchActive = false
     @State private var showSettings = false
     @State private var refreshing = false
 
@@ -86,7 +87,7 @@ struct ContactsScreen: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
-            .searchable(text: $search, prompt: Text("Search contacts"))
+            .searchableWithCancel(text: $search, isPresented: $searchActive, prompt: Text("Search contacts"))
             .navigationTitle("Contacts")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: ContactBook.Person.self) { ContactDetailView(person: $0) }

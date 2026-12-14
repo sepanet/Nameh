@@ -88,6 +88,7 @@ struct NotesScreen: View {
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
     @State private var search = ""
+    @State private var searchActive = false
     @State private var opened: Note?
     @State private var showTrash = false
     @State private var showAI = false
@@ -158,7 +159,7 @@ struct NotesScreen: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
-            .searchable(text: $search, prompt: Text("Search notes"))
+            .searchableWithCancel(text: $search, isPresented: $searchActive, prompt: Text("Search notes"))
             .navigationTitle(folder.isEmpty ? String(localized: "Notes") : folder)
             .navigationBarTitleDisplayMode(.inline)
             .sectionSwitcher(section)

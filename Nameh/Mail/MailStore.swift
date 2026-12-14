@@ -684,9 +684,21 @@ final class MailStore {
         try await provider.saveSentCopy(message)
     }
 
+    /// Account and Message-ID of the drafts being uploaded right now.
+    @ObservationIgnored private var draftsBeingSaved: Set<String> = []
+
     /// Saves the e-mail in the account's Drafts folder. An earlier copy of the same e-mail (same Message-ID) is
     /// removed once the new one is there, so saving again replaces it instead of adding another draft.
     func saveDraft(_ message: OutgoingMessage, accountID: UUID) async throws {
+        // Two saves of the same e-mail at once (closing the Mac window both leaves the scene and closes the composer)
+        // would each upload a copy before seeing the other's. They wait for each other, so the later one replaces
+        // the earlier.
+        let key = message.messageID.map { "\(accountID.uuidString) \($0)" }
+        if let key {
+            while draftsBeingSaved.contains(key) { try? await Task.sleep(for: .milliseconds(150)) }
+            draftsBeingSaved.insert(key)
+        }
+        defer { if let key { draftsBeingSaved.remove(key) } }
         guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
         if mailboxes[accountID] == nil { await refresh(accountID: accountID) }
         let drafts = mailboxes[accountID]?.first { $0.role == .drafts }

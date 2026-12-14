@@ -29,15 +29,43 @@ extension Color {
 // MARK: - Text direction & language
 
 extension String {
-    /// Direction of the first strong character – the same rule as CSS `unicode-bidi: plaintext`.
-    var isRTL: Bool {
-        for scalar in unicodeScalars where scalar.properties.isAlphabetic {
-            let v = scalar.value
-            return (0x0590...0x08FF).contains(v) || (0xFB1D...0xFDFF).contains(v)
-                || (0xFE70...0xFEFF).contains(v) || (0x10800...0x10FFF).contains(v)
-                || (0x1E800...0x1EFFF).contains(v)
+    /// Whether the text should run right to left. When its first and last letters agree, they decide; when they
+    /// differ (a Persian sentence that starts with an English name, an English one that ends with a Persian word),
+    /// the script with clearly more letters does, so one foreign word at either end never turns a paragraph around.
+    var isRTL: Bool { Self.paragraphDirection(self) ?? false }
+
+    /// "rtl" or "ltr" for an HTML `dir` attribute; "auto" when the text has no letters.
+    var htmlDirection: String {
+        guard let rtl = Self.paragraphDirection(self) else { return "auto" }
+        return rtl ? "rtl" : "ltr"
+    }
+
+    static func isRTLScalar(_ scalar: Unicode.Scalar) -> Bool {
+        let v = scalar.value
+        return (0x0590...0x08FF).contains(v) || (0xFB1D...0xFDFF).contains(v)
+            || (0xFE70...0xFEFF).contains(v) || (0x10800...0x10FFF).contains(v)
+            || (0x1E800...0x1EFFF).contains(v)
+    }
+
+    /// true: right to left, false: left to right, nil: no letters at all.
+    static func paragraphDirection(_ text: String) -> Bool? {
+        var first: Bool?
+        var rtl = 0, ltr = 0
+        // Long texts: counting the first few thousand letters is plenty.
+        for scalar in text.unicodeScalars.prefix(4000) where scalar.properties.isAlphabetic {
+            let r = isRTLScalar(scalar)
+            if first == nil { first = r }
+            if r { rtl += 1 } else { ltr += 1 }
         }
-        return false
+        guard let first else { return nil }
+        var last = first
+        for scalar in text.unicodeScalars.reversed() where scalar.properties.isAlphabetic {
+            last = isRTLScalar(scalar)
+            break
+        }
+        if first == last { return first }
+        // Persian words are written with fewer letters than English ones, so they count double.
+        return rtl * 2 >= ltr
     }
 
     /// Wraps the string in Unicode LTR isolates so e-mail addresses never get scrambled inside RTL text.

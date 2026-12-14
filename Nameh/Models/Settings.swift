@@ -91,12 +91,12 @@ enum DetailStyle: String, Codable, CaseIterable, Identifiable {
 
 /// Mac: the colour of the band at the top of the main window (with the search over everything).
 enum MacBandColor: String, Codable, CaseIterable, Identifiable {
-    case accent, blue, graphite, plain
+    // "blue" (until 15.0) was the theme colour of the default theme; it reads as the theme colour now.
+    case accent, graphite, plain
     var id: String { rawValue }
     var title: LocalizedStringKey {
         switch self {
         case .accent: "Theme colour"
-        case .blue: "Blue"
         case .graphite: "Graphite"
         case .plain: "Like the window"
         }
@@ -510,6 +510,14 @@ struct SettingsData: Codable, Equatable {
     var noteLockCheck = ""
     /// Open locked notes with Face ID or Touch ID on this device.
     var noteLockBiometrics = true
+    /// New e-mails are sent from this account (its ID); "ask" asks every time; empty: the first account.
+    var defaultSendAccount = ""
+    /// Accepted invitations go into this calendar (EventKit identifier); empty: asks every time.
+    var invitationCalendarID = ""
+    /// Folder list: the combined mailboxes taken out of Favourites ("allInboxes", "flagged").
+    var sidebarHiddenSmart: [String] = []
+    /// Folder list: folders put into Favourites, as "account ID|folder ID", in the user's order.
+    var sidebarFavorites: [String] = []
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -640,6 +648,10 @@ extension SettingsData {
         d.noteLockSalt = c.value(.noteLockSalt) ?? d.noteLockSalt
         d.noteLockCheck = c.value(.noteLockCheck) ?? d.noteLockCheck
         d.noteLockBiometrics = c.value(.noteLockBiometrics) ?? d.noteLockBiometrics
+        d.defaultSendAccount = c.value(.defaultSendAccount) ?? d.defaultSendAccount
+        d.invitationCalendarID = c.value(.invitationCalendarID) ?? d.invitationCalendarID
+        d.sidebarHiddenSmart = c.value(.sidebarHiddenSmart) ?? d.sidebarHiddenSmart
+        d.sidebarFavorites = c.value(.sidebarFavorites) ?? d.sidebarFavorites
         d.hiddenContactSources = c.value(.hiddenContactSources) ?? d.hiddenContactSources
         d.contactsInRail = c.value(.contactsInRail) ?? d.contactsInRail
         // Contacts came in 15.0: it joins the side rail once, after the calendar (it can be taken out again).

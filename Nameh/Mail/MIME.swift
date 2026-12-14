@@ -406,10 +406,11 @@ enum MIMEBuilder {
         return leaf("\(p.mimeType); name=\"\(name)\"", encoded, extra: extra)
     }
 
-    /// Each paragraph gets dir="auto" so mixed Persian/English mail is laid out correctly by recipients.
+    /// Each paragraph says its own direction so mixed Persian/English mail is laid out correctly by recipients
+    /// (a Persian line that starts with an English word stays right to left).
     static func autoDirectionHTML(_ text: String) -> String {
         let paragraphs = text.components(separatedBy: "\n").map { line -> String in
-            line.trimmed.isEmpty ? "<div><br></div>" : "<div dir=\"auto\">\(line.htmlEscaped)</div>"
+            line.trimmed.isEmpty ? "<div><br></div>" : "<div dir=\"\(line.htmlDirection)\">\(line.htmlEscaped)</div>"
         }
         let rtl = text.isRTL
         return """

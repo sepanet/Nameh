@@ -73,22 +73,40 @@ struct AIMemoryView: View {
                     Text("Nothing remembered yet.").foregroundStyle(theme.secondaryText)
                 }
                 ForEach(memory.items) { item in
-                    Button { editing = item } label: {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: item.pinned ? "pin.fill" : "sparkle")
-                                .font(.caption)
-                                .foregroundStyle(item.pinned ? theme.accent : theme.secondaryText)
-                                .padding(.top, 3)
-                            BidiText(item.text).font(.callout).foregroundStyle(theme.text)
+                    HStack(alignment: .top, spacing: 8) {
+                        Button { editing = item } label: {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: item.pinned ? "pin.fill" : "sparkle")
+                                    .font(.caption)
+                                    .foregroundStyle(item.pinned ? theme.accent : theme.secondaryText)
+                                    .padding(.top, 3)
+                                BidiText(item.text).font(.callout).foregroundStyle(theme.text)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if Platform.isMac {
+                            // A mouse cannot swipe.
+                            Button(role: .destructive) { memory.remove([item.id]) } label: {
+                                Image(systemName: "trash").foregroundStyle(theme.secondaryText)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(Text("Delete"))
                         }
                     }
-                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button { editing = item } label: { Label("Edit", systemImage: "pencil") }
+                        Button(role: .destructive) { memory.remove([item.id]) } label: { Label("Delete", systemImage: "trash") }
+                    }
                 }
                 .onDelete { offsets in memory.remove(offsets.map { memory.items[$0].id }) }
             } header: {
                 Text("What the AI remembers (\(memory.items.count))")
             } footer: {
-                Text("Tap to edit, swipe to delete. Items you write or edit are pinned and the AI never changes them.")
+                Text(Platform.isMac
+                     ? "Click to edit; the bin or a right click deletes. Items you write or edit are pinned and the AI never changes them."
+                     : "Tap to edit, swipe to delete. Items you write or edit are pinned and the AI never changes them.")
             }
             .listRowBackground(theme.surface)
 
@@ -122,6 +140,13 @@ private struct MemoryItemEditor: View {
                     .lineLimit(3...10)
                     .environment(\.layoutDirection, item.text.isRTL ? .rightToLeft : .leftToRight)
                     .listRowBackground(theme.surface)
+                Section {
+                    Button("Delete", role: .destructive) {
+                        MemoryService.shared.remove([item.id])
+                        dismiss()
+                    }
+                }
+                .listRowBackground(theme.surface)
             }
             .themedList(theme)
             .navigationTitle("Edit memory")

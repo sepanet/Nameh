@@ -552,3 +552,32 @@ struct GoneMessageView: View {
         }
     }
 }
+
+// MARK: - Search with Cancel
+
+extension View {
+    /// The system search field, with a visible Cancel while a search is going on (iPhone and iPad). Since iOS 26 the
+    /// system shows only a small close mark there, which is easy to miss.
+    func searchableWithCancel(text: Binding<String>, isPresented: Binding<Bool>, prompt: Text) -> some View {
+        searchable(text: text, isPresented: isPresented, prompt: prompt)
+            .modifier(SearchCancelButton(text: text, isPresented: isPresented))
+    }
+}
+
+private struct SearchCancelButton: ViewModifier {
+    @Binding var text: String
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if !Platform.isMac && (isPresented || !text.isEmpty) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Cancel") {
+                        text = ""
+                        isPresented = false
+                    }
+                }
+            }
+        }
+    }
+}

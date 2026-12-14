@@ -16,6 +16,10 @@ struct InvitationCard: View {
     @State private var conflicts: [String]?
     @State private var showAll = false
     @State private var inCalendar = false
+    /// "Ask every time" (Settings › Calendar): the calendars to choose from, and the answer waiting for the choice.
+    @State private var calendarChoices: [InvitationStore.CalendarTarget] = []
+    @State private var choosingCalendar = false
+    @State private var waiting: (answer: Invitation.Answer, send: Bool)?
 
     private var accountAddresses: [String] {
         guard let a = mail.account(message.accountID) else { return message.toAddresses }
@@ -62,6 +66,17 @@ struct InvitationCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.accent.opacity(0.25)))
+        .confirmationDialog("Which calendar should it go into?", isPresented: $choosingCalendar, titleVisibility: .visible) {
+            ForEach(calendarChoices) { target in
+                Button(target.label) {
+                    if let w = waiting { perform(w.answer, send: w.send, target: target.id) }
+                    waiting = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { waiting = nil }
+        } message: {
+            Text("A calendar for every invitation can be chosen in Settings › Calendar.")
+        }
         .task(id: invitation.uid) {
             answer = InvitationStore.answer(for: invitation)
             inCalendar = InvitationStore.isInCalendar(invitation, calendar: calendar)
@@ -205,13 +220,32 @@ struct InvitationCard: View {
         }
     }
 
+    /// Accepting puts the meeting into the calendar chosen in Settings › Calendar, or asks which one.
     private func respond(_ a: Invitation.Answer, send: Bool) {
+        guard a != .declined, !inCalendar else { return perform(a, send: send, target: nil) }
+        Task {
+            if !calendar.eventsAccess { await calendar.requestAccess() }
+            let choices = InvitationStore.targets(calendar: calendar)
+            let saved = settings.data.invitationCalendarID
+            if !saved.isEmpty, choices.contains(where: { $0.id == saved }) {
+                perform(a, send: send, target: saved)
+            } else if choices.count > 1 {
+                calendarChoices = choices
+                waiting = (a, send)
+                choosingCalendar = true
+            } else {
+                perform(a, send: send, target: choices.first?.id)
+            }
+        }
+    }
+
+    private func perform(_ a: Invitation.Answer, send: Bool, target: String?) {
         working = true
         errorText = nil
         Task {
             do {
                 try await InvitationStore.respond(invitation, answer: a, sendReply: send && invitation.organizer != nil,
-                                                  message: message, mail: mail, calendar: calendar)
+                                                  message: message, mail: mail, calendar: calendar, target: target)
                 withAnimation { answer = a }
                 inCalendar = InvitationStore.isInCalendar(invitation, calendar: calendar)
             } catch {

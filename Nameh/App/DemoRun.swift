@@ -253,9 +253,9 @@ extension DemoRun {
         await step("13c-mail-fa", wait: 4)
         center.send(.goReports)
         await step("13d-reports-fa")
-        settings.data.macBandColor = .blue
+        settings.data.macBandColor = .graphite
         center.send(.goMail)
-        await step("13e-mail-fa-blue")
+        await step("13e-mail-fa-graphite")
         settings.data.macBandColor = .accent
         settings.data.appLanguage = .system
         try? await Task.sleep(for: .seconds(2))

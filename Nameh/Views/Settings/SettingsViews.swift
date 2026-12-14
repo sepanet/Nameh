@@ -23,6 +23,9 @@ struct SettingsScreen: View {
                     NavigationLink { ContactSettingsView() } label: {
                         Label("Contacts", systemImage: "person.2")
                     }
+                    NavigationLink { CalendarSettingsView() } label: {
+                        Label("Calendar", systemImage: "calendar")
+                    }
                 }
                 .listRowBackground(theme.surface)
 
