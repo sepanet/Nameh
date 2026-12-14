@@ -23,7 +23,7 @@ struct DavAccount: Codable, Identifiable, Equatable, Hashable {
         }
         func server(_ service: Service) -> String {
             let service: Service = service == .tasks ? .calendar : service
-            switch (self, service) {
+            return switch (self, service) {
             case (.google, .calendar): "https://apidata.googleusercontent.com/caldav/v2/"
             case (.google, .contacts): "https://www.googleapis.com/.well-known/carddav"
             case (.yahoo, .calendar): "https://caldav.calendar.yahoo.com"
