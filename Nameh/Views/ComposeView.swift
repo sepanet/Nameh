@@ -188,7 +188,7 @@ struct ComposeView: View {
     }
 
     var body: some View {
-        composer.countsAsComposer()
+        keepingWhatIsWritten(composer.countsAsComposer())
             .onDisappear {
                 // Closed without a decision (e.g. the Mac window was closed): what was kept stays in the outbox.
                 if !handedOff { keepNow(); Outbox.shared.composerClosed(keptID) }
@@ -198,6 +198,18 @@ struct ComposeView: View {
     /// Closes the sheet, or the window on the Mac.
     private func close() {
         if let closeComposer { closeComposer() } else { dismiss() }
+    }
+
+    /// Kept on the device while writing, and at once when the app goes to the background.
+    private func keepingWhatIsWritten<V: View>(_ view: V) -> some View {
+        view
+            .onChange(of: draft.to) { keepSoon() }
+            .onChange(of: draft.cc) { keepSoon() }
+            .onChange(of: draft.bcc) { keepSoon() }
+            .onChange(of: draft.subject) { keepSoon() }
+            .onChange(of: attachments.count) { keepSoon() }
+            .onChange(of: quoteRemoved) { keepSoon() }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { keepNow() } }
     }
 
     /// Something of the user's own is in it (a reply's prefilled address and quote alone are not worth keeping).
@@ -360,14 +372,6 @@ struct ComposeView: View {
                 }
             }
             .onChange(of: editor.revision) { draftSaved = false; keepSoon() }
-            // Kept on the device while writing, and at once when the app goes to the background.
-            .onChange(of: draft.to) { keepSoon() }
-            .onChange(of: draft.cc) { keepSoon() }
-            .onChange(of: draft.bcc) { keepSoon() }
-            .onChange(of: draft.subject) { keepSoon() }
-            .onChange(of: attachments.count) { keepSoon() }
-            .onChange(of: quoteRemoved) { keepSoon() }
-            .onChange(of: scenePhase) { _, phase in if phase != .active { keepNow() } }
             // Files dropped on the text itself are attached too (pictures still go into the text).
             .onAppear {
                 editor.onDropFiles = { providers in
