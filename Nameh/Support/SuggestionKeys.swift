@@ -37,6 +37,8 @@ final class SuggestionKeysView: UIView {
     var onKey: ((SuggestionKey) -> Void)?
     /// The list whose keys are on: the one shown last.
     fileprivate static weak var current: SuggestionKeysView?
+    /// Every list whose keys are on, in every window.
+    fileprivate static let active = NSHashTable<SuggestionKeysView>.weakObjects()
     private weak var host: UIViewController?
     private var commands: [UIKeyCommand] = []
     private var wanted: [SuggestionKey] = []
@@ -71,6 +73,7 @@ final class SuggestionKeysView: UIView {
 
     private func install() {
         Self.current = self
+        Self.active.add(self)
         if let host { Self.owners.setObject(self, forKey: host) }
         guard commands.isEmpty, window != nil, let vc = nearestViewController() else { return }
         commands = wanted.map { key in
@@ -92,6 +95,7 @@ final class SuggestionKeysView: UIView {
 
     private func uninstall() {
         if Self.current === self { Self.current = nil }
+        Self.active.remove(self)
         if let host, Self.owners.object(forKey: host) === self { Self.owners.removeObject(forKey: host) }
         if let host { commands.forEach(host.removeKeyCommand) }
         commands = []
@@ -119,7 +123,14 @@ final class SuggestionKeysView: UIView {
 }
 
 extension UIViewController {
+    /// The key goes to the list of the window it was pressed in. The first view controller on the way from the text
+    /// field gets it, which need not be the one the list put its keys on.
     @objc func namehSuggestionKey(_ sender: UIKeyCommand) {
-        (SuggestionKeysView.owners.object(forKey: self) ?? SuggestionKeysView.current)?.handle(sender.input)
+        let window = viewIfLoaded?.window
+        let inWindow = SuggestionKeysView.active.allObjects.filter { $0.window != nil && $0.window === window }
+        let target = SuggestionKeysView.owners.object(forKey: self)
+            ?? (inWindow.contains { $0 === SuggestionKeysView.current } ? SuggestionKeysView.current : inWindow.last)
+            ?? SuggestionKeysView.current
+        target?.handle(sender.input)
     }
 }

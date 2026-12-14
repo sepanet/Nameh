@@ -201,16 +201,21 @@ struct AddressField: View {
         return parts.joined(separator: ", ") + ", "
     }
 
-    /// Return in the field itself (when the key did not reach the list first): the first suggestion is taken.
-    /// False when there is nothing to take (Return then does what it always does).
+    /// The address the arrow keys are on in the list shown now (Return in the field takes it).
+    static var marked: String?
+
+    /// Return in the field itself (when the key did not reach the list first): the marked suggestion, or the first,
+    /// is taken. False when there is nothing to take (Return then does what it always does).
     static func takeFirstSuggestion(_ text: Binding<String>) -> Bool {
         let token = text.wrappedValue.components(separatedBy: CharacterSet(charactersIn: ",;")).last?.trimmed ?? ""
         guard !token.isEmpty else { return false }
         let already = Set(text.wrappedValue.lowercased().components(separatedBy: CharacterSet(charactersIn: ",; <>")))
-        guard let first = ContactBook.shared.search(token).first(where: {
+        let list = ContactBook.shared.search(token).filter {
             !already.contains($0.email.lowercased()) || $0.email.lowercased() == token.lowercased()
-        }) else { return false }
-        text.wrappedValue = picking(first, in: text.wrappedValue)
+        }
+        guard let chosen = list.first(where: { $0.email == marked }) ?? list.first else { return false }
+        text.wrappedValue = picking(chosen, in: text.wrappedValue)
+        marked = nil
         return true
     }
 
@@ -245,13 +250,22 @@ struct AddressField: View {
             // With a keyboard: ↑ ↓ move through the suggestions, Return puts the marked one into the field.
             .background(SuggestionKeys(active: focused) { key in
                 switch key {
-                case .up: highlighted = current > 0 ? current - 1 : list.count - 1
-                case .down: highlighted = current < list.count - 1 ? current + 1 : 0
-                case .enter: pick(list[current]); highlighted = 0
+                case .up:
+                    let next = current > 0 ? current - 1 : list.count - 1
+                    highlighted = next
+                    Self.marked = list[next].email
+                case .down:
+                    let next = current < list.count - 1 ? current + 1 : 0
+                    highlighted = next
+                    Self.marked = list[next].email
+                case .enter:
+                    pick(list[current])
+                    highlighted = 0
+                    Self.marked = nil
                 case .escape: break
                 }
             })
-            .onChange(of: currentToken) { highlighted = 0 }
+            .onChange(of: currentToken) { highlighted = 0; Self.marked = nil }
         }
     }
 }

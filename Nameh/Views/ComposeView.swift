@@ -337,11 +337,7 @@ struct ComposeView: View {
                         FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showFiles = true }) {
                             if settings.data.aiInMail { aiMenu }
                             signatureMenu
-                            if settings.data.dictationEnabled {
-                                DictationInsertButton(size: 17) { spoken in
-                                    editor.insertAtCursor((editor.plainText.isEmpty || editor.plainText.hasSuffix("\n") || editor.plainText.hasSuffix(" ") ? "" : " ") + spoken)
-                                }
-                            }
+                            if settings.data.dictationEnabled { DictationLiveButton(size: 17, editor: editor) }
                         }
                     } else {
                         bottomBar
@@ -875,7 +871,10 @@ struct ComposeView: View {
             .focused($focus, equals: field)
             .environment(\.layoutDirection, .leftToRight)
             // Return with a suggestion under the field puts it in (also when the key did not reach the list first).
-            .onSubmit { if AddressField.takeFirstSuggestion(text) { focus = field } }
+            // A moment later: the field writes its own text back as Return ends its editing, which would undo it.
+            .onSubmit {
+                DispatchQueue.main.async { if AddressField.takeFirstSuggestion(text) { focus = field } }
+            }
     }
 
     // MARK: AI

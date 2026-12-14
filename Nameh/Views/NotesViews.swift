@@ -382,7 +382,6 @@ struct NoteEditorView: View {
     @State private var undoSnapshot: NSAttributedString?
     @State private var askingAI = false
     @State private var aiPrompt = ""
-    @State private var dictated = ""
     @State private var translation: String?
     @State private var translating = false
     @State private var appleRequest: AppleTranslationRequest?
@@ -396,11 +395,10 @@ struct NoteEditorView: View {
     @State private var loaded: LoadedText
     @State private var savedText: String?
     @State private var savedData: Data?
-    @State private var lockKey: SymmetricKey?
     @State private var lockProblem: String?
-    @State private var settingPassword = false
-    @State private var askingPassword = false
-    @State private var lockPassword = ""
+    /// The note was locked with the old notes password (before 16.0), which is asked for once.
+    @State private var needsOldPassword = false
+    @State private var authenticating = false
     @Environment(\.scenePhase) private var scenePhase
 
     struct LoadedText {
@@ -436,28 +434,37 @@ struct NoteEditorView: View {
                 Text(settings.format(note.updatedAt))
                     .font(.caption2).foregroundStyle(theme.secondaryText)
                     .padding(.horizontal, 16).padding(.top, 2)
-                if aiBusy || translating {
+                if unlocked && (aiBusy || translating) {
                     HStack(spacing: 8) { ProgressView(); Text(aiBusy ? "Writing…" : "Translating…").foregroundStyle(theme.secondaryText) }
                         .padding(16)
                 }
                 if let errorText {
                     Label(errorText, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange).padding(16)
                 }
-                if Dictation.shared.isRecording || !dictated.isEmpty {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "waveform").foregroundStyle(.red).symbolEffect(.variableColor, isActive: Dictation.shared.isRecording)
-                        BidiText(dictated.isEmpty ? String(localized: "Listening…") : dictated).font(.callout)
+                if unlocked && (Dictation.shared.isRecording || Dictation.shared.isTranscribing) {
+                    // What is said is written into the note itself while speaking.
+                    HStack(alignment: .center, spacing: 8) {
+                        if Dictation.shared.isRecording { DictationLevelBar() } else { ProgressView() }
+                        Text(Dictation.shared.isRecording ? "Listening…" : "Writing…").font(.callout)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                     .padding(.horizontal, 16).padding(.top, 8)
                 }
-                if let translation { translationCard(translation) }
+                if unlocked, let translation { translationCard(translation) }
                 if unlocked {
                     RichTextEditor(controller: editor, initialText: loaded.text, minHeight: 420, initialAttributed: loaded.attributed)
                 } else {
-                    LockedNoteView(problem: lockProblem) { openLocked() }
+                    // Nothing of the text is shown or kept while the note is locked.
+                    LockedNoteView(problem: lockProblem, needsOldPassword: needsOldPassword, working: authenticating,
+                                   onOpen: { openLocked() },
+                                   onOldPassword: { password in
+                                       guard NoteLock.shared.unlock(password) else { return false }
+                                       needsOldPassword = false
+                                       openLocked(authenticated: true)
+                                       return true
+                                   })
                 }
             }
             .frame(maxWidth: 860)
@@ -479,7 +486,7 @@ struct NoteEditorView: View {
                 } else if editor.isFocused {
                     FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showPhotos = true }) {
                         if settings.data.aiInNotes { aiMenu }
-                        if settings.data.dictationEnabled { DictationButton(text: $dictated, size: 18) }
+                        if settings.data.dictationEnabled { DictationLiveButton(size: 18, editor: editor) }
                     }
                 } else {
                     bottomBar
@@ -496,10 +503,12 @@ struct NoteEditorView: View {
                     Button { note.pinned.toggle(); save() } label: {
                         Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
                     }
-                    ShareLink(item: editor.plainText.isEmpty ? note.plainText : editor.plainText) {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                    if unlocked {
+                        ShareLink(item: editor.plainText.isEmpty ? note.plainText : editor.plainText) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        Button { UIPasteboard.general.string = editor.plainText } label: { Label("Copy text", systemImage: "doc.on.doc") }
                     }
-                    Button { UIPasteboard.general.string = editor.plainText } label: { Label("Copy text", systemImage: "doc.on.doc") }
                     if !settings.data.noteFolders.isEmpty {
                         Menu {
                             ForEach(settings.data.noteFolders, id: \.self) { f in
@@ -534,28 +543,26 @@ struct NoteEditorView: View {
             }
             .environment(\.theme, theme)
         }
-        .sheet(isPresented: $settingPassword) {
-            NoteLockPasswordSheet(onDone: lockNow).environment(\.theme, theme).environment(settings)
+        .onDisappear {
+            // Leaving a locked note locks it again: coming back asks for Face ID, Touch ID or the device code.
+            if note.locked && unlocked { save(); relock() }
         }
-        .alert("Notes password", isPresented: $askingPassword) {
-            SecureField("Password", text: $lockPassword)
-            Button("Lock") {
-                if NoteLock.shared.unlock(lockPassword) { lockNow() } else { errorText = String(localized: "Wrong password") }
-                lockPassword = ""
+        .onChange(of: scenePhase) { old, phase in
+            if phase == .background, note.locked, unlocked {
+                save()
+                relock()
+            } else if phase == .active, old == .background, note.locked, !unlocked {
+                openLocked()
             }
-            Button("Cancel", role: .cancel) { lockPassword = "" }
-        } message: {
-            Text("The password for your locked notes.")
         }
-        .onAppear {
-            // Locked notes open by themselves while the notes password is still known.
-            if !unlocked, NoteLock.shared.key != nil { openLocked() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // A locked note closes when the app goes to the background.
-            guard phase == .background, note.locked, unlocked else { return }
-            save()
-            onClose()
+        .onChange(of: note.locked) { _, locked in
+            // Locked or unlocked on another device meanwhile.
+            if locked, unlocked { relock() }
+            if !locked, !unlocked {
+                loaded = LoadedText(text: note.plainText, attributed: note.attributed)
+                lockProblem = nil
+                unlocked = true
+            }
         }
         .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -594,11 +601,6 @@ struct NoteEditorView: View {
                 photoItems = []
             }
         }
-        .onChange(of: Dictation.shared.isRecording) { _, recording in
-            // When the speaker stops, the spoken text goes in at the cursor.
-            if !recording, !Dictation.shared.isTranscribing { commitDictation() }
-        }
-        .onChange(of: Dictation.shared.isTranscribing) { _, busy in if !busy { commitDictation() } }
         .onDisappear { save(); SpeechReader.shared.stop() }
     }
 
@@ -623,7 +625,7 @@ struct NoteEditorView: View {
             }
             .accessibilityLabel(Text("Translate"))
             if settings.data.aiInNotes { aiMenu }
-            if settings.data.dictationEnabled { DictationButton(text: $dictated, size: 21) }
+            if settings.data.dictationEnabled { DictationLiveButton(size: 21, editor: editor) }
             Spacer()
             Button { editor.textView?.becomeFirstResponder() } label: { Label("Format", systemImage: "textformat") }
                 .accessibilityLabel(Text("Formatting"))
@@ -712,7 +714,7 @@ struct NoteEditorView: View {
         let data = editor.rtfd
         if note.locked {
             guard text != savedText || data != savedData else { try? context.save(); return }
-            guard let key = lockKey ?? NoteLock.shared.key, let sealed = NoteLock.seal(text: text, rtfd: data, key: key) else { return }
+            guard let sealed = NoteLock.sealForDevice(text: text, rtfd: data) else { return }
             note.content = sealed
             note.plainText = ""
             savedText = text
@@ -729,31 +731,33 @@ struct NoteEditorView: View {
 
     // MARK: Lock
 
-    private func lockTapped() {
-        if !NoteLock.shared.hasPassword {
-            settingPassword = true
-        } else if NoteLock.shared.key == nil {
-            askingPassword = true
-        } else {
-            lockNow()
-        }
-    }
+    private func lockTapped() { lockNow() }
 
-    /// Seals the note's text with the notes password; only the title stays readable.
+    /// Seals the note's text; only the title stays readable. The note is shown locked at once.
     private func lockNow() {
-        guard let key = NoteLock.shared.key else { return }
         let text = editor.plainText
         let data = editor.rtfd
-        guard let sealed = NoteLock.seal(text: text, rtfd: data, key: key) else { return }
+        guard let sealed = NoteLock.sealForDevice(text: text, rtfd: data) else {
+            errorText = String(localized: "The note could not be locked.")
+            return
+        }
         note.setStyle(editor.style, custom: note.hasOwnStyle)
         note.content = sealed
         note.plainText = ""
         note.locked = true
         note.updatedAt = .now
-        savedText = text
-        savedData = data
-        lockKey = key
         try? context.save()
+        relock()
+    }
+
+    /// Hides the text again and forgets it.
+    private func relock() {
+        unlocked = false
+        loaded = LoadedText(text: "", attributed: nil)
+        savedText = nil
+        savedData = nil
+        translation = nil
+        lockProblem = nil
     }
 
     private func removeLock() {
@@ -762,37 +766,42 @@ struct NoteEditorView: View {
         note.content = editor.rtfd
         note.setStyle(editor.style, custom: note.hasOwnStyle)
         note.updatedAt = .now
-        lockKey = nil
         try? context.save()
     }
 
-    /// Opens a locked note once the notes password is known.
-    private func openLocked() {
-        guard let key = NoteLock.shared.key else { return }
-        guard let content = note.content else {
-            loaded = LoadedText(text: "", attributed: nil)
-            savedText = ""
-            lockKey = key
-            unlocked = true
-            return
+    /// Opens a locked note after Face ID, Touch ID or the device code.
+    private func openLocked(authenticated: Bool = false) {
+        guard !unlocked, !authenticating else { return }
+        authenticating = true
+        Task {
+            defer { authenticating = false }
+            if !authenticated, note.content != nil {
+                guard await NoteLock.shared.authenticate() else { return }
+            }
+            guard let content = note.content else {
+                loaded = LoadedText(text: "", attributed: nil)
+                savedText = ""
+                unlocked = true
+                return
+            }
+            switch NoteLock.shared.open(content) {
+            case .opened(let text, let rtfd):
+                loaded = LoadedText(text: text, attributed: rtfd.flatMap(RichTextController.attributed(fromRTFD:)))
+                savedText = text
+                savedData = rtfd
+                lockProblem = nil
+                needsOldPassword = false
+                unlocked = true
+                // Sealed with the old notes password: from now on the device lock opens it (and all others).
+                if !NoteLock.isDeviceSealed(content) { NoteLock.shared.moveToDeviceLock(context: context) }
+            case .needsPassword:
+                needsOldPassword = true
+            case .missingKey:
+                lockProblem = String(localized: "This note was locked on another device. Turn on iCloud Keychain on both devices (system Settings › your name › iCloud › Passwords) to open it here too.")
+            case .damaged:
+                lockProblem = String(localized: "This note could not be opened.")
+            }
         }
-        guard let opened = NoteLock.open(content, key: key) else {
-            lockProblem = String(localized: "This note was locked with another password.")
-            return
-        }
-        loaded = LoadedText(text: opened.text, attributed: opened.rtfd.flatMap(RichTextController.attributed(fromRTFD:)))
-        savedText = opened.text
-        savedData = opened.rtfd
-        lockKey = key
-        lockProblem = nil
-        unlocked = true
-    }
-
-    private func commitDictation() {
-        let text = dictated.trimmed
-        guard !text.isEmpty else { return }
-        editor.insertAtCursor((editor.plainText.isEmpty || editor.plainText.hasSuffix("\n") ? "" : " ") + text)
-        dictated = ""
     }
 
     private func runAI(_ instruction: String) {

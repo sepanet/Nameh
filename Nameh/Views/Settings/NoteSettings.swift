@@ -5,7 +5,6 @@ import SwiftData
 struct NoteSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
-    @State private var settingPassword = false
 
     private var style: Binding<NoteStyle> {
         Binding(get: { NoteStyle.defaults }, set: { new in
@@ -32,23 +31,22 @@ struct NoteSettingsView: View {
             .listRowBackground(theme.surface)
 
             Section {
-                if NoteLock.shared.hasPassword {
-                    Button { settingPassword = true } label: { Label("Change notes password", systemImage: "key") }
-                } else {
-                    Button { settingPassword = true } label: { Label("Set a notes password", systemImage: "lock") }
-                }
-                if let name = NoteLock.shared.biometryName {
-                    Toggle(isOn: Binding(get: { settings.data.noteLockBiometrics }, set: { on in
-                        settings.data.noteLockBiometrics = on
-                        NoteLock.shared.biometricsChanged(on)
-                    })) {
-                        Label(String(localized: "Open with \(name)"), systemImage: NoteLock.shared.biometryIcon)
-                    }
+                Label {
+                    Text(NoteLock.shared.biometryName.map { String(localized: "Locked notes open with \($0)") }
+                         ?? String(localized: "Locked notes open with the code of this device"))
+                } icon: {
+                    Image(systemName: NoteLock.shared.biometryName == nil ? "lock" : NoteLock.shared.biometryIcon)
                 }
             } header: {
                 Text("Locked notes")
             } footer: {
-                Text("Lock a note from its ••• menu. Its text is encrypted on the device with this password. If you forget the password, nobody can open these notes, not even Nameh.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Lock a note from its ••• menu. Its text is encrypted and opens only with Face ID, Touch ID or the code of your device – there is no extra password to remember. Leaving the note locks it again.")
+                    Text("The key stays in your iCloud Keychain, so your other devices with iCloud Keychain open your locked notes too.")
+                    if NoteLock.shared.hasPassword {
+                        Text("Notes locked with the old notes password ask for it once, then they switch to this lock.")
+                    }
+                }
             }
             .listRowBackground(theme.surface)
 
@@ -64,9 +62,6 @@ struct NoteSettingsView: View {
         .themedList(theme)
         .navigationTitle("Notes")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $settingPassword) {
-            NoteLockPasswordSheet().environment(\.theme, theme).environment(settings)
-        }
     }
 }
 
@@ -187,60 +182,14 @@ struct NoteStyleSheet: View {
     }
 }
 
-/// Sets the notes password the first time, or changes it.
-struct NoteLockPasswordSheet: View {
-    var onDone: () -> Void = {}
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.theme) private var theme
-    @Environment(\.modelContext) private var context
-    @State private var old = ""
-    @State private var new = ""
-    @State private var again = ""
-    @State private var problem: String?
-    private var changing: Bool { NoteLock.shared.hasPassword }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if changing { SecureField("Current password", text: $old) }
-                    SecureField("New password", text: $new)
-                    SecureField("Repeat the new password", text: $again)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let problem { Text(problem).foregroundStyle(.red) }
-                        Text("One password for all locked notes, on all your devices. If you forget it, nobody can open these notes, not even Nameh.")
-                    }
-                }
-                .listRowBackground(theme.surface)
-            }
-            .themedList(theme)
-            .navigationTitle(changing ? "Change notes password" : "Notes password")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save).disabled(new.count < 4 || (changing && old.isEmpty))
-                }
-            }
-        }
-    }
-
-    private func save() {
-        guard new == again else { problem = String(localized: "The two new passwords are not the same."); return }
-        guard NoteLock.shared.setPassword(new, old: changing ? old : nil, context: context) else {
-            problem = String(localized: "The current password is not right.")
-            return
-        }
-        dismiss()
-        onDone()
-    }
-}
-
-/// What a locked note shows until it is opened.
+/// What a locked note shows until it is opened: nothing of its text.
 struct LockedNoteView: View {
     var problem: String?
+    /// Locked with the old notes password (before 16.0): asked for once.
+    var needsOldPassword: Bool
+    var working: Bool
     var onOpen: () -> Void
+    var onOldPassword: (String) -> Bool
     @Environment(\.theme) private var theme
     @State private var password = ""
     @State private var wrong = false
@@ -253,44 +202,48 @@ struct LockedNoteView: View {
                 .foregroundStyle(theme.accent)
                 .padding(.top, 40)
             Text("This note is locked").font(.title3.weight(.semibold)).foregroundStyle(theme.text)
-            SecureField("Notes password", text: $password)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 300)
-                .focused($focused)
-                .onSubmit(open)
-            if wrong {
-                Text("Wrong password").font(.footnote).foregroundStyle(.red)
-            } else if let problem {
-                Text(problem).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
-            }
-            Button("Open", action: open)
-                .buttonStyle(.borderedProminent)
-                .disabled(password.isEmpty)
-            if NoteLock.shared.canUseBiometrics, let name = NoteLock.shared.biometryName {
-                Button { Task { await biometrics() } } label: {
-                    Label(String(localized: "Open with \(name)"), systemImage: NoteLock.shared.biometryIcon)
+            if needsOldPassword {
+                Text("It was locked with the old notes password. Enter it once – afterwards Face ID, Touch ID or the device code opens it.")
+                    .font(.footnote).foregroundStyle(theme.secondaryText).multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
+                SecureField("Old notes password", text: $password)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 300)
+                    .focused($focused)
+                    .onSubmit(openWithPassword)
+                if wrong { Text("Wrong password").font(.footnote).foregroundStyle(.red) }
+                Button("Open", action: openWithPassword)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(password.isEmpty)
+            } else {
+                Button(action: onOpen) {
+                    if let name = NoteLock.shared.biometryName {
+                        Label(String(localized: "Open with \(name)"), systemImage: NoteLock.shared.biometryIcon)
+                    } else {
+                        Label("Open", systemImage: "lock.open")
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+                .disabled(working)
+            }
+            if let problem {
+                Text(problem).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 360)
             }
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .task {
-            if NoteLock.shared.canUseBiometrics { await biometrics() } else { focused = true }
-        }
+        // Opening the note asks at once.
+        .task { if !needsOldPassword { onOpen() } }
+        .onChange(of: needsOldPassword) { _, on in if on { focused = true } }
     }
 
-    private func open() {
+    private func openWithPassword() {
         guard !password.isEmpty else { return }
-        if NoteLock.shared.unlock(password) {
+        if onOldPassword(password) {
             wrong = false
             password = ""
-            onOpen()
         } else {
             wrong = true
         }
-    }
-
-    private func biometrics() async {
-        if await NoteLock.shared.unlockWithBiometrics() { onOpen() } else { focused = true }
     }
 }

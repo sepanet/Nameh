@@ -589,6 +589,37 @@ final class RichTextController {
         return try? s.data(from: NSRange(location: 0, length: s.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
     }
 
+    /// Live dictation: where the spoken text sits in the text, and the space put before it.
+    @ObservationIgnored private var liveRange: NSRange?
+    @ObservationIgnored private var livePrefix = ""
+
+    /// Writes the spoken text so far at the cursor (at the end when the text is not being edited), replacing what
+    /// was written for this recording before.
+    func liveDictation(_ text: String) {
+        guard let tv = textView else { return }
+        let storage = tv.textStorage
+        if liveRange == nil || NSMaxRange(liveRange!) > storage.length {
+            let at = tv.isFirstResponder ? min(tv.selectedRange.location, storage.length) : storage.length
+            let before = at > 0 ? (storage.string as NSString).substring(with: NSRange(location: at - 1, length: 1)) : "\n"
+            livePrefix = before == " " || before == "\n" ? "" : " "
+            liveRange = NSRange(location: at, length: 0)
+        }
+        guard let range = liveRange else { return }
+        let piece = livePrefix + text
+        storage.replaceCharacters(in: range, with: NSAttributedString(string: piece, attributes: tv.typingAttributes))
+        let written = NSRange(location: range.location, length: (piece as NSString).length)
+        liveRange = written
+        tv.selectedRange = NSRange(location: NSMaxRange(written), length: 0)
+        tv.invalidateIntrinsicContentSize()
+        changed()
+    }
+
+    /// The recording ended: the next one starts at the cursor again.
+    func endLiveDictation() {
+        liveRange = nil
+        livePrefix = ""
+    }
+
     /// Types `text` at the cursor (dictation).
     func insertAtCursor(_ text: String) {
         guard let tv = textView, !text.isEmpty else { return }
@@ -793,7 +824,7 @@ struct RichTextEditor: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         // Notes use TextKit 1: lines drawn across the page ("---") are clipped at the edge there.
-        let tv = controller.noteRules ? UITextView(usingTextLayoutManager: false) : UITextView()
+        let tv = controller.noteRules ? NoteTextView(usingTextLayoutManager: false) : UITextView()
         tv.delegate = context.coordinator
         tv.textDropDelegate = context.coordinator
         tv.isScrollEnabled = false
@@ -889,11 +920,43 @@ struct RichTextEditor: UIViewRepresentable {
             MainActor.assumeIsolated { controller.onDropFiles?(providers) }
         }
 
+        /// Where the page was scrolled before the last edit (notes).
+        private var offsetBeforeEdit: CGPoint?
+
         func textViewDidChange(_ textView: UITextView) {
             MainActor.assumeIsolated {
                 controller.noteEdited()
                 controller.changed()
                 textView.invalidateIntrinsicContentSize()
+                if controller.noteRules { keepCaretInView(textView) }
+            }
+        }
+
+        /// The page around a note could jump to its top after Return (the caret of the new empty last line was taken
+        /// to be at the top). Once the layout has settled, the page goes back to where it was, or just far enough
+        /// to show the caret.
+        @MainActor private func keepCaretInView(_ textView: UITextView) {
+            var view = textView.superview
+            while let v = view, !(v is UIScrollView) { view = v.superview }
+            guard let scroll = view as? UIScrollView else { return }
+            let before = offsetBeforeEdit ?? scroll.contentOffset
+            offsetBeforeEdit = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak textView, weak scroll] in
+                guard let textView, let scroll, let end = textView.selectedTextRange?.end else { return }
+                textView.layoutIfNeeded()
+                let caret = textView.caretRect(for: end)
+                guard caret.origin.y.isFinite, caret.height > 0 else { return }
+                let rect = textView.convert(caret, to: scroll).insetBy(dx: 0, dy: -28)
+                let maxY = max(0, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+                let kept = CGPoint(x: before.x, y: min(max(before.y, -scroll.adjustedContentInset.top), maxY))
+                let visibleThen = CGRect(origin: kept, size: scroll.bounds.size)
+                    .inset(by: UIEdgeInsets(top: scroll.adjustedContentInset.top, left: 0,
+                                            bottom: scroll.adjustedContentInset.bottom, right: 0))
+                if visibleThen.contains(CGPoint(x: visibleThen.midX, y: rect.midY)) {
+                    if abs(scroll.contentOffset.y - kept.y) > 1 { scroll.setContentOffset(kept, animated: false) }
+                } else {
+                    scroll.scrollRectToVisible(rect, animated: false)
+                }
             }
         }
         func textViewDidChangeSelection(_ textView: UITextView) {
@@ -912,6 +975,11 @@ struct RichTextEditor: UIViewRepresentable {
 
         /// Continue "• " and "1. " lists when Return is pressed.
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            if MainActor.assumeIsolated({ controller.noteRules }) {
+                var view = textView.superview
+                while let v = view, !(v is UIScrollView) { view = v.superview }
+                offsetBeforeEdit = (view as? UIScrollView)?.contentOffset
+            }
             guard text == "\n" else { return true }
             let ns = textView.text as NSString
             let paragraph = ns.substring(with: ns.paragraphRange(for: NSRange(location: range.location, length: 0)))
@@ -937,6 +1005,26 @@ struct RichTextEditor: UIViewRepresentable {
             textView.insertText("\n" + next)
             return false
         }
+    }
+}
+
+/// The text view of notes (TextKit 1). After a Return at the very end, the caret sits on the "extra line" below the
+/// text, for which TextKit 1 can report the top of the text; the page around it then scrolled to the top.
+final class NoteTextView: UITextView {
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        var rect = super.caretRect(for: position)
+        let length = textStorage.length
+        guard length > 0, offset(from: beginningOfDocument, to: position) == length,
+              (textStorage.string as NSString).character(at: length - 1) == 10 else { return rect }
+        layoutManager.ensureLayout(for: textContainer)
+        let extra = layoutManager.extraLineFragmentRect
+        guard !extra.isEmpty else { return rect }
+        let y = extra.minY + textContainerInset.top
+        if abs(rect.minY - y) > 1 {
+            rect.origin.y = y
+            rect.size.height = max(rect.height, min(extra.height, 60))
+        }
+        return rect
     }
 }
 

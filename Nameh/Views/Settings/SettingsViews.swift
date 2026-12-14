@@ -537,13 +537,15 @@ struct DictationSettingsView: View {
                     Toggle(isOn: $s.data.dictationUseAI) {
                         Label("Use AI for other languages", systemImage: "sparkles")
                     }
-                    if !Dictation.hasAIService(settings) {
-                        Label("No OpenAI or Groq key is set up, so the microphone stays off for languages the device does not recognise. Add a key under AI providers or Read aloud.", systemImage: "key.slash")
+                    if let name = Dictation.aiServiceName(settings) {
+                        LabeledContent("Speech service") { Text(verbatim: name) }
+                    } else {
+                        Label("No OpenAI, Groq or Gemini key is set up, so the microphone stays off for languages the device does not recognise. Add a key under AI providers.", systemImage: "key.slash")
                             .font(.footnote)
                             .foregroundStyle(.orange)
                     }
                 } footer: {
-                    Text("This option is only for languages the iPhone, iPad or Mac does not recognise itself (for example Persian). The recording is then sent to an AI speech service (OpenAI or Groq Whisper) with your own key. Languages the device knows are always recognised on the device.")
+                    Text("For languages the iPhone, iPad or Mac does not recognise itself (for example Persian). What you say is sent in pieces, at each pause, to an AI speech service with your own key – OpenAI's newest transcription model, Groq's Whisper large-v3 or Gemini, the best you have a key for – so the text appears while you speak. Silence is never sent. Languages the device knows are always recognised on the device.")
                 }
                 .listRowBackground(theme.surface)
 
