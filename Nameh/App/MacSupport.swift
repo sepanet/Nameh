@@ -230,12 +230,11 @@ struct NamehCommands: Commands {
                 .keyboardShortcut("0")
         }
         CommandMenu("Go") {
-            Button("Mail") { center.send(.goMail) }.keyboardShortcut("1")
-            Button("Calendar") { center.send(.goCalendar) }.keyboardShortcut("2")
-            Button("Tasks") { center.send(.goTasks) }.keyboardShortcut("3")
-            Button("Notes") { center.send(.goNotes) }.keyboardShortcut("4")
-            Button("Reports") { center.send(.goReports) }.keyboardShortcut("5")
-            Button("Assistant") { center.send(.goAssistant) }.keyboardShortcut("6")
+            // ⌘1 … ⌘9 follow the order of the modules in the rail (Mac) or the tab bar (iPad).
+            ForEach(Array(PhoneTab.shortcutOrder(SettingsStore.shared.data).enumerated()), id: \.element) { i, tab in
+                Button(tab.title) { if let command = tab.goCommand { center.send(command) } }
+                    .keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
+            }
             Divider()
             Button("Today") { center.send(.calendarToday) }.keyboardShortcut("t", modifiers: [.command, .shift])
             Button("New event") { center.send(.newEvent) }.keyboardShortcut("e", modifiers: [.command, .shift])

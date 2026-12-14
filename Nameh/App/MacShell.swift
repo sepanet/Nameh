@@ -178,18 +178,11 @@ struct MacRail: View {
         return items.isEmpty ? [.mail] : items
     }
 
-    /// ⌘1 … ⌘6 and ⌘, as in the Go menu.
-    static func shortcut(_ item: PhoneTab) -> String {
-        switch item {
-        case .mail: "⌘1"
-        case .calendar: "⌘2"
-        case .tasks: "⌘3"
-        case .notes: "⌘4"
-        case .reports: "⌘5"
-        case .assistant: "⌘6"
-        case .settings: "⌘,"
-        case .more: ""
-        }
+    /// ⌘1 … ⌘9 in the order of the rail, and ⌘, as in the Go menu.
+    @MainActor static func shortcut(_ item: PhoneTab) -> String {
+        if item == .settings { return "⌘," }
+        guard let i = PhoneTab.shortcutOrder(SettingsStore.shared.data).firstIndex(of: item) else { return "" }
+        return "⌘\(i + 1)"
     }
 
     var body: some View {

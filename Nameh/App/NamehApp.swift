@@ -177,6 +177,28 @@ enum PhoneTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let modules: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant, .settings]
+
+    /// The modules in the order the user put them (the rail on the Mac, the tab bar elsewhere), for ⌘1 … ⌘9.
+    @MainActor static func shortcutOrder(_ d: SettingsData) -> [PhoneTab] {
+        var seen = Set<PhoneTab>()
+        var list = (Platform.isMac ? d.macRail : d.tabBarOrder).compactMap(PhoneTab.init(rawValue:))
+            .filter { startChoices.contains($0) && seen.insert($0).inserted }
+        list += startChoices.filter { !seen.contains($0) }
+        return Array(list.prefix(9))
+    }
+
+    var goCommand: AppCommand? {
+        switch self {
+        case .mail: .goMail
+        case .calendar: .goCalendar
+        case .tasks: .goTasks
+        case .notes: .goNotes
+        case .reports: .goReports
+        case .assistant: .goAssistant
+        case .settings: .goSettings
+        case .more: nil
+        }
+    }
     /// What the app can open with.
     static let startChoices: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant]
 

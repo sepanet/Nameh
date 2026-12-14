@@ -176,7 +176,6 @@ struct MacToolbarSettingsView: View {
         ("Flag", "⇧⌘L"), ("Mark as unread", "⇧⌘U"), ("Archive", "⌃⌘A"), ("Delete", "⌘⌫"),
         ("Previous e-mail", "⌘["), ("Next e-mail", "⌘]"), ("Print", "⌘P"),
         ("Bigger text", "⌘+"), ("Smaller text", "⌘−"), ("Actual size", "⌘0"),
-        ("Mail", "⌘1"), ("Calendar", "⌘2"), ("Tasks", "⌘3"), ("Notes", "⌘4"), ("Reports", "⌘5"), ("Assistant", "⌘6"),
         ("Settings", "⌘,"),
         ("Today", "⇧⌘T"), ("New event", "⇧⌘E"), ("New task", "⇧⌘K"), ("New note", "⇧⌘J"),
         ("Search everything", "⌘K"),
@@ -278,7 +277,14 @@ struct MacToolbarSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
-            Section("Keyboard shortcuts") {
+            Section {
+                ForEach(Array(PhoneTab.shortcutOrder(settings.data).enumerated()), id: \.element) { i, tab in
+                    LabeledContent {
+                        Text(verbatim: "⌘\(i + 1)").monospaced().environment(\.layoutDirection, .leftToRight)
+                    } label: {
+                        Text(tab.title)
+                    }
+                }
                 ForEach(Array(shortcuts.enumerated()), id: \.offset) { _, item in
                     LabeledContent {
                         Text(verbatim: item.1).monospaced().environment(\.layoutDirection, .leftToRight)
@@ -286,6 +292,10 @@ struct MacToolbarSettingsView: View {
                         Text(item.0)
                     }
                 }
+            } header: {
+                Text("Keyboard shortcuts")
+            } footer: {
+                Text("⌘1 to ⌘9 follow the order of the modules in the side rail: move a module and its shortcut moves with it.")
             }
             .listRowBackground(theme.surface)
         }
