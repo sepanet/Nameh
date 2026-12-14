@@ -201,6 +201,9 @@ struct ComposeView: View {
 
     var body: some View {
         keepingWhatIsWritten(composer.countsAsComposer())
+            // The composer is laid out left to right whatever the language of the app; Persian or Arabic text
+            // still runs right to left in its own paragraphs.
+            .environment(\.layoutDirection, .leftToRight)
             .onDisappear {
                 // Closed without a decision (e.g. the Mac window was closed): what was kept stays in the outbox.
                 if !handedOff { keepNow(); Outbox.shared.composerClosed(keptID) }
@@ -848,6 +851,8 @@ struct ComposeView: View {
             .autocorrectionDisabled()
             .focused($focus, equals: field)
             .environment(\.layoutDirection, .leftToRight)
+            // Return with a suggestion under the field puts it in (also when the key did not reach the list first).
+            .onSubmit { if AddressField.takeFirstSuggestion(text) { focus = field } }
     }
 
     // MARK: AI

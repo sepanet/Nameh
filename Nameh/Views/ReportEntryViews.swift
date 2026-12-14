@@ -280,6 +280,8 @@ struct ReportEntrySheet: View {
     @State private var titleEdited = false
     @State private var note: String
     @State private var links: [ReportLink]
+    /// The suggestion the arrow keys are on (Return takes it).
+    @State private var highlightedHabit = 0
     /// The suggested tag (from the title or a habit), shown until tags are chosen.
     @State private var category: UUID?
     @State private var categoryTouched = false
@@ -404,27 +406,42 @@ struct ReportEntrySheet: View {
                     .font(.caption)
                     .foregroundStyle(theme.accent)
             }
-            let often = prefilled ? [] : habits
+            let often = prefilled || !titleFocused ? [] : Array(habits.prefix(6))
             if !often.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(often, id: \.title) { h in
-                            Button { pick(h) } label: {
-                                HStack(spacing: 4) {
-                                    Circle().fill(Color(hex: settings.journalCategory(h.category).colorHex)).frame(width: 7, height: 7)
-                                    Text(verbatim: h.title).lineLimit(1)
-                                    Text(verbatim: settings.durationText(minutes: Double(h.minutes)))
-                                        .foregroundStyle(theme.secondaryText)
-                                }
-                                .font(.footnote)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(Capsule().fill(theme.separator.opacity(0.25)))
-                                .foregroundStyle(theme.text)
+                // Like the address suggestions in the composer: a list under the field; with a keyboard
+                // ↑ ↓ move through it and Return takes the marked one.
+                let current = min(max(highlightedHabit, 0), often.count - 1)
+                VStack(spacing: 0) {
+                    ForEach(Array(often.enumerated()), id: \.element.title) { index, h in
+                        Button { pick(h); highlightedHabit = 0 } label: {
+                            HStack(spacing: 10) {
+                                Circle().fill(Color(hex: settings.journalCategory(h.category).colorHex)).frame(width: 9, height: 9)
+                                BidiText(h.title)
+                                    .font(.subheadline)
+                                    .foregroundStyle(theme.text)
+                                    .lineLimit(1)
+                                Text(verbatim: settings.durationText(minutes: Double(h.minutes)))
+                                    .font(.caption)
+                                    .foregroundStyle(theme.secondaryText)
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 4).padding(.vertical, 7)
+                            .background(index == current && HardwareKeyboard.connected ? theme.accent.opacity(0.14) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        if index < often.count - 1 { Divider().padding(.leading, 23) }
                     }
                 }
+                .background(SuggestionKeys(active: titleFocused) { key in
+                    switch key {
+                    case .up: highlightedHabit = current > 0 ? current - 1 : often.count - 1
+                    case .down: highlightedHabit = current < often.count - 1 ? current + 1 : 0
+                    case .enter: pick(often[current]); highlightedHabit = 0
+                    case .escape: break
+                    }
+                })
+                .onChange(of: title) { highlightedHabit = 0 }
             }
             ReportTagChips(tags: $tags, automatic: category ?? settings.data.journalCategories.first?.id)
         } footer: {

@@ -220,6 +220,9 @@ struct MessageDetailView: View {
             // On a Mac the e-mail grows with the window.
             .frame(maxWidth: Platform.isMac ? .infinity : 860)
             .frame(maxWidth: .infinity)
+            // E-mails are laid out left to right whatever the language of the app (texts in Persian or Arabic
+            // still run right to left inside their own lines).
+            .environment(\.layoutDirection, .leftToRight)
         }
         .coordinateSpace(name: "detailScroll")
         .pageSwipe(enabled: settings.data.swipeBetweenMessages && !Platform.isMac, reverse: settings.data.reverseSwipe,

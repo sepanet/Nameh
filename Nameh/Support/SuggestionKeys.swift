@@ -65,8 +65,13 @@ final class SuggestionKeysView: UIView {
         if window == nil { uninstall() } else if !wanted.isEmpty { install() }
     }
 
+    /// The list whose keys each window's view controller carries (several windows on the Mac: the composer and
+    /// the main window each have their own; a key goes to the list of the window it was pressed in).
+    fileprivate static let owners = NSMapTable<UIViewController, SuggestionKeysView>.weakToWeakObjects()
+
     private func install() {
         Self.current = self
+        if let host { Self.owners.setObject(self, forKey: host) }
         guard commands.isEmpty, window != nil, let vc = nearestViewController() else { return }
         commands = wanted.map { key in
             let input: String = switch key {
@@ -82,10 +87,12 @@ final class SuggestionKeysView: UIView {
         }
         commands.forEach(vc.addKeyCommand)
         host = vc
+        Self.owners.setObject(self, forKey: vc)
     }
 
     private func uninstall() {
         if Self.current === self { Self.current = nil }
+        if let host, Self.owners.object(forKey: host) === self { Self.owners.removeObject(forKey: host) }
         if let host { commands.forEach(host.removeKeyCommand) }
         commands = []
         host = nil
@@ -113,6 +120,6 @@ final class SuggestionKeysView: UIView {
 
 extension UIViewController {
     @objc func namehSuggestionKey(_ sender: UIKeyCommand) {
-        SuggestionKeysView.current?.handle(sender.input)
+        (SuggestionKeysView.owners.object(forKey: self) ?? SuggestionKeysView.current)?.handle(sender.input)
     }
 }

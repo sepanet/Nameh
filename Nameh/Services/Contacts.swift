@@ -117,10 +117,29 @@ struct AddressField: View {
     }
 
     func pick(_ e: ContactBook.Entry) {
+        text = Self.picking(e, in: text)
+    }
+
+    /// The field's text with the word being typed replaced by the chosen address.
+    static func picking(_ e: ContactBook.Entry, in text: String) -> String {
         var parts = text.components(separatedBy: CharacterSet(charactersIn: ",;")).map(\.trimmed).filter { !$0.isEmpty }
-        if !parts.isEmpty { parts.removeLast() }
+        let typing = !(text.trimmed.hasSuffix(",") || text.trimmed.hasSuffix(";"))
+        if typing && !parts.isEmpty { parts.removeLast() }
         parts.append(e.email)
-        text = parts.joined(separator: ", ") + ", "
+        return parts.joined(separator: ", ") + ", "
+    }
+
+    /// Return in the field itself (when the key did not reach the list first): the first suggestion is taken.
+    /// False when there is nothing to take (Return then does what it always does).
+    static func takeFirstSuggestion(_ text: Binding<String>) -> Bool {
+        let token = text.wrappedValue.components(separatedBy: CharacterSet(charactersIn: ",;")).last?.trimmed ?? ""
+        guard !token.isEmpty else { return false }
+        let already = Set(text.wrappedValue.lowercased().components(separatedBy: CharacterSet(charactersIn: ",; <>")))
+        guard let first = ContactBook.shared.search(token).first(where: {
+            !already.contains($0.email.lowercased()) || $0.email.lowercased() == token.lowercased()
+        }) else { return false }
+        text.wrappedValue = picking(first, in: text.wrappedValue)
+        return true
     }
 
     var body: some View {
@@ -149,6 +168,8 @@ struct AddressField: View {
                 }
             }
             .background(theme.surface)
+            // Addresses are written left to right, whatever the language of the app.
+            .environment(\.layoutDirection, .leftToRight)
             // With a keyboard: ↑ ↓ move through the suggestions, Return puts the marked one into the field.
             .background(SuggestionKeys(active: focused) { key in
                 switch key {
