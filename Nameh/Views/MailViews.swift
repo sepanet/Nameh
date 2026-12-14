@@ -501,12 +501,12 @@ struct MessageListView: View {
         if sender == nil, case .tag(let id) = selection {
             guard let tag = settings.data.mailTags.first(where: { $0.id == id }) else { return [] }
             return base.filter { m in m.tags.contains { tag.matches($0) } }.filter { m in
-                q.isEmpty || [m.subject, m.senderDisplay, m.fromAddress, m.preview].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
+                q.isEmpty || [m.subject, m.senderDisplay, m.fromAddress, m.preview, m.toAddresses.joined(separator: " ")].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
             }
         }
         guard !q.isEmpty else { return base }
         return base.filter { m in
-            [m.subject, m.senderDisplay, m.fromAddress, m.preview].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
+            [m.subject, m.senderDisplay, m.fromAddress, m.preview, m.toAddresses.joined(separator: " ")].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
         }
     }
 
@@ -620,15 +620,9 @@ struct MessageListView: View {
 
     private var groups: [MessageGroup] {
         let view = self.view
-        // Conversations: same subject without Re:/AW:/Fwd: … prefixes.
         var threads: [Conversation] = []
         if view.listConversations {
-            var index: [String: Int] = [:]
-            for m in visible {
-                let base = MessageListView.cachedThreadKey(m.subject)
-                let key = base.isEmpty ? m.uid : "\(m.accountID)|" + base
-                if let i = index[key] { threads[i].messages.append(m) } else { index[key] = threads.count; threads.append(Conversation(messages: [m])) }
-            }
+            threads = Self.conversations(visible, own: Set(accounts.map { $0.email.lowercased() }))
         } else {
             threads = visible.map { Conversation(messages: [$0]) }
         }
@@ -640,7 +634,7 @@ struct MessageListView: View {
             var order: [String] = []
             var map: [String: [Conversation]] = [:]
             for t in threads {
-                let key = t.latest.senderDisplay
+                let key = t.latest.counterpartDisplay
                 if map[key] == nil { order.append(key) }
                 map[key, default: []].append(t)
             }
@@ -656,6 +650,49 @@ struct MessageListView: View {
             }
             return order.map { MessageGroup(id: "d:" + $0, title: $0, threads: map[$0] ?? []) }
         }
+    }
+
+    /// Conversations like other mail apps make them: an e-mail without Re:/AW:/Fwd: starts its own conversation,
+    /// even when its subject was used before (a routine e-mail with the same subject every month is not a conversation).
+    /// An answer or forward joins the latest earlier conversation with the same subject that it really belongs to:
+    /// someone in it wrote or received it (the user's own addresses do not count) and it is at most 60 days older.
+    static func conversations(_ list: [MailMessage], own: Set<String>) -> [Conversation] {
+        var threads: [Conversation] = []
+        // Per account and subject: the conversations so far, with who is in them and when the last e-mail came.
+        var open: [String: [(index: Int, people: Set<String>, last: Date)]] = [:]
+        for m in list.reversed() {   // oldest first
+            let base = cachedThreadKey(m.subject)
+            var people = Set(([m.fromAddress] + m.toAddresses + m.ccAddresses).map { $0.lowercased() })
+            people.subtract(own)
+            guard !base.isEmpty else { threads.append(Conversation(messages: [m])); continue }
+            let key = "\(m.accountID)|" + base
+            if cachedIsAnswer(m.subject), let candidates = open[key],
+               let pick = candidates.lastIndex(where: { c in
+                   m.date.timeIntervalSince(c.last) < 60 * 86400 && (!c.people.isDisjoint(with: people) || people.isEmpty || c.people.isEmpty)
+               }) {
+                let c = candidates[pick]
+                threads[c.index].messages.append(m)
+                open[key]?[pick] = (c.index, c.people.union(people), max(c.last, m.date))
+            } else {
+                open[key, default: []].append((threads.count, people, m.date))
+                threads.append(Conversation(messages: [m]))
+            }
+        }
+        // Newest first, inside each conversation and in the list.
+        for i in threads.indices { threads[i].messages.reverse() }
+        return threads.sorted { $0.latest.date > $1.latest.date }
+    }
+
+    private static var answerSubjects: [String: Bool] = [:]
+
+    /// The subject starts with Re:, AW:, Fwd: … (an answer or forward).
+    static func cachedIsAnswer(_ subject: String) -> Bool {
+        if let known = answerSubjects[subject] { return known }
+        let prefix = #"^\s*(re|aw|wg|fw|fwd|tr|rv|sv|vs|antw|ref|پاسخ|ارجاع|هدایت)\s*(\[\d+\])?\s*[:：]"#
+        let answer = subject.range(of: prefix, options: [.regularExpression, .caseInsensitive]) != nil
+        if answerSubjects.count > 5000 { answerSubjects.removeAll() }
+        answerSubjects[subject] = answer
+        return answer
     }
 
     private static var threadKeys: [String: String] = [:]
@@ -1161,7 +1198,7 @@ struct MessageListView: View {
     private func threadHeader(_ thread: Conversation) -> some View {
         let latest = thread.latest
         var seen = Set<String>()
-        let names = thread.messages.map(\.senderDisplay).filter { seen.insert($0).inserted }
+        let names = thread.messages.map(\.counterpartDisplay).filter { seen.insert($0).inserted }
         let unread = thread.messages.contains { !$0.isRead }
         let isPicked = selecting && thread.messages.allSatisfy { picked.contains($0) }
         return HStack(alignment: .center, spacing: 12) {
@@ -1170,7 +1207,7 @@ struct MessageListView: View {
                     Circle().fill(theme.accent)
                         .overlay { Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white) }
                 } else {
-                    Avatar(name: latest.senderDisplay, email: latest.fromAddress, size: 42)
+                    Avatar(name: latest.counterpartDisplay, email: latest.counterpartAddress, size: 42)
                         .overlay(alignment: .topLeading) {
                             if unread {
                                 Circle().fill(theme.accent)
@@ -1377,7 +1414,9 @@ struct MessageRow: View {
                     }
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             } else {
-                Avatar(name: message.senderDisplay, email: message.fromAddress, size: size)
+                Avatar(name: message.isOutgoing ? (ContactBook.shared.name(for: message.counterpartAddress) ?? message.counterpartAddress)
+                                                 : message.senderDisplay,
+                       email: message.counterpartAddress, size: size)
                     .overlay(alignment: .topLeading) {
                         if !message.isRead && settings.data.unreadMark != .envelope {
                             Circle().fill(theme.accent)
@@ -1434,7 +1473,7 @@ struct MessageRow: View {
                             .foregroundStyle(theme.accent)
                             .accessibilityLabel(Text("Unread"))
                     }
-                    Text(verbatim: message.senderDisplay)
+                    Text(verbatim: message.counterpartDisplay)
                         .appFont(.headline, weight: message.isRead ? .regular : .semibold)
                         .lineLimit(1)
                     Spacer(minLength: 6)

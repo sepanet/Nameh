@@ -553,6 +553,8 @@ struct RootView: View {
             #endif
             BackupService.shared.removeDuplicateAccounts(context: context, mail: mail)
             await mail.refreshAll()
+            // Names for the addresses in Sent and Drafts.
+            ContactBook.shared.loadIfNeeded(context: context)
             NotificationService.shared.updateBadge(context: context)
             if settings.data.davAccounts.contains(where: { $0.service == .contacts }) {
                 await DavStore.shared.refreshContacts()

@@ -75,7 +75,16 @@ final class ContactBook {
             }
         }
         entries = map.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.email < $1.email }
+        names = map.compactMapValues { $0.name.isEmpty ? nil : $0.name }
         loadedAt = .now
+    }
+
+    /// Names by lower-case address (address book first, then names seen in e-mails).
+    private var names: [String: String] = [:]
+
+    /// The name for an address, when one is known.
+    func name(for address: String) -> String? {
+        names[address.trimmed.lowercased()]
     }
 
     func search(_ text: String, limit: Int = 6) -> [Entry] {

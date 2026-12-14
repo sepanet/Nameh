@@ -170,6 +170,10 @@ final class MailMessage {
     }
 
     var senderDisplay: String { fromName.isEmpty ? fromAddress : fromName }
+    /// Written by the user (Sent, Drafts): lists show who it went to instead of the user's own name.
+    var isOutgoing: Bool { mailboxRole == MailboxRole.sent.rawValue || mailboxRole == MailboxRole.drafts.rawValue }
+    /// The first recipient's address (the sender's for e-mails that came in).
+    var counterpartAddress: String { isOutgoing ? (toAddresses.first ?? ccAddresses.first ?? fromAddress) : fromAddress }
     /// Notes on this e-mail that are not in Recently deleted.
     var liveComments: [MailComment] { comments.filter { $0.deletedAt == nil } }
     var hasBody: Bool { plainBody != nil || htmlBody != nil }
@@ -387,5 +391,20 @@ extension MailMessage {
     /// finds values instead of an unresolved fault (which traps once the context let go of it).
     func resolveFaults() {
         _ = (tags, toAddresses, ccAddresses, subject, preview)
+    }
+}
+
+
+extension MailMessage {
+    /// Who the list names: the sender, or for the user's own e-mails (Sent, Drafts) the recipients
+    /// ("To: Sara, Jonas +2"), by the name in the address book or in earlier e-mails when known.
+    @MainActor var counterpartDisplay: String {
+        guard isOutgoing else { return senderDisplay }
+        let all = toAddresses + ccAddresses
+        guard !all.isEmpty else { return String(localized: "(no recipient)") }
+        let names = all.prefix(2).map { ContactBook.shared.name(for: $0) ?? $0 }
+        var text = names.joined(separator: ", ")
+        if all.count > 2 { text += " +\(all.count - 2)" }
+        return String(localized: "To: \(text)")
     }
 }
