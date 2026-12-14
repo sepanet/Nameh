@@ -348,6 +348,19 @@ extension DemoRun {
         NotificationRouter.shared.showOutbox = true
         await step("29-outbox")
         NotificationRouter.shared.showOutbox = false
+        // 15.0: Contacts, its settings, and the notes' writing style and lock.
+        center.send(.goContacts)
+        await step("30-contacts", wait: 2)
+        for (name, topic) in [("31-settings-contacts", SettingsTopic.contacts), ("32-settings-notes", SettingsTopic.notes)] {
+            UserDefaults.standard.set(topic.rawValue, forKey: MacSettingsScreen.pageKey)
+            center.send(.goMail)
+            try? await Task.sleep(for: .seconds(1))
+            center.send(.goSettings)
+            await step(name)
+        }
+        UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goNotes)
+        await step("33-notes", wait: 2)
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
