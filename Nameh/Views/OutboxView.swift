@@ -175,8 +175,9 @@ struct OutboxView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
             } else if outbox.failedCount > 0 {
-                Label(outbox.failedCount == 1 ? Text("1 e-mail could not be sent") : Text("\(outbox.failedCount) e-mails could not be sent"),
-                      systemImage: "exclamationmark.triangle.fill")
+                Label {
+                    outbox.failedCount == 1 ? Text("1 e-mail could not be sent") : Text("\(outbox.failedCount) e-mails could not be sent")
+                } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
             }

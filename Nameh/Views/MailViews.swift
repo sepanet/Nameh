@@ -1735,9 +1735,10 @@ struct DeviceDraftsBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(items.count == 1 ? Text("Kept on this device until it can be saved in Drafts")
-                                   : Text("\(items.count) e-mails are kept on this device until they can be saved in Drafts"),
-                  systemImage: "iphone.and.arrow.forward")
+            Label {
+                items.count == 1 ? Text("Kept on this device until it can be saved in Drafts")
+                                 : Text("\(items.count) e-mails are kept on this device until they can be saved in Drafts")
+            } icon: { Image(systemName: "iphone.and.arrow.forward") }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(theme.secondaryText)
             ForEach(items) { item in
