@@ -1,5 +1,18 @@
 # Changelog
 
+## 14.0
+- Built with Apple's newest tools (Xcode 27.2 with the iOS 27.2 SDK), so App Store Connect no longer warns that the app was built with an old SDK.
+- Outbox (new): every e-mail stays on the device until the mail server has taken it. If sending fails (no connection, a server error), the e-mail is no longer lost: it waits in the Outbox (in the folder list, with a count) together with the reason. Nameh tries again by itself when the connection is back and when the app opens, and each e-mail can be sent again, edited or deleted. A banner says when something was not sent. The Outbox is part of the backup.
+- Accounts that came to another device through iCloud: passwords and Google/Microsoft sign-ins stay in the Keychain of the device where they were made, unless iCloud Keychain is on (Settings › iCloud) on both devices. When they did not come along, the error in the folder list now offers "Sign in again" or "Enter password", and the account's settings show whether this device is signed in, with "Sign in with Google again" (or Microsoft).
+- iPhone and iPad: selecting a single word in an e-mail now shows the menu with Dictionary, Translate, Read aloud and the other actions (before, it only came for two or more words), and a double tap on a word selects it and opens the same menu. In reading mode too.
+- Drag files onto a new e-mail to attach them (anywhere in the composer, the text included), or onto the assistant chat to add them to the question.
+- Assistant on iPhone: the hide-keyboard button is gone; tapping the chat hides the keyboard.
+- Mac: the address suggestions in a new e-mail and the results of the search at the top can be picked with the arrow keys and Enter.
+- Themes: the default theme is now "Sky", a light blue like Outlook's. New: "Rose" and "Orchid" (light pink and purple), "Rose night" and "Velvet" (their dark versions). Mac: the module rail on the left is one shade lighter than the window and has rounded corners.
+- Mac, attachments: shown as cards with a preview, type and size. A click opens Quick Look; the buttons and the right-click menu open the file in its app, save it (one or all at once) or share it.
+- Mac, mail list: the title and the view, filter and select buttons share one row at the top of the white list card, which now lines up with the card of the open e-mail. The date groups (Today, Yesterday, …) are separated by a thin line instead of a gray band, and the list no longer turns blurred after scrolling back up.
+- Settings › Language › Dates in lists: how the mail list, notes and search results show dates (smart, short, numbers, month name, weekday and date, or how long ago), when the time is shown (today's e-mails only, always, never) and the clock (like the system, 24-hour, 12-hour), with examples.
+
 ## 13.0
 - Search everything (new): one search over e-mails, contacts, tasks, calendars, notes, reports and assistant chats, like Spotlight. On the Mac it sits in the band at the top of the window (⌘K, or click it); the results open in a panel below, grouped by kind, and a click opens what was found. On iPhone and iPad: the sparkle magnifier in the mail list, or "Search everywhere for …" under a mail search. It searches only on the device, waits until you stop typing and shows a few hits of each kind, so the app stays light.
 - Mac, new look: a solid coloured band at the top (Settings › Toolbar & shortcuts › Top bar colour: theme colour, blue, graphite or like the window), the module's buttons in a row under it, and the content as white rounded cards on a gray window – in Mail the folder list sits on the gray, the e-mail list and the open e-mail are cards of their own. Nothing shows through the top bars any more.

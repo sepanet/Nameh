@@ -179,7 +179,7 @@ struct LanguageSettingsView: View {
             } header: {
                 Text("Dates in lists")
             } footer: {
-                Text("How the mail list, notes and search results show when something came. The examples on the right show the choice.")
+                Text("How the mail list, notes and search results show when something came. Each example shows a date and how it looks in the list.")
             }
             .listRowBackground(theme.surface)
         }

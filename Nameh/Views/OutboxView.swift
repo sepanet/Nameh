@@ -77,10 +77,10 @@ struct OutboxView: View {
                 }
             }
             HStack(spacing: 4) {
-                Text("To:")
+                Text(verbatim: "To:")
                 Text(verbatim: item.recipients)
-                    .environment(\.layoutDirection, .leftToRight)
             }
+            .environment(\.layoutDirection, .leftToRight)
             .font(.subheadline)
             .foregroundStyle(theme.secondaryText)
             .lineLimit(1)
