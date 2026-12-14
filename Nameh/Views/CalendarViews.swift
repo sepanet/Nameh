@@ -787,13 +787,16 @@ struct CalendarVisibilitySheet: View {
                     Section {
                         let anyHidden = allIDs.contains { settings.data.hiddenCalendars.contains($0) }
                         Button(anyHidden ? "Show all" : "Hide all") {
-                            withAnimation {
-                                if anyHidden {
-                                    settings.data.hiddenCalendars.removeAll { allIDs.contains($0) }
-                                } else {
-                                    settings.data.hiddenCalendars = Array(Set(settings.data.hiddenCalendars + allIDs))
-                                }
+                            // The list of calendars reads the settings (CalDAV accounts live there), so it is worked out
+                            // before the settings change: reading them while they are being changed stops the app.
+                            let ids = Set(allIDs)
+                            var hidden = settings.data.hiddenCalendars
+                            if anyHidden {
+                                hidden.removeAll { ids.contains($0) }
+                            } else {
+                                hidden = Array(Set(hidden).union(ids))
                             }
+                            withAnimation { settings.data.hiddenCalendars = hidden }
                         }
                     } footer: {
                         Text("Hidden calendars are only left out here; their events stay in the calendar app and on the server.")
