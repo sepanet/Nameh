@@ -232,7 +232,7 @@ private struct TasksBoard: View {
         case .systemSmall: 3
         case .systemMedium: 4
         case .systemLarge: 9
-        case .systemExtraLarge: 9
+        case .systemExtraLarge: 16
         default: 2
         }
     }
