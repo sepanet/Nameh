@@ -40,13 +40,13 @@ struct AccountsSettingsView: View {
                                         .font(.caption).foregroundStyle(theme.secondaryText)
                                 }
                             } icon: {
-                                Image(systemName: account.service == .calendar ? "calendar" : "person.crop.circle")
+                                Image(systemName: account.service == .calendar ? "calendar" : account.service == .tasks ? "checklist" : "person.crop.circle")
                                     .foregroundStyle(Color(hex: account.colorHex))
                             }
                         }
                     }
                 } header: {
-                    Text("Calendars & contacts")
+                    Text("Calendars, contacts & tasks")
                 } footer: {
                     Text("Calendars and contacts added in iOS Settings appear automatically as well.")
                 }
@@ -177,6 +177,7 @@ struct AccountFormView: View {
     @State private var showServers = false
     @State private var working = false
     @State private var errorText: String?
+    @State private var wanted = DavAutoSetup.Wanted()
 
     private let colors = ["#3B5BDB", "#E8590C", "#2B8A3E", "#862E9C", "#C92A2A", "#0B7285"]
 
@@ -240,6 +241,10 @@ struct AccountFormView: View {
                     }
                 }
                 .listRowBackground(theme.surface)
+
+                if preset == .imap || preset == .pop3 {
+                    AlsoSetUpSection(wanted: $wanted)
+                }
 
                 Section {
                     Button { Task { await savePasswordAccount() } } label: {
@@ -360,6 +365,12 @@ struct AccountFormView: View {
             try await MailStore.testConnection(account.snapshot)
             context.insert(account)
             try? context.save()
+            if preset == .imap || preset == .pop3 {
+                let s = prefill?.settings
+                _ = await DavAutoSetup.setUp(wanted, email: account.email, username: account.username, password: password,
+                                             mailHost: account.incomingHost, provider: s?.davProvider, caldav: s?.caldav,
+                                             carddav: s?.carddav, colorHex: account.colorHex)
+            }
             await mail.refresh(accountID: account.id)
             onDone()
         } catch {

@@ -5,7 +5,8 @@ import Observation
 
 /// A calendar (CalDAV) or address book (CardDAV) account. Stored in SettingsData; the password or token is in the Keychain.
 struct DavAccount: Codable, Identifiable, Equatable, Hashable {
-    enum Service: String, Codable { case calendar, contacts }
+    /// Task lists are CalDAV calendars that hold to-dos (VTODO).
+    enum Service: String, Codable { case calendar, contacts, tasks }
 
     enum Provider: String, Codable, CaseIterable, Identifiable {
         case google, yahoo, icloud, fruux, fastmail, custom
@@ -21,6 +22,7 @@ struct DavAccount: Codable, Identifiable, Equatable, Hashable {
             }
         }
         func server(_ service: Service) -> String {
+            let service: Service = service == .tasks ? .calendar : service
             switch (self, service) {
             case (.google, .calendar): "https://apidata.googleusercontent.com/caldav/v2/"
             case (.google, .contacts): "https://www.googleapis.com/.well-known/carddav"
@@ -32,6 +34,7 @@ struct DavAccount: Codable, Identifiable, Equatable, Hashable {
             case (.fastmail, .calendar): "https://caldav.fastmail.com"
             case (.fastmail, .contacts): "https://carddav.fastmail.com"
             case (.custom, _): ""
+            case (_, .tasks): ""
             }
         }
         /// Where the user creates the app-specific password these services require.
@@ -87,6 +90,23 @@ struct DavContact: Codable, Hashable {
     var emails: [String]
     var phones: [String]
     var organization: String
+    /// The CardDAV account it came from (missing in lists saved before Nameh 15).
+    var accountID: UUID? = nil
+}
+
+/// A to-do of a CalDAV task list.
+struct DavTask: Identifiable, Hashable {
+    var id: String { href }
+    var href: String
+    var uid: String
+    var title: String
+    var due: Date?
+    var done: Bool
+    var notes: String?
+    var listName: String
+    var listURL: String
+    var colorHex: String
+    var accountID: UUID
 }
 
 // MARK: - XML
@@ -208,7 +228,7 @@ struct DAVClient {
     // MARK: Discovery
 
     func discover() async throws -> [DavCollection] {
-        let isCal = account.service == .calendar
+        let isCal = account.service != .contacts
         let raw = account.serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var base = URL(string: raw.contains("://") ? raw : "https://" + raw) else { throw MailError.server("URL") }
         if base.path.isEmpty || base.path == "/" {
@@ -253,8 +273,9 @@ struct DAVClient {
                 guard let type = r.prop.child("resourcetype") else { continue }
                 let match = isCal ? type.child("calendar") != nil : type.child("addressbook") != nil
                 guard match else { continue }
+                let wanted = account.service == .tasks ? "VTODO" : "VEVENT"
                 if isCal, let comps = r.prop.child("supported-calendar-component-set"),
-                   !comps.children.isEmpty, !comps.children.contains(where: { $0.attributes["name"] == "VEVENT" }) { continue }
+                   !comps.children.isEmpty, !comps.children.contains(where: { $0.attributes["name"] == wanted }) { continue }
                 var color = r.prop.child("calendar-color")?.value
                 if let c = color, c.count == 9 { color = String(c.prefix(7)) }
                 let name = r.prop.child("displayname")?.value ?? ""
@@ -329,6 +350,39 @@ struct DAVClient {
     func deleteEvent(href: String) async throws {
         guard let url = URL(string: href) else { return }
         _ = try await send("DELETE", url)
+    }
+
+    // MARK: Tasks
+
+    func tasks(in collection: DavCollection) async throws -> [DavTask] {
+        guard let url = URL(string: collection.url) else { return [] }
+        let body = Self.header + """
+            <C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/><C:calendar-data/></D:prop>\
+            <C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VTODO"/></C:comp-filter></C:filter></C:calendar-query>
+            """
+        var result: [DavTask] = []
+        for r in try await multistatus("REPORT", url, depth: "1", body: body) {
+            guard let ics = r.prop.child("calendar-data")?.text, let t = ICS.todos(ics).first, !t.cancelled else { continue }
+            result.append(DavTask(href: r.url.absoluteString, uid: t.uid, title: t.title, due: t.due, done: t.done, notes: t.notes,
+                                  listName: collection.name, listURL: collection.url, colorHex: collection.colorHex ?? account.colorHex,
+                                  accountID: account.id))
+        }
+        return result
+    }
+
+    /// Ticks a to-do off (or on again). The newest copy is changed, so what was changed elsewhere stays.
+    func setDone(_ task: DavTask, _ done: Bool) async throws {
+        guard let url = URL(string: task.href) else { return }
+        let (data, _) = try await send("GET", url)
+        let ics = ICS.settingDone(String(decoding: data, as: UTF8.self), done: done)
+        _ = try await send("PUT", url, body: ics, contentType: "text/calendar; charset=utf-8")
+    }
+
+    func createTask(in collection: DavCollection, title: String, due: Date?) async throws {
+        let uid = UUID().uuidString
+        guard let base = URL(string: collection.url.hasSuffix("/") ? collection.url : collection.url + "/") else { return }
+        _ = try await send("PUT", base.appendingPathComponent("\(uid).ics"), body: ICS.buildTodo(uid: uid, title: title, due: due),
+                           contentType: "text/calendar; charset=utf-8", headers: ["If-None-Match": "*"])
     }
 
     // MARK: Contacts
@@ -587,6 +641,60 @@ enum ICS {
         return lines.map(fold).joined(separator: "\r\n") + "\r\n"
     }
 
+    struct Todo { var uid, title: String; var due: Date?; var done, cancelled: Bool; var notes: String? }
+
+    /// The to-dos (VTODO) of a calendar file.
+    static func todos(_ text: String) -> [Todo] {
+        var out: [Todo] = []
+        var props: [(String, [String: String], String)]?
+        for line in unfold(text) {
+            if line.uppercased() == "BEGIN:VTODO" { props = []; continue }
+            if line.uppercased() == "END:VTODO" {
+                if let p = props {
+                    func get(_ n: String) -> (String, [String: String], String)? { p.first { $0.0 == n } }
+                    let status = get("STATUS")?.2.trimmingCharacters(in: .whitespaces).uppercased() ?? ""
+                    var due: Date?
+                    if let d = get("DUE"), case let (when, _)? = date(d.2, d.1) { due = when }
+                    out.append(Todo(uid: get("UID")?.2 ?? UUID().uuidString,
+                                    title: unescape(get("SUMMARY")?.2 ?? "").trimmingCharacters(in: .whitespaces),
+                                    due: due, done: status == "COMPLETED" || get("COMPLETED") != nil,
+                                    cancelled: status == "CANCELLED", notes: get("DESCRIPTION").map { unescape($0.2) }))
+                }
+                props = nil
+                continue
+            }
+            if props != nil, let p = property(line) { props?.append(p) }
+        }
+        return out
+    }
+
+    /// The same calendar file with its to-do marked done or not done.
+    static func settingDone(_ ics: String, done: Bool) -> String {
+        var out: [String] = []
+        var inTodo = false
+        for line in unfold(ics) where !line.isEmpty {
+            let upper = line.uppercased()
+            if upper == "BEGIN:VTODO" { inTodo = true }
+            if upper == "END:VTODO" {
+                if done { out += ["STATUS:COMPLETED", "COMPLETED:\(utcStamp(.now))", "PERCENT-COMPLETE:100"] }
+                else { out.append("STATUS:NEEDS-ACTION") }
+                out.append("LAST-MODIFIED:\(utcStamp(.now))")
+                inTodo = false
+            }
+            if inTodo, let name = property(line)?.0, ["STATUS", "COMPLETED", "PERCENT-COMPLETE", "LAST-MODIFIED"].contains(name) { continue }
+            out.append(line)
+        }
+        return out.map(fold).joined(separator: "\r\n") + "\r\n"
+    }
+
+    static func buildTodo(uid: String, title: String, due: Date?) -> String {
+        var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nameh//iOS//EN", "BEGIN:VTODO",
+                     "UID:\(uid)", "DTSTAMP:\(utcStamp(.now))", "SUMMARY:\(escape(title))", "STATUS:NEEDS-ACTION"]
+        if let due { lines.append("DUE:\(utcStamp(due))") }
+        lines += ["END:VTODO", "END:VCALENDAR"]
+        return lines.map(fold).joined(separator: "\r\n") + "\r\n"
+    }
+
     /// Lines longer than 75 bytes are continued on the next line after a space.
     static func fold(_ line: String) -> String {
         var out = "", count = 0
@@ -659,6 +767,16 @@ final class DavStore {
 
     var accounts: [DavAccount] { SettingsStore.shared.data.davAccounts }
     var calendarAccounts: [DavAccount] { accounts.filter { $0.service == .calendar } }
+    var taskAccounts: [DavAccount] { accounts.filter { $0.service == .tasks } }
+
+    /// To-dos of the CalDAV task lists (they stay on the server; ticking one off changes it there).
+    private(set) var tasks: [DavTask] = []
+    private var tasksLoadedAt: Date?
+
+    /// Lists new to-dos can be added to, as (account, list).
+    var taskLists: [(DavAccount, DavCollection)] {
+        taskAccounts.flatMap { a in a.collections.filter(\.enabled).map { (a, $0) } }
+    }
     var hasCalendars: Bool { calendarAccounts.contains { $0.collections.contains(where: \.enabled) } }
 
     func add(_ account: DavAccount) {
@@ -666,6 +784,7 @@ final class DavStore {
         SettingsStore.shared.data.davAccounts.append(account)
         invalidate()
         if account.service == .contacts { Task { await refreshContacts() } }
+        if account.service == .tasks { Task { await refreshTasks(force: true) } }
     }
 
     func remove(_ account: DavAccount) {
@@ -673,6 +792,7 @@ final class DavStore {
         Keychain.delete(account.secretKey)
         invalidate()
         if account.service == .contacts { Task { await refreshContacts() } }
+        if account.service == .tasks { tasks.removeAll { $0.accountID == account.id } }
     }
 
     func update(_ account: DavAccount) {
@@ -737,11 +857,118 @@ final class DavStore {
         var all: [DavContact] = []
         for account in accounts where account.service == .contacts {
             for c in account.collections where c.enabled {
-                do { all += try await DAVClient(account: account).contacts(in: c); errors[account.id] = nil }
+                do {
+                    all += try await DAVClient(account: account).contacts(in: c).map { var x = $0; x.accountID = account.id; return x }
+                    errors[account.id] = nil
+                }
                 catch { errors[account.id] = error.localizedDescription }
             }
         }
         contacts = all
         if let data = try? JSONEncoder().encode(all) { try? data.write(to: contactsURL, options: .atomic) }
+    }
+
+    /// Loads the to-dos of every task list (at most every two minutes unless forced).
+    func refreshTasks(force: Bool = false) async {
+        if !force, let tasksLoadedAt, Date.now.timeIntervalSince(tasksLoadedAt) < 120 { return }
+        tasksLoadedAt = .now
+        var all: [DavTask] = []
+        for account in taskAccounts {
+            for c in account.collections where c.enabled {
+                do { all += try await DAVClient(account: account).tasks(in: c); errors[account.id] = nil }
+                catch { errors[account.id] = error.localizedDescription }
+            }
+        }
+        tasks = all.sorted { a, b in
+            if a.done != b.done { return !a.done }
+            return (a.due ?? .distantFuture) < (b.due ?? .distantFuture)
+        }
+    }
+
+    func setDone(_ task: DavTask, _ done: Bool) async {
+        guard let account = accounts.first(where: { $0.id == task.accountID }) else { return }
+        if let i = tasks.firstIndex(where: { $0.id == task.id }) { tasks[i].done = done }
+        do {
+            try await DAVClient(account: account).setDone(task, done)
+        } catch {
+            errors[account.id] = error.localizedDescription
+            if let i = tasks.firstIndex(where: { $0.id == task.id }) { tasks[i].done = !done }
+        }
+    }
+
+    func addTask(_ title: String, due: Date?, to list: (DavAccount, DavCollection)) async throws {
+        try await DAVClient(account: list.0).createTask(in: list.1, title: title, due: due)
+        await refreshTasks(force: true)
+    }
+}
+
+// MARK: - One-step setup
+
+/// Calendars, address books and task lists of a mail server with the same address and password, as desktop mail
+/// programs find them (SOGo, Nextcloud, mailcow, Kerio, Zimbra, Fastmail …).
+enum DavAutoSetup {
+    struct Wanted: Equatable {
+        var calendars = true
+        var contacts = true
+        var tasks = true
+    }
+
+    /// Where CalDAV and CardDAV usually live for a mail domain and its mail server.
+    static func candidates(_ service: DavAccount.Service, known: String?, email: String, mailHost: String) -> [String] {
+        let domain = email.split(separator: "@").last.map { String($0).lowercased() } ?? ""
+        var hosts = [domain, mailHost.lowercased(), "mail.\(domain)", "dav.\(domain)"]
+        for prefix in ["imap.", "pop.", "pop3.", "mail.", "smtp."] where mailHost.lowercased().hasPrefix(prefix) {
+            hosts.append(String(mailHost.lowercased().dropFirst(prefix.count)))
+        }
+        let wellKnown = service == .contacts ? "carddav" : "caldav"
+        var list: [String] = []
+        if let known, !known.isEmpty { list.append(known) }
+        for h in hosts where !h.isEmpty && h.contains(".") {
+            list.append("https://\(h)/.well-known/\(wellKnown)")
+            list.append("https://\(h)/SOGo/dav/")
+            list.append("https://\(h)/remote.php/dav/")
+        }
+        var seen = Set<String>()
+        return list.filter { seen.insert($0).inserted }
+    }
+
+    /// The first candidate (in order) that has collections of this kind, tried all at once.
+    static func find(_ service: DavAccount.Service, candidates: [String], username: String, password: String,
+                     provider: DavAccount.Provider, name: String, colorHex: String) async -> DavAccount? {
+        await withTaskGroup(of: (Int, DavAccount?).self) { group in
+            for (i, url) in candidates.enumerated() {
+                group.addTask {
+                    var dav = DavAccount(service: service, provider: provider, name: name, serverURL: url, username: username, colorHex: colorHex)
+                    guard let found = try? await DAVClient(account: dav, password: password).discover(), !found.isEmpty else { return (i, nil) }
+                    dav.collections = found
+                    return (i, dav)
+                }
+            }
+            var results: [Int: DavAccount] = [:]
+            for await (i, dav) in group { if let dav { results[i] = dav } }
+            return results.keys.min().flatMap { results[$0] }
+        }
+    }
+
+    /// Adds what is wanted and found; returns what was added (for a short note to the user).
+    @MainActor
+    static func setUp(_ wanted: Wanted, email: String, username: String, password: String, mailHost: String,
+                      provider: DavAccount.Provider?, caldav: String?, carddav: String?, colorHex: String) async -> [DavAccount.Service] {
+        let provider = provider ?? .custom
+        var jobs: [(DavAccount.Service, [String])] = []
+        if wanted.calendars { jobs.append((.calendar, candidates(.calendar, known: caldav, email: email, mailHost: mailHost))) }
+        if wanted.contacts { jobs.append((.contacts, candidates(.contacts, known: carddav, email: email, mailHost: mailHost))) }
+        if wanted.tasks { jobs.append((.tasks, candidates(.tasks, known: caldav, email: email, mailHost: mailHost))) }
+        var added: [DavAccount.Service] = []
+        for (service, list) in jobs {
+            // Already there (added before): nothing to do.
+            if DavStore.shared.accounts.contains(where: { $0.service == service && $0.username.lowercased() == username.lowercased() }) { continue }
+            guard let dav = await find(service, candidates: list, username: username, password: password,
+                                       provider: provider, name: email, colorHex: colorHex) else { continue }
+            Keychain.set(password, for: dav.secretKey)
+            DavStore.shared.add(dav)
+            added.append(service)
+        }
+        return added
     }
 }

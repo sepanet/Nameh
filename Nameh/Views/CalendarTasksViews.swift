@@ -929,6 +929,8 @@ struct TasksScreen: View {
                 } header: { Text("To do") }
                 .listRowBackground(theme.surface)
 
+                if !editMode.isEditing { ServerTaskSections(query: query) }
+
                 if !done.isEmpty {
                     Section(isExpanded: searching || !query.isEmpty ? .constant(true) : $showDone) {
                         let shownDone = query.isEmpty ? Array(done.prefix(recentDone)) : done
@@ -1467,6 +1469,96 @@ enum TaskReminders {
             await service.refreshStatus()
             if service.status == .notDetermined { await service.requestPermission() }
             await service.rescheduleTasks(context: context)
+        }
+    }
+}
+
+// MARK: - Task lists on a server (CalDAV)
+
+/// To-dos of CalDAV task lists (SOGo, Nextcloud, Fastmail …). They stay on the server: ticking one off or adding one
+/// changes it there, so other programs see it too.
+struct ServerTaskSections: View {
+    var query: String = ""
+    @Environment(\.theme) private var theme
+    @Environment(SettingsStore.self) private var settings
+    @State private var newTitles: [String: String] = [:]
+    @State private var showDone: Set<String> = []
+
+    var body: some View {
+        let store = DavStore.shared
+        Group {
+            ForEach(store.taskLists, id: \.1.id) { account, list in
+                let q = query.trimmed.persianNormalized
+                let all = store.tasks.filter { $0.accountID == account.id && $0.listURL == list.url }
+                    .filter { q.isEmpty || $0.title.persianNormalized.localizedCaseInsensitiveContains(q) }
+                let open = all.filter { !$0.done }
+                let done = all.filter(\.done)
+                Section {
+                    ForEach(open) { row($0) }
+                    if q.isEmpty {
+                        HStack {
+                            Image(systemName: "plus.circle").foregroundStyle(theme.accent)
+                            TextField("New task", text: Binding(get: { newTitles[list.url] ?? "" }, set: { newTitles[list.url] = $0 }))
+                                .onSubmit { add(to: (account, list)) }
+                                .submitLabel(.done)
+                        }
+                    }
+                    if !done.isEmpty {
+                        Button {
+                            withAnimation { if showDone.contains(list.url) { showDone.remove(list.url) } else { showDone.insert(list.url) } }
+                        } label: {
+                            Label(showDone.contains(list.url) ? String(localized: "Hide completed") : String(localized: "Completed (\(done.count))"),
+                                  systemImage: showDone.contains(list.url) ? "chevron.up" : "chevron.down")
+                                .font(.footnote)
+                        }
+                        if showDone.contains(list.url) { ForEach(done.prefix(30)) { row($0) } }
+                    }
+                } header: {
+                    HStack(spacing: 6) {
+                        Circle().fill(Color(hex: list.colorHex ?? account.colorHex)).frame(width: 8, height: 8)
+                        Text(verbatim: list.name)
+                        if let error = store.errors[account.id] {
+                            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).help(Text(verbatim: error))
+                        }
+                    }
+                } footer: {
+                    Text(verbatim: account.name.isEmpty ? account.username : account.name)
+                }
+                .listRowBackground(theme.surface)
+            }
+        }
+        .task { await DavStore.shared.refreshTasks() }
+    }
+
+    private func row(_ t: DavTask) -> some View {
+        HStack(spacing: 12) {
+            Button { Task { await DavStore.shared.setDone(t, !t.done) } } label: {
+                Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(t.done ? theme.accent : theme.secondaryText)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(t.done ? Text("Mark as not done") : Text("Mark as done"))
+            VStack(alignment: .leading, spacing: 2) {
+                BidiText(t.title.isEmpty ? String(localized: "Untitled") : t.title)
+                    .strikethrough(t.done)
+                    .foregroundStyle(t.done ? theme.secondaryText : theme.text)
+                if let due = t.due {
+                    Text(settings.format(due, date: .abbreviated, time: .omitted))
+                        .font(.caption)
+                        .foregroundStyle(!t.done && due < .now ? Color.red : theme.secondaryText)
+                }
+            }
+        }
+    }
+
+    private func add(to list: (DavAccount, DavCollection)) {
+        let title = (newTitles[list.1.url] ?? "").trimmed
+        guard !title.isEmpty else { return }
+        newTitles[list.1.url] = ""
+        Task {
+            do { try await DavStore.shared.addTask(title, due: nil, to: list) }
+            catch { DavStore.shared.errors[list.0.id] = error.localizedDescription }
         }
     }
 }

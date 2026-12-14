@@ -50,6 +50,15 @@ struct AccountSetupView: View {
                         }
                     }
 
+                    expandable("tasks", icon: "checklist", title: "Tasks") {
+                        ForEach([DavAccount.Provider.custom, .fastmail, .fruux, .yahoo]) { p in
+                            NavigationLink(value: Route.dav(.tasks, p)) {
+                                Tile(title: p == .custom ? "CalDAV" : p.title, symbol: Self.symbol(p, .tasks), color: Self.color(p))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
                     Text("Calendars and contacts added in iOS Settings (iCloud, Google, Exchange …) appear in Nameh automatically.")
                         .font(.footnote)
                         .foregroundStyle(theme.secondaryText)
@@ -81,7 +90,7 @@ struct AccountSetupView: View {
         case .icloud: "icloud.fill"
         case .fruux: "f.circle.fill"
         case .fastmail: "bolt.fill"
-        case .custom: s == .calendar ? "calendar" : "person.2.fill"
+        case .custom: s == .calendar ? "calendar" : s == .tasks ? "checklist" : "person.2.fill"
         }
     }
 
@@ -169,8 +178,7 @@ struct AutoSetupView: View {
     @State private var password = ""
     @State private var searching = false
     @State private var found: DiscoveredSettings?
-    @State private var addCalendar = true
-    @State private var addContacts = true
+    @State private var wanted = DavAutoSetup.Wanted()
     @State private var working = false
     @State private var errorText: String?
     @State private var notes: [String] = []
@@ -225,15 +233,9 @@ struct AutoSetupView: View {
                 }
                 .listRowBackground(theme.surface)
 
-                if f.davProvider != .google && (f.caldav != nil || f.carddav != nil) {
-                    Section {
-                        if f.caldav != nil { Toggle("Also add calendars", isOn: $addCalendar) }
-                        if f.carddav != nil { Toggle("Also add contacts", isOn: $addContacts) }
-                    } footer: {
-                        Text("Uses the same address and password.")
-                    }
-                    .listRowBackground(theme.surface)
-                } else if f.davProvider == .google {
+                if f.davProvider != .google {
+                    AlsoSetUpSection(wanted: $wanted)
+                } else {
                     Section {
                         Text("Add Google Calendar and Contacts under Calendar › Google and Contacts › Google.")
                             .font(.footnote).foregroundStyle(theme.secondaryText)
@@ -301,15 +303,8 @@ struct AutoSetupView: View {
         try? context.save()
 
         if f.davProvider != .google {
-            for (service, url, wanted) in [(DavAccount.Service.calendar, f.caldav, addCalendar), (.contacts, f.carddav, addContacts)] {
-                guard wanted, let url else { continue }
-                var dav = DavAccount(service: service, provider: f.davProvider ?? .custom, name: address, serverURL: url, username: address)
-                if let found = try? await DAVClient(account: dav, password: password).discover(), !found.isEmpty {
-                    dav.collections = found
-                    Keychain.set(password, for: dav.secretKey)
-                    DavStore.shared.add(dav)
-                }
-            }
+            _ = await DavAutoSetup.setUp(wanted, email: address, username: account.username, password: password, mailHost: f.inHost,
+                                         provider: f.davProvider, caldav: f.caldav, carddav: f.carddav, colorHex: account.colorHex)
         }
         await mail.refresh(accountID: account.id)
         onDone()
@@ -396,7 +391,7 @@ struct DavAccountFormView: View {
             }
         }
         .themedList(theme)
-        .navigationTitle(Text(verbatim: "\(provider == .custom ? (service == .calendar ? "CalDAV" : "CardDAV") : provider.title)"))
+        .navigationTitle(Text(verbatim: "\(provider == .custom ? (service == .contacts ? "CardDAV" : "CalDAV") : provider.title)"))
         .onAppear { if server.isEmpty { server = provider.server(service) } }
     }
 
@@ -405,8 +400,11 @@ struct DavAccountFormView: View {
         do {
             let found = try await DAVClient(account: account, password: password).discover()
             guard !found.isEmpty else {
-                errorText = service == .calendar ? String(localized: "No calendars were found on this server.")
-                                                 : String(localized: "No address books were found on this server.")
+                switch service {
+                case .calendar: errorText = String(localized: "No calendars were found on this server.")
+                case .contacts: errorText = String(localized: "No address books were found on this server.")
+                case .tasks: errorText = String(localized: "No task lists were found on this server.")
+                }
                 return
             }
             account.collections = found
@@ -490,7 +488,11 @@ struct DavAccountEditView: View {
                         HStack { Label("Refresh list", systemImage: "arrow.clockwise"); if working { Spacer(); ProgressView() } }
                     }
                 } header: {
-                    Text(account.service == .calendar ? "Calendars" : "Address books")
+                    switch account.service {
+                    case .calendar: Text("Calendars")
+                    case .contacts: Text("Address books")
+                    case .tasks: Text("Task lists")
+                    }
                 }
                 .listRowBackground(theme.surface)
 
@@ -542,5 +544,24 @@ struct DavAccountEditView: View {
         } catch {
             errorText = error.localizedDescription
         }
+    }
+}
+
+/// "Also set up": calendars, contacts and task lists from the same server, with the same address and password.
+struct AlsoSetUpSection: View {
+    @Binding var wanted: DavAutoSetup.Wanted
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $wanted.calendars) { Label("Calendars", systemImage: "calendar") }
+            Toggle(isOn: $wanted.contacts) { Label("Contacts", systemImage: "person.crop.circle") }
+            Toggle(isOn: $wanted.tasks) { Label("Tasks", systemImage: "checklist") }
+        } header: {
+            Text("Also set up")
+        } footer: {
+            Text("Nameh looks for them on the same server with the same address and password (CalDAV and CardDAV, as on SOGo, Nextcloud or Fastmail) and adds what it finds. Which calendars, address books and lists are shown can be changed later in Settings › Accounts.")
+        }
+        .listRowBackground(theme.surface)
     }
 }
