@@ -57,6 +57,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Only standard HTTPS/TLS is used, so TestFlight does not ask about export compliance on every upload.
         ITSAppUsesNonExemptEncryption: false
+        # "TEAMID." for the keychain group the widgets share with the app (empty in unsigned builds).
+        NamehAppIdentifierPrefix: $(AppIdentifierPrefix)
         # Required for the Mac App Store / TestFlight on the Mac.
         LSApplicationCategoryType: public.app-category.productivity
         CFBundleDevelopmentRegion: fa
@@ -129,7 +131,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
-        # Only the shared folder with the app (App Group, for the widgets), set by testflight.yml when signing.
+        # Only the keychain group shared with the app (for the widgets), set by testflight.yml when signing.
         CODE_SIGN_ENTITLEMENTS: $(NAMEH_WIDGET_ENTITLEMENTS)
     configFiles:
       Debug: Config/Base.xcconfig
@@ -147,6 +149,8 @@ targets:
         CFBundleDisplayName: Nameh
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # "TEAMID." for the keychain group the widget shares with the app (empty in unsigned builds).
+        NamehAppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         UIAppFonts:
