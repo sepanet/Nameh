@@ -501,6 +501,10 @@ struct SettingsData: Codable, Equatable {
     /// Line height as a multiple of the font's (1 = tight).
     var noteLineSpacing: Double = 1.2
     var noteDirection: NoteDirection = .automatic
+    /// Contacts: sources that are not shown ("device", "mail", "dav.<account id>"); shown in Contacts and in suggestions.
+    var hiddenContactSources: [String] = []
+    /// The Contacts module (15.0) was put into the side rail once.
+    var contactsInRail = false
     /// Locked notes: the salt and a check value of the notes password (the password itself is never stored here).
     var noteLockSalt = ""
     var noteLockCheck = ""
@@ -636,6 +640,16 @@ extension SettingsData {
         d.noteLockSalt = c.value(.noteLockSalt) ?? d.noteLockSalt
         d.noteLockCheck = c.value(.noteLockCheck) ?? d.noteLockCheck
         d.noteLockBiometrics = c.value(.noteLockBiometrics) ?? d.noteLockBiometrics
+        d.hiddenContactSources = c.value(.hiddenContactSources) ?? d.hiddenContactSources
+        d.contactsInRail = c.value(.contactsInRail) ?? d.contactsInRail
+        // Contacts came in 15.0: it joins the side rail once, after the calendar (it can be taken out again).
+        if !d.contactsInRail {
+            if !d.macRail.contains(PhoneTab.contacts.rawValue) {
+                let at = d.macRail.firstIndex(of: PhoneTab.calendar.rawValue).map { $0 + 1 } ?? min(1, d.macRail.count)
+                d.macRail.insert(PhoneTab.contacts.rawValue, at: at)
+            }
+            d.contactsInRail = true
+        }
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

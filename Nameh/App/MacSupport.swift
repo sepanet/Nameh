@@ -11,7 +11,7 @@ enum Platform {
 enum AppCommand: String {
     case newMessage, newMessageAI, refresh
     case reply, replyAll, forward, delete, archive, flag, markUnread, next, previous, print
-    case goMail, goCalendar, goTasks, goNotes, goReports, goAssistant, goSettings
+    case goMail, goCalendar, goContacts, goTasks, goNotes, goReports, goAssistant, goSettings
     case newEvent, calendarToday, calendarBack, calendarForward
     case newTask, newNote, newChat, chatHistory, newReport, startTimer
     case zoomIn, zoomOut, zoomReset
@@ -22,6 +22,7 @@ enum AppCommand: String {
         switch self {
         case .goMail, .newMessage, .newMessageAI, .refresh: .mail
         case .goCalendar, .newEvent, .calendarToday, .calendarBack, .calendarForward: .calendar
+        case .goContacts: .contacts
         case .goTasks, .goNotes, .goReports, .newTask, .newNote, .newReport, .startTimer: .tasks
         case .goAssistant, .newChat, .chatHistory: .assistant
         case .goSettings: .settings

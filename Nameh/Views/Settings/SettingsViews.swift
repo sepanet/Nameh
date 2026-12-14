@@ -20,6 +20,9 @@ struct SettingsScreen: View {
                     NavigationLink { AccountsSettingsView() } label: {
                         Label("Accounts", systemImage: "person.crop.circle")
                     }
+                    NavigationLink { ContactSettingsView() } label: {
+                        Label("Contacts", systemImage: "person.2")
+                    }
                 }
                 .listRowBackground(theme.surface)
 

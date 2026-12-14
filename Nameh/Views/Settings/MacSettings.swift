@@ -38,7 +38,7 @@ struct MacSettingsScreen: View {
 }
 
 enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
-    case general, accounts
+    case general, accounts, contacts
     case tasks, notes, reports
     case themes, reading, buttons, mailList
     case signatures, tags, undo
@@ -56,7 +56,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     }
 
     static let groups: [Group] = [
-        Group(title: "General", topics: [.general, .accounts]),
+        Group(title: "General", topics: [.general, .accounts, .contacts]),
         Group(title: "Tasks & Reports", topics: [.tasks, .notes, .reports]),
         Group(title: "Appearance & reading", topics: [.themes, .reading, .buttons, .mailList]),
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
@@ -70,6 +70,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: "General"
         case .accounts: "Accounts"
+        case .contacts: "Contacts"
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .themes: "Themes"
@@ -101,6 +102,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: "gearshape"
         case .accounts: "person.crop.circle"
+        case .contacts: "person.2"
         case .tasks: "checklist"
         case .notes: "note.text"
         case .themes: "paintpalette"
@@ -133,6 +135,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: MacGeneralSettingsView()
         case .accounts: AccountsSettingsView()
+        case .contacts: ContactSettingsView()
         case .tasks: TaskSettingsView()
         case .notes: NoteSettingsView()
         case .themes: ThemeSettingsView()

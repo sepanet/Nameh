@@ -32,8 +32,45 @@ final class ContactBook {
         reload(context: context)
     }
 
+    /// A person in the Contacts module.
+    struct Person: Identifiable, Hashable {
+        var id: String
+        var name: String
+        var organization: String
+        var emails: [String]
+        var phones: [String]
+        /// "device", "mail" or "dav.<account id>".
+        var source: String
+        var display: String {
+            if !name.isEmpty { return name }
+            if !organization.isEmpty { return organization }
+            return emails.first ?? phones.first ?? ""
+        }
+    }
+
+    /// Everyone in the shown sources, by name (the same address in two sources once).
+    private(set) var people: [Person] = []
+
+    static let deviceSource = "device"
+    static let mailSource = "mail"
+    static func davSource(_ id: UUID) -> String { "dav.\(id.uuidString)" }
+
+    /// Whether a source is shown (Settings › Contacts).
+    func shows(_ source: String) -> Bool { !SettingsStore.shared.data.hiddenContactSources.contains(source) }
+
+    func sourceName(_ source: String) -> String {
+        switch source {
+        case Self.deviceSource: return String(localized: "Contacts on this device")
+        case Self.mailSource: return String(localized: "People you wrote to")
+        default:
+            let account = DavStore.shared.accounts.first { Self.davSource($0.id) == source }
+            return account.map { $0.name.isEmpty ? $0.username : $0.name } ?? "CardDAV"
+        }
+    }
+
     func reload(context: ModelContext) {
         var map: [String: Entry] = [:]
+        var found: [Person] = []
         func add(_ name: String, _ email: String, book: Bool) {
             let e = email.trimmed
             guard e.contains("@"), !e.lowercased().contains("noreply"), !e.lowercased().contains("no-reply") else { return }
@@ -49,33 +86,68 @@ final class ContactBook {
         }
 
         let status = authorization
-        if status == .authorized || status.rawValue == 4 /* limited */ {
-            let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey, CNContactEmailAddressesKey] as [CNKeyDescriptor]
+        if shows(Self.deviceSource), status == .authorized || status.rawValue == 4 /* limited */ {
+            let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey, CNContactEmailAddressesKey,
+                        CNContactPhoneNumbersKey] as [CNKeyDescriptor]
             let request = CNContactFetchRequest(keysToFetch: keys)
             try? CNContactStore().enumerateContacts(with: request) { c, _ in
                 let name = [c.givenName, c.familyName].filter { !$0.isEmpty }.joined(separator: " ")
-                for address in c.emailAddresses {
-                    add(name.isEmpty ? c.organizationName : name, address.value as String, book: true)
+                let emails = c.emailAddresses.map { $0.value as String }
+                for address in emails {
+                    add(name.isEmpty ? c.organizationName : name, address, book: true)
+                }
+                let phones = c.phoneNumbers.map { $0.value.stringValue }
+                if !name.isEmpty || !c.organizationName.isEmpty || !emails.isEmpty {
+                    found.append(Person(id: "device.\(c.identifier)", name: name, organization: c.organizationName,
+                                        emails: emails, phones: phones, source: Self.deviceSource))
                 }
             }
         }
 
         // Address books added in Nameh (CardDAV).
-        for c in DavStore.shared.contacts {
+        for (i, c) in DavStore.shared.contacts.enumerated() {
+            let source = c.accountID.map(Self.davSource) ?? "dav"
+            guard source == "dav" || shows(source) else { continue }
             for address in c.emails { add(c.name.isEmpty ? c.organization : c.name, address, book: true) }
+            found.append(Person(id: "\(source).\(i)", name: c.name, organization: c.organization,
+                                emails: c.emails, phones: c.phones, source: source))
         }
 
-        var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
-        descriptor.fetchLimit = 3000
-        for m in (try? context.fetch(descriptor)) ?? [] where !SettingsStore.shared.isHidden(m) {
-            add(m.fromName, m.fromAddress, book: false)
-            if m.mailboxRole == MailboxRole.sent.rawValue {
-                // People the user writes to count more.
-                for to in m.toAddresses { add("", to, book: false); add("", to, book: false) }
+        var wroteTo: [String: String] = [:]
+        if shows(Self.mailSource) {
+            var descriptor = FetchDescriptor<MailMessage>(sortBy: [SortDescriptor(\.date, order: .reverse)])
+            descriptor.fetchLimit = 3000
+            for m in (try? context.fetch(descriptor)) ?? [] where !SettingsStore.shared.isHidden(m) {
+                add(m.fromName, m.fromAddress, book: false)
+                if m.mailboxRole == MailboxRole.sent.rawValue {
+                    // People the user writes to count more.
+                    for to in m.toAddresses {
+                        add("", to, book: false); add("", to, book: false)
+                        let a = to.trimmed
+                        if a.contains("@"), !a.lowercased().contains("noreply") { wroteTo[a.lowercased()] = a }
+                    }
+                }
             }
         }
         entries = map.values.sorted { $0.count != $1.count ? $0.count > $1.count : $0.email < $1.email }
         names = map.compactMapValues { $0.name.isEmpty ? nil : $0.name }
+
+        // People the user wrote to, when no address book has them.
+        var known = Set(found.flatMap { $0.emails.map { $0.lowercased() } })
+        for (key, address) in wroteTo where !known.contains(key) {
+            found.append(Person(id: "mail.\(key)", name: names[key] ?? "", organization: "", emails: [address], phones: [],
+                                source: Self.mailSource))
+        }
+        // The same person in two address books once (this device first, then the servers).
+        known = []
+        var unique: [Person] = []
+        for p in found {
+            let keys = p.emails.map { $0.lowercased() }
+            if !keys.isEmpty, keys.allSatisfy(known.contains) { continue }
+            known.formUnion(keys)
+            unique.append(p)
+        }
+        people = unique.sorted { $0.display.localizedStandardCompare($1.display) == .orderedAscending }
         loadedAt = .now
     }
 

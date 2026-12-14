@@ -168,15 +168,15 @@ struct LanguageDirectionModifier: ViewModifier {
     }
 }
 
-enum AppTab: Hashable { case mail, calendar, tasks, assistant, settings }
+enum AppTab: Hashable { case mail, calendar, contacts, tasks, assistant, settings }
 
 /// A module: a tab of the tab bar on iPhone and iPad, a button of the side rail on the Mac.
 /// Tasks, notes and reports each have their own (menu commands know them as AppTab.tasks with a section).
 enum PhoneTab: String, CaseIterable, Identifiable {
-    case mail, calendar, tasks, notes, reports, assistant, settings, more
+    case mail, calendar, contacts, tasks, notes, reports, assistant, settings, more
     var id: String { rawValue }
 
-    static let modules: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant, .settings]
+    static let modules: [PhoneTab] = [.mail, .calendar, .contacts, .tasks, .notes, .reports, .assistant, .settings]
 
     /// The modules in the order the user put them (the rail on the Mac, the tab bar elsewhere), for ⌘1 … ⌘9.
     @MainActor static func shortcutOrder(_ d: SettingsData) -> [PhoneTab] {
@@ -191,6 +191,7 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         switch self {
         case .mail: .goMail
         case .calendar: .goCalendar
+        case .contacts: .goContacts
         case .tasks: .goTasks
         case .notes: .goNotes
         case .reports: .goReports
@@ -200,12 +201,13 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         }
     }
     /// What the app can open with.
-    static let startChoices: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant]
+    static let startChoices: [PhoneTab] = [.mail, .calendar, .contacts, .tasks, .notes, .reports, .assistant]
 
     var title: LocalizedStringKey {
         switch self {
         case .mail: "Mail"
         case .calendar: "Calendar"
+        case .contacts: "Contacts"
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .reports: "Reports"
@@ -219,6 +221,7 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         switch self {
         case .mail: String(localized: "Mail")
         case .calendar: String(localized: "Calendar")
+        case .contacts: String(localized: "Contacts")
         case .tasks: String(localized: "Tasks")
         case .notes: String(localized: "Notes")
         case .reports: String(localized: "Reports")
@@ -232,6 +235,7 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         switch self {
         case .mail: "envelope"
         case .calendar: "calendar"
+        case .contacts: "person.2"
         case .tasks: "checklist"
         case .notes: "note.text"
         case .reports: "chart.pie"
@@ -246,6 +250,7 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         switch self {
         case .mail, .more: .mail
         case .calendar: .calendar
+        case .contacts: .contacts
         case .tasks, .notes, .reports: .tasks
         case .assistant: .assistant
         case .settings: .settings
@@ -266,6 +271,7 @@ enum PhoneTab: String, CaseIterable, Identifiable {
         switch module {
         case .mail: return .mail
         case .calendar: return .calendar
+        case .contacts: return .contacts
         case .assistant: return .assistant
         case .settings: return .settings
         case .tasks: return section.flatMap(PhoneTab.init(rawValue:)).flatMap { $0.module == .tasks ? $0 : nil } ?? .tasks
@@ -308,6 +314,7 @@ struct PhoneModuleView: View {
         switch tab {
         case .mail: MailRootView()
         case .calendar: CalendarScreen()
+        case .contacts: ContactsScreen()
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
         case .reports: ReportsScreen()

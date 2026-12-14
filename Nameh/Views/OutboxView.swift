@@ -191,8 +191,8 @@ struct OutboxView: View {
                     .foregroundStyle(theme.secondaryText)
             }
             if let next = outbox.waiting.compactMap({ outbox.nextTry($0) }).min(), !busy {
-                Text(outbox.online ? Text("Next try \(next.formatted(date: .omitted, time: .shortened))")
-                                   : Text("It goes out by itself as soon as the connection is back."))
+                (outbox.online ? Text("Next try \(next.formatted(date: .omitted, time: .shortened))")
+                               : Text("It goes out by itself as soon as the connection is back."))
                     .font(.caption)
                     .foregroundStyle(theme.secondaryText)
             }

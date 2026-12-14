@@ -53,7 +53,7 @@ enum MacChrome {
     }
 
     /// The modules with buttons of their own in the window toolbar.
-    static let modules: [PhoneTab] = [.mail, .calendar, .tasks, .notes, .reports, .assistant]
+    static let modules: [PhoneTab] = [.mail, .calendar, .contacts, .tasks, .notes, .reports, .assistant]
 
     static func key(_ module: PhoneTab) -> String { module.rawValue }
 
@@ -73,6 +73,7 @@ enum MacChrome {
              "message.previous", "message.next"]
         // The calendar's own header has the calendars, previous / today / next and the view picker.
         case .calendar: ["newEvent", "flexibleSpace"]
+        case .contacts: ["newMessage", "flexibleSpace"]
         case .tasks: ["newTask", "flexibleSpace"]
         case .notes: ["newNote", "flexibleSpace"]
         case .reports: ["newReport", "startTimer", "flexibleSpace"]
@@ -93,6 +94,7 @@ enum MacChrome {
         switch module {
         case .mail: return ["newMessage", "newWithAI", "refresh", "aiMenu"] + messageActions.map { "message." + $0.rawValue } + spaces
         case .calendar: return ["newEvent", "today", "calendarBack", "calendarForward", "calendarMode"] + spaces
+        case .contacts: return ["newMessage", "newEvent", "newTask"] + spaces
         case .tasks: return ["newTask", "newNote", "newReport", "startTimer"] + spaces
         case .notes: return ["newNote", "newTask"] + spaces
         case .reports: return ["newReport", "startTimer", "newTask"] + spaces
