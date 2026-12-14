@@ -305,8 +305,32 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
         center.send(.goSettings)
         await step("24-backup")
+        // Settings › Language: how dates show in the lists.
+        UserDefaults.standard.set(SettingsTopic.language.rawValue, forKey: MacSettingsScreen.pageKey)
+        center.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        center.send(.goSettings)
+        await step("25-language-dates")
         UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goMail)
+        // The pink and purple themes.
+        for (name, id) in [("26-mail-rose", Theme.rose.id), ("27-mail-orchid", Theme.orchid.id)] {
+            settings.data.lightThemeID = id
+            await step(name)
+        }
+        settings.data.lightThemeID = Theme.paper.id
+        // An e-mail that could not be sent: the Outbox row in the folder list, then the Outbox itself.
+        // Its tries are used up, so it is not sent again by itself during the walk.
+        Outbox.shared.restore([Outbox.Item(
+            id: UUID(), accountID: accountID,
+            message: OutgoingMessage(from: "me@example.com", fromName: "Demo", to: ["sara@example.com"],
+                                     subject: "Quarterly numbers", body: "Here they are."),
+            created: .now.addingTimeInterval(-600), attempts: Outbox.automaticAttempts,
+            lastAttempt: .now.addingTimeInterval(-60), lastError: "The server did not answer.")])
+        await step("28-outbox-row")
+        NotificationRouter.shared.showOutbox = true
+        await step("29-outbox")
+        NotificationRouter.shared.showOutbox = false
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
