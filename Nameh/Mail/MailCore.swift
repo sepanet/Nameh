@@ -9,6 +9,31 @@ struct SentCopyError: LocalizedError {
     }
 }
 
+extension MailError {
+    /// The server did not take the password or sign-in, or none is stored on this device.
+    static func isSignIn(_ error: Error) -> Bool {
+        if let e = error as? MailError {
+            switch e {
+            case .missingCredentials, .auth: return true
+            case .http(let code, let text): return code == 401 || looksLikeSignIn(text)
+            case .server(let text): return looksLikeSignIn(text)
+            default: return false
+            }
+        }
+        return looksLikeSignIn(error.localizedDescription)
+    }
+
+    /// Answers of IMAP, POP3, SMTP and web mail servers to a wrong password or an expired sign-in.
+    static func looksLikeSignIn(_ text: String) -> Bool {
+        let t = text.lowercased()
+        return ["authenticationfailed", "authentication failed", "authentication unsuccessful", "invalid credentials",
+                "login failed", "logon failure", "login incorrect", "incorrect password", "wrong password",
+                "password incorrect", "username and password not accepted", "invalid login", "auth failed",
+                "bad credentials", "invalid_grant", "unauthorized", "authorizationfailed", "-err [auth]",
+                "535 ", "535-"].contains { t.contains($0) }
+    }
+}
+
 enum MailError: LocalizedError {
     case connectionClosed
     case server(String)

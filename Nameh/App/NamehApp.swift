@@ -501,6 +501,8 @@ struct RootView: View {
                              set: { router.accountSettingsID = $0?.id })) { ref in
             AccountSettingsSheet(accountID: ref.id).environment(\.theme, theme)
         }
+        // A password the server did not take: asked for once per start (see SignInProblemHost).
+        .background { SignInProblemHost().environment(\.theme, theme) }
         .onAppCommand { command in
             // The Mac has the search over everything in the band at the top of the window (it answers there).
             if command == .searchEverything && !Platform.isMac {

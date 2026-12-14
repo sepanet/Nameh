@@ -491,6 +491,8 @@ struct SettingsData: Codable, Equatable {
     var dictationEnabled = true
     /// Languages the iPhone cannot recognise are sent to an AI speech service.
     var dictationUseAI = true
+    /// Accounts whose "password not accepted" window is not shown at start any more (the user ticked it off).
+    var signInAlertMuted: [UUID] = []
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -612,6 +614,7 @@ extension SettingsData {
         d.clockStyle = c.value(.clockStyle) ?? d.clockStyle
         d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
         d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
+        d.signInAlertMuted = c.value(.signInAlertMuted) ?? d.signInAlertMuted
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

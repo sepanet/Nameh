@@ -25,6 +25,8 @@ final class MailStore {
     var mailboxes: [UUID: [RemoteMailbox]] = [:]
     var syncing: Set<UUID> = []
     var errors: [UUID: String] = [:]
+    /// Accounts whose server did not take the password or sign-in (the reason as the server gave it).
+    var signInProblems: [UUID: String] = [:]
     var attachments: [String: [MailAttachment]] = [:]
     /// Header block and signature of e-mails opened in this session, by uid.
     var technical: [String: MessageTechnical] = [:]
@@ -210,8 +212,10 @@ final class MailStore {
             }
             for box in targets { try await sync(accountID: accountID, mailbox: box, provider: provider) }
             errors[accountID] = nil
+            signInProblems[accountID] = nil
         } catch {
             errors[accountID] = error.localizedDescription
+            if MailError.isSignIn(error) { signInProblems[accountID] = error.localizedDescription }
         }
     }
 

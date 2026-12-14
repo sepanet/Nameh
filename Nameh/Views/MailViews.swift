@@ -261,7 +261,7 @@ struct MailboxSidebar: View {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(.orange)
-                        if !AccountSignIn.hasCredentials(account) {
+                        if !AccountSignIn.hasCredentials(account) || mail.signInProblems[account.id] != nil {
                             Button {
                                 if account.kind.usesOAuth {
                                     Task {
