@@ -272,6 +272,10 @@ final class Note {
     var deletedAt: Date? = nil
     /// Folder name; empty means no folder.
     var folder: String = ""
+    /// The note's own style (JSON of `NoteStyle`); empty: the defaults from Settings › Notes.
+    var styleRaw: String = ""
+    /// Locked with the notes password: `content` holds the text encrypted and `plainText` is empty (see `NoteLock`).
+    var locked: Bool = false
 
     init(title: String = "", plainText: String = "", content: Data? = nil) {
         id = UUID()
@@ -289,7 +293,7 @@ final class Note {
     }
 
     var attributed: NSAttributedString? {
-        guard let content else { return nil }
+        guard let content, !locked else { return nil }
         return try? NSAttributedString(data: content, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil)
     }
 }

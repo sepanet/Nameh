@@ -5,3 +5,4 @@
 "NSSpeechRecognitionUsageDescription" = "Nameh wandelt Gesprochenes in Text für den Assistenten und E-Mail-Entwürfe um.";
 "NSPhotoLibraryUsageDescription" = "Nameh fügt die ausgewählten Bilder in deine E-Mail ein.";
 "NSContactsUsageDescription" = "Nameh schlägt beim Schreiben Adressen aus deinen Kontakten vor.";
+"NSFaceIDUsageDescription" = "Nameh öffnet deine gesperrten Notizen mit Face ID.";

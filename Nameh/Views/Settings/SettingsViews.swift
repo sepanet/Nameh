@@ -42,6 +42,7 @@ struct SettingsScreen: View {
 
                 Section("Tasks & Reports") {
                     NavigationLink { TaskSettingsView() } label: { Label("Tasks", systemImage: "checklist") }
+                    NavigationLink { NoteSettingsView() } label: { Label("Notes", systemImage: "note.text") }
                     NavigationLink { ReportSettingsView() } label: { Label("Reports", systemImage: "chart.bar.xaxis") }
                 }
                 .listRowBackground(theme.surface)

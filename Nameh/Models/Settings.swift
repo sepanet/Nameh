@@ -493,6 +493,19 @@ struct SettingsData: Codable, Equatable {
     var dictationUseAI = true
     /// Accounts whose "password not accepted" window is not shown at start any more (the user ticked it off).
     var signInAlertMuted: [UUID] = []
+    /// Notes (Settings › Notes): how text is written unless a note has a style of its own.
+    var noteFont: ComposeFont = .system
+    /// The font for Persian and Arabic letters in notes.
+    var notePersianFont: ComposeFont = .vazirmatn
+    var noteFontSize: Double = 17
+    /// Line height as a multiple of the font's (1 = tight).
+    var noteLineSpacing: Double = 1.2
+    var noteDirection: NoteDirection = .automatic
+    /// Locked notes: the salt and a check value of the notes password (the password itself is never stored here).
+    var noteLockSalt = ""
+    var noteLockCheck = ""
+    /// Open locked notes with Face ID or Touch ID on this device.
+    var noteLockBiometrics = true
 
     var googleClientID = ""
     var microsoftClientID = ""
@@ -615,6 +628,14 @@ extension SettingsData {
         d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
         d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
         d.signInAlertMuted = c.value(.signInAlertMuted) ?? d.signInAlertMuted
+        d.noteFont = c.value(.noteFont) ?? d.noteFont
+        d.notePersianFont = c.value(.notePersianFont) ?? d.notePersianFont
+        d.noteFontSize = c.value(.noteFontSize) ?? d.noteFontSize
+        d.noteLineSpacing = c.value(.noteLineSpacing) ?? d.noteLineSpacing
+        d.noteDirection = c.value(.noteDirection) ?? d.noteDirection
+        d.noteLockSalt = c.value(.noteLockSalt) ?? d.noteLockSalt
+        d.noteLockCheck = c.value(.noteLockCheck) ?? d.noteLockCheck
+        d.noteLockBiometrics = c.value(.noteLockBiometrics) ?? d.noteLockBiometrics
         d.googleClientID = c.value(.googleClientID) ?? d.googleClientID
         d.microsoftClientID = c.value(.microsoftClientID) ?? d.microsoftClientID
         d.microsoftRedirectURI = c.value(.microsoftRedirectURI) ?? d.microsoftRedirectURI

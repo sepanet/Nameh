@@ -6,3 +6,4 @@
 "NSSpeechRecognitionUsageDescription" = "«نامه» گفتهٔ شما را برای دستیار و پیش‌نویس ایمیل به متن تبدیل می‌کند.";
 "NSPhotoLibraryUsageDescription" = "«نامه» عکس‌هایی را که انتخاب می‌کنید به ایمیل اضافه می‌کند.";
 "NSContactsUsageDescription" = "«نامه» هنگام نوشتن ایمیل، نشانی‌ها را از مخاطبان شما پیشنهاد می‌دهد.";
+"NSFaceIDUsageDescription" = "«نامه» یادداشت‌های قفل‌شده‌ی شما را با Face ID باز می‌کند.";

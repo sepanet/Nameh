@@ -51,6 +51,9 @@ struct BackupFile: Codable {
         var pinned: Bool
         var folder: String? = nil
         var deletedAt: Date? = nil
+        /// The note's style (`Note.styleRaw`) and whether it is locked (then `content` is sealed, see `NoteLock`).
+        var style: String? = nil
+        var locked: Bool? = nil
     }
 
     struct JournalRecord: Codable {
@@ -269,7 +272,7 @@ final class BackupService {
         file.notes = ((try? context.fetch(FetchDescriptor<Note>())) ?? []).map {
             .init(id: $0.id, title: $0.title, plainText: $0.plainText, content: $0.content,
                   createdAt: $0.createdAt, updatedAt: $0.updatedAt, pinned: $0.pinned, folder: $0.folder.isEmpty ? nil : $0.folder,
-                  deletedAt: $0.deletedAt)
+                  deletedAt: $0.deletedAt, style: $0.styleRaw.isEmpty ? nil : $0.styleRaw, locked: $0.locked ? true : nil)
         }
         file.journal = ((try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []).map {
             .init(id: $0.id, start: $0.start, end: $0.end, title: $0.title, note: $0.note, categoryID: $0.categoryID,
@@ -488,6 +491,7 @@ final class BackupService {
                 n.title = r.title; n.plainText = r.plainText; n.content = r.content
                 n.createdAt = r.createdAt; n.updatedAt = r.updatedAt; n.pinned = r.pinned; n.folder = r.folder ?? ""
                 n.deletedAt = r.deletedAt
+                n.styleRaw = r.style ?? ""; n.locked = r.locked ?? false
             }
         }
 
@@ -563,7 +567,7 @@ final class BackupService {
 
     // MARK: Encryption
 
-    nonisolated private static func key(_ password: String, salt: Data) -> SymmetricKey {
+    nonisolated static func key(_ password: String, salt: Data) -> SymmetricKey {
         var key = [UInt8](repeating: 0, count: 32)
         let pw = Array(password.utf8)
         _ = salt.withUnsafeBytes { s in

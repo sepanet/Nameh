@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - Fonts offered in the composer
 
-enum ComposeFont: String, CaseIterable, Identifiable {
+enum ComposeFont: String, CaseIterable, Identifiable, Codable {
     case system, serif, rounded, vazirmatn, tahoma, atkinson, openDyslexic, mono
     var id: String { rawValue }
 
@@ -51,6 +51,15 @@ enum ComposeFont: String, CaseIterable, Identifiable {
         return UIFont(descriptor: styled, size: size)
     }
 
+    /// `font` with `persian` for the Persian and Arabic letters it does not have itself.
+    static func withPersian(_ font: UIFont, _ persian: ComposeFont?) -> UIFont {
+        guard let persian, persian != .system, detect(font) != persian,
+              font.fontDescriptor.object(forKey: .cascadeList) == nil else { return font }
+        let traits = font.fontDescriptor.symbolicTraits.intersection([.traitBold, .traitItalic])
+        let fallback = persian.font(size: font.pointSize, traits: traits).fontDescriptor
+        return UIFont(descriptor: font.fontDescriptor.addingAttributes([.cascadeList: [fallback]]), size: font.pointSize)
+    }
+
     static func detect(_ font: UIFont) -> ComposeFont {
         let family = font.familyName.lowercased()
         let design = font.fontDescriptor.object(forKey: .family) as? String ?? ""
@@ -88,6 +97,15 @@ final class RichTextController {
     /// Bumped on every edit so SwiftUI can react (empty check, autosave…).
     var revision = 0
     var defaultFont: ComposeFont = .system
+    /// The size of text in the default style (notes have their own).
+    @ObservationIgnored var fontSize: CGFloat = baseSize
+    /// Line height as a multiple of the font's; 0 leaves it as the font is.
+    @ObservationIgnored var lineSpacing: CGFloat = 0
+    /// Notes: direction per paragraph, clickable links, the Persian font, "---" lines.
+    @ObservationIgnored var noteRules = false
+    @ObservationIgnored var direction: NoteDirection = .automatic
+    /// The font for Persian and Arabic letters (nil: the system's).
+    @ObservationIgnored var persianFont: ComposeFont?
 
     // Current formatting at the cursor, for highlighting toolbar buttons.
     var isBold = false
@@ -111,16 +129,34 @@ final class RichTextController {
     }
 
     var baseAttributes: [NSAttributedString.Key: Any] {
+        [.font: makeFont(defaultFont, size: fontSize), .foregroundColor: UIColor.label, .paragraphStyle: baseParagraph()]
+    }
+
+    /// A font of the editor: with the Persian font for Persian letters, when one is set.
+    func makeFont(_ choice: ComposeFont, size: CGFloat, traits: UIFontDescriptor.SymbolicTraits = []) -> UIFont {
+        ComposeFont.withPersian(choice.font(size: size, traits: traits), persianFont)
+    }
+
+    private func baseParagraph() -> NSMutableParagraphStyle {
         let p = NSMutableParagraphStyle()
         p.baseWritingDirection = .natural
         p.alignment = .natural
         p.paragraphSpacing = 4
-        return [.font: defaultFont.font(size: Self.baseSize), .foregroundColor: UIColor.label, .paragraphStyle: p]
+        if lineSpacing > 0 { p.lineHeightMultiple = lineSpacing }
+        if noteRules {
+            switch direction {
+            case .rightToLeft: p.baseWritingDirection = .rightToLeft; p.alignment = .right
+            case .leftToRight: p.baseWritingDirection = .leftToRight; p.alignment = .left
+            case .automatic: break
+            }
+        }
+        return p
     }
 
     func setText(_ text: String) {
         guard let tv = textView else { return }
         let s = NSMutableAttributedString(string: text, attributes: baseAttributes)
+        if noteRules { layOutNote(s) }
         // Quoted history in grey so the new text stands out.
         let ns = text as NSString
         var start = 0
@@ -192,7 +228,7 @@ final class RichTextController {
         } else {
             attrs = tv.typingAttributes
         }
-        let font = attrs[.font] as? UIFont ?? defaultFont.font(size: Self.baseSize)
+        let font = attrs[.font] as? UIFont ?? makeFont(defaultFont, size: fontSize)
         let traits = font.fontDescriptor.symbolicTraits
         isBold = traits.contains(.traitBold)
         isItalic = traits.contains(.traitItalic)
@@ -227,10 +263,10 @@ final class RichTextController {
 
     private func setTrait(_ trait: UIFontDescriptor.SymbolicTraits, on: Bool) {
         apply { a in
-            let font = a[.font] as? UIFont ?? self.defaultFont.font(size: Self.baseSize)
+            let font = a[.font] as? UIFont ?? self.makeFont(self.defaultFont, size: self.fontSize)
             var traits = font.fontDescriptor.symbolicTraits
             if on { traits.insert(trait) } else { traits.remove(trait) }
-            a[.font] = ComposeFont.detect(font).font(size: font.pointSize, traits: traits.intersection([.traitBold, .traitItalic]))
+            a[.font] = self.makeFont(ComposeFont.detect(font), size: font.pointSize, traits: traits.intersection([.traitBold, .traitItalic]))
         }
     }
 
@@ -247,17 +283,17 @@ final class RichTextController {
 
     func setFont(_ choice: ComposeFont) {
         apply { a in
-            let font = a[.font] as? UIFont ?? self.defaultFont.font(size: Self.baseSize)
+            let font = a[.font] as? UIFont ?? self.makeFont(self.defaultFont, size: self.fontSize)
             let traits = font.fontDescriptor.symbolicTraits.intersection([.traitBold, .traitItalic])
-            a[.font] = choice.font(size: font.pointSize, traits: traits)
+            a[.font] = self.makeFont(choice, size: font.pointSize, traits: traits)
         }
     }
 
     func setSize(_ size: CGFloat) {
         apply { a in
-            let font = a[.font] as? UIFont ?? self.defaultFont.font(size: Self.baseSize)
+            let font = a[.font] as? UIFont ?? self.makeFont(self.defaultFont, size: self.fontSize)
             let traits = font.fontDescriptor.symbolicTraits.intersection([.traitBold, .traitItalic])
-            a[.font] = ComposeFont.detect(font).font(size: size, traits: traits)
+            a[.font] = self.makeFont(ComposeFont.detect(font), size: size, traits: traits)
         }
     }
 
@@ -282,6 +318,7 @@ final class RichTextController {
             }
         }
         if range.length > 0 { apply(s, range) }
+        if noteRules, range.length > 0 { fixParagraphs(s, in: range, loading: false) }
         let sel = tv.selectedRange
         tv.attributedText = s
         tv.selectedRange = sel
@@ -303,7 +340,8 @@ final class RichTextController {
             s.enumerateAttribute(.paragraphStyle, in: range) { v, sub, _ in
                 let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
                 p.baseWritingDirection = direction
-                p.alignment = .natural
+                // An explicit side: saved text keeps its alignment but forgets its direction.
+                p.alignment = direction == .rightToLeft ? .right : .left
                 s.addAttribute(.paragraphStyle, value: p, range: sub)
             }
         }
@@ -313,7 +351,7 @@ final class RichTextController {
         var t = tv.typingAttributes
         let p = ((t[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
         p.baseWritingDirection = direction
-        p.alignment = .natural
+        p.alignment = direction == .rightToLeft ? .right : .left
         t[.paragraphStyle] = p
         tv.typingAttributes = t
         changed()
@@ -322,9 +360,228 @@ final class RichTextController {
     /// Loads formatted text (a saved note).
     func setAttributed(_ text: NSAttributedString) {
         guard let tv = textView else { return }
-        tv.attributedText = text
+        if noteRules {
+            let s = NSMutableAttributedString(attributedString: text)
+            layOutNote(s)
+            tv.attributedText = s
+        } else {
+            tv.attributedText = text
+        }
         tv.typingAttributes = baseAttributes
         changed()
+        if noteRules, let old = savedStyle {
+            savedStyle = nil
+            if old != style { restyle(to: style, from: old) }
+        }
+    }
+
+    // MARK: Notes
+
+    /// Notes: line height, direction, Persian font, links and drawn lines over the whole text (after loading it).
+    func layOutNote(_ s: NSMutableAttributedString) {
+        let full = NSRange(location: 0, length: s.length)
+        guard full.length > 0 else { return }
+        s.enumerateAttribute(.font, in: full) { v, r, _ in
+            if let f = v as? UIFont { s.addAttribute(.font, value: ComposeFont.withPersian(f, self.persianFont), range: r) }
+        }
+        fixParagraphs(s, in: full, loading: true)
+        detectLinks(s, in: full)
+    }
+
+    /// Notes: the style the editor writes in.
+    var style: NoteStyle {
+        NoteStyle(font: defaultFont, persianFont: persianFont ?? .system, size: Double(fontSize),
+                  lineSpacing: lineSpacing > 0 ? Double(lineSpacing) : 1, direction: direction)
+    }
+
+    /// Notes: writes new text in `style` (before the text is loaded).
+    func use(_ style: NoteStyle) {
+        noteRules = true
+        defaultFont = style.font
+        fontSize = CGFloat(style.size)
+        lineSpacing = CGFloat(style.lineSpacing)
+        persianFont = style.persianFont
+        direction = style.direction
+    }
+
+    /// Notes: the style the loaded text was saved in; it is brought up to `style` when they differ.
+    @ObservationIgnored var savedStyle: NoteStyle?
+    /// The revision once the text is loaded: later ones are the user's changes.
+    @ObservationIgnored private(set) var loadedRevision = 0
+    var hasUserChanges: Bool { revision != loadedRevision }
+    func markLoaded() { loadedRevision = revision }
+
+    /// Notes: gives the note a new style. Text in the old default font or size takes the new one;
+    /// text the user styled differently keeps its look. A new direction applies to every paragraph.
+    func restyle(to style: NoteStyle, from old: NoteStyle) {
+        use(style)
+        guard let tv = textView else { return }
+        let s = NSMutableAttributedString(attributedString: tv.attributedText)
+        let full = NSRange(location: 0, length: s.length)
+        if full.length > 0 {
+            s.enumerateAttribute(.font, in: full) { v, r, _ in
+                guard let f = v as? UIFont else { return }
+                let text = (s.string as NSString).substring(with: r)
+                if Self.isDrawnLine(text) { return }
+                var family = ComposeFont.detect(f)
+                if family == old.font { family = style.font }
+                let size = abs(f.pointSize - CGFloat(old.size)) < 0.5 ? CGFloat(style.size) : f.pointSize
+                let traits = f.fontDescriptor.symbolicTraits.intersection([.traitBold, .traitItalic])
+                s.addAttribute(.font, value: self.makeFont(family, size: size, traits: traits), range: r)
+            }
+            let ns = s.string as NSString
+            var location = 0
+            while location < ns.length {
+                let range = ns.paragraphRange(for: NSRange(location: location, length: 0))
+                let found = Self.writingDirection(of: ns.substring(with: range))
+                s.enumerateAttribute(.paragraphStyle, in: range) { v, sub, _ in
+                    let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? self.baseParagraph()
+                    p.lineHeightMultiple = self.lineSpacing > 0 ? self.lineSpacing : 0
+                    if style.direction != old.direction, p.alignment != .center, p.alignment != .justified {
+                        switch style.direction {
+                        case .rightToLeft: p.alignment = .right; p.baseWritingDirection = .rightToLeft
+                        case .leftToRight: p.alignment = .left; p.baseWritingDirection = .leftToRight
+                        case .automatic: p.alignment = .natural; p.baseWritingDirection = found ?? .natural
+                        }
+                    }
+                    s.addAttribute(.paragraphStyle, value: p, range: sub)
+                }
+                location = NSMaxRange(range)
+            }
+        }
+        let sel = tv.selectedRange
+        tv.attributedText = s
+        tv.selectedRange = NSRange(location: min(sel.location, s.length), length: 0)
+        tv.typingAttributes = baseAttributes
+        changed()
+    }
+
+    /// Direction and line height of the paragraphs in `range`.
+    /// A paragraph with automatic alignment runs the way its first letter does. One aligned to a side by the user keeps
+    /// that side; after loading, it also gets the direction back (saved text keeps alignment but not direction).
+    func fixParagraphs(_ s: NSMutableAttributedString, in range: NSRange, loading: Bool) {
+        let ns = s.string as NSString
+        var location = range.location
+        while location < NSMaxRange(range), location < ns.length {
+            let paragraph = ns.paragraphRange(for: NSRange(location: location, length: 0))
+            let text = ns.substring(with: paragraph)
+            let found = Self.writingDirection(of: text)
+            let hasRTL = text.unicodeScalars.contains { Self.isRTLLetter($0) }
+            let line = Self.isDrawnLine(text)
+            s.enumerateAttribute(.paragraphStyle, in: paragraph) { v, sub, _ in
+                let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? self.baseParagraph()
+                if self.lineSpacing > 0 { p.lineHeightMultiple = self.lineSpacing }
+                switch p.alignment {
+                case .right:
+                    if loading, hasRTL || self.direction == .rightToLeft { p.baseWritingDirection = .rightToLeft }
+                case .left:
+                    if loading, !hasRTL || self.direction == .leftToRight { p.baseWritingDirection = .leftToRight }
+                case .natural where loading && self.direction != .automatic:
+                    // Text from before the note had a direction of its own.
+                    p.alignment = self.direction == .rightToLeft ? .right : .left
+                    p.baseWritingDirection = self.direction == .rightToLeft ? .rightToLeft : .leftToRight
+                default:
+                    if let found { p.baseWritingDirection = found }
+                }
+                p.lineBreakMode = line ? .byClipping : .byWordWrapping
+                s.addAttribute(.paragraphStyle, value: p, range: sub)
+            }
+            location = NSMaxRange(paragraph)
+        }
+    }
+
+    /// Notes: after each edit, the paragraph at the cursor gets its direction and its links.
+    func noteEdited() {
+        guard noteRules, let tv = textView, tv.markedTextRange == nil else { return }
+        let storage = tv.textStorage
+        let ns = storage.string as NSString
+        let at = min(tv.selectedRange.location, ns.length)
+        guard ns.length > 0 else { return }
+        var paragraph = ns.paragraphRange(for: NSRange(location: at, length: 0))
+        if paragraph.length == 0, at > 0 { paragraph = ns.paragraphRange(for: NSRange(location: at - 1, length: 0)) }
+        guard paragraph.length > 0 else { return }
+        let sel = tv.selectedRange
+        storage.beginEditing()
+        fixParagraphs(storage, in: paragraph, loading: false)
+        detectLinks(storage, in: paragraph)
+        storage.endEditing()
+        if tv.selectedRange != sel { tv.selectedRange = sel }
+        var t = tv.typingAttributes
+        t[.link] = nil
+        let probe = min(at, storage.length - 1)
+        if probe >= paragraph.location, probe < NSMaxRange(paragraph),
+           let p = storage.attribute(.paragraphStyle, at: probe, effectiveRange: nil) as? NSParagraphStyle {
+            t[.paragraphStyle] = p
+        }
+        tv.typingAttributes = t
+    }
+
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// Web and e-mail addresses become links; links with words of their own (pasted ones) stay as they are.
+    func detectLinks(_ s: NSMutableAttributedString, in range: NSRange) {
+        let ns = s.string as NSString
+        guard let detector = Self.linkDetector, range.length > 0, NSMaxRange(range) <= ns.length else { return }
+        s.enumerateAttribute(.link, in: range) { v, r, _ in
+            guard v != nil else { return }
+            let text = ns.substring(with: r)
+            if detector.firstMatch(in: text, options: [], range: NSRange(location: 0, length: (text as NSString).length)) != nil {
+                s.removeAttribute(.link, range: r)
+            }
+        }
+        detector.enumerateMatches(in: s.string, options: [], range: range) { m, _, _ in
+            guard let m, let url = m.url, m.range.length > 0 else { return }
+            s.addAttribute(.link, value: url, range: m.range)
+        }
+    }
+
+    /// Turns the paragraph `content` (a row of dashes) into a line across the page, and starts a new paragraph.
+    func drawLine(replacing content: NSRange) {
+        guard let tv = textView else { return }
+        let storage = tv.textStorage
+        let p = baseParagraph()
+        p.alignment = .left
+        p.baseWritingDirection = .leftToRight
+        p.lineBreakMode = .byClipping
+        var attrs = baseAttributes
+        attrs[.font] = UIFont(name: "Menlo-Regular", size: fontSize) ?? UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        attrs[.foregroundColor] = UIColor.tertiaryLabel
+        attrs[.paragraphStyle] = p
+        let line = NSAttributedString(string: String(repeating: Self.lineCharacter, count: 200) + "\n", attributes: attrs)
+        storage.beginEditing()
+        storage.replaceCharacters(in: content, with: line)
+        storage.endEditing()
+        tv.selectedRange = NSRange(location: content.location + line.length, length: 0)
+        tv.typingAttributes = baseAttributes
+        changed()
+        tv.invalidateIntrinsicContentSize()
+    }
+
+    nonisolated static let lineCharacter: Character = "─"
+
+    nonisolated static func isDrawnLine(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.count >= 3 && t.allSatisfy { $0 == lineCharacter }
+    }
+
+    /// Three or more dashes (or kashida) and nothing else.
+    nonisolated static func isDashes(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.count >= 3 && t.allSatisfy { "-–—ـ".contains($0) }
+    }
+
+    nonisolated static func isRTLLetter(_ u: Unicode.Scalar) -> Bool {
+        let v = u.value
+        let rtlBlock = (0x0590...0x08FF).contains(v) || (0xFB1D...0xFDFF).contains(v) || (0xFE70...0xFEFF).contains(v)
+        return rtlBlock && u.properties.isAlphabetic
+    }
+
+    /// The direction of the first letter (digits and signs do not count); nil when there is none.
+    nonisolated static func writingDirection(of text: String) -> NSWritingDirection? {
+        for u in text.unicodeScalars where u.properties.isAlphabetic {
+            return isRTLLetter(u) ? .rightToLeft : .leftToRight
+        }
+        return nil
     }
 
     /// The whole text with formatting and pictures, for saving.
@@ -535,7 +792,8 @@ struct RichTextEditor: UIViewRepresentable {
     var initialAttributed: NSAttributedString? = nil
 
     func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
+        // Notes use TextKit 1: lines drawn across the page ("---") are clipped at the edge there.
+        let tv = controller.noteRules ? UITextView(usingTextLayoutManager: false) : UITextView()
         tv.delegate = context.coordinator
         tv.textDropDelegate = context.coordinator
         tv.isScrollEnabled = false
@@ -545,12 +803,20 @@ struct RichTextEditor: UIViewRepresentable {
         tv.dataDetectorTypes = []
         tv.adjustsFontForContentSizeCategory = true
         tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        if controller.noteRules {
+            // Links keep the colour of their text and are only underlined; a tap opens them.
+            tv.linkTextAttributes = [.underlineStyle: NSUnderlineStyle.single.rawValue]
+            let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.openLink(_:)))
+            tap.delegate = context.coordinator
+            tv.addGestureRecognizer(tap)
+        }
         controller.textView = tv
         if let initialAttributed, initialAttributed.length > 0 {
             controller.setAttributed(initialAttributed)
         } else {
             controller.setText(initialText)
         }
+        controller.markLoaded()
         return tv
     }
 
@@ -566,9 +832,37 @@ struct RichTextEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(controller) }
 
-    final class Coordinator: NSObject, UITextViewDelegate, UITextDropDelegate {
+    final class Coordinator: NSObject, UITextViewDelegate, UITextDropDelegate, UIGestureRecognizerDelegate {
         let controller: RichTextController
         init(_ c: RichTextController) { controller = c }
+
+        /// The link under `point`, if the point is on its letters.
+        @MainActor private func link(at point: CGPoint, in tv: UITextView) -> URL? {
+            guard let position = tv.closestPosition(to: point) else { return nil }
+            let index = tv.offset(from: tv.beginningOfDocument, to: position)
+            let text = tv.attributedText ?? NSAttributedString()
+            for i in [index, index - 1] where i >= 0 && i < text.length {
+                let value = text.attribute(.link, at: i, effectiveRange: nil)
+                guard let url = (value as? URL) ?? (value as? String).flatMap(URL.init(string:)) else { continue }
+                guard let start = tv.position(from: tv.beginningOfDocument, offset: i),
+                      let end = tv.position(from: start, offset: 1),
+                      let range = tv.textRange(from: start, to: end) else { continue }
+                if tv.firstRect(for: range).insetBy(dx: -6, dy: -6).contains(point) { return url }
+            }
+            return nil
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let tv = g.view as? UITextView else { return false }
+            return link(at: g.location(in: tv), in: tv) != nil
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        @MainActor @objc func openLink(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended, let tv = g.view as? UITextView, let url = link(at: g.location(in: tv), in: tv) else { return }
+            UIApplication.shared.open(url)
+        }
 
         /// True when something dragged is a file other than a picture (pictures and text go into the text).
         private func carriesFiles(_ session: UIDropSession) -> Bool {
@@ -597,12 +891,17 @@ struct RichTextEditor: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             MainActor.assumeIsolated {
+                controller.noteEdited()
                 controller.changed()
                 textView.invalidateIntrinsicContentSize()
             }
         }
         func textViewDidChangeSelection(_ textView: UITextView) {
-            MainActor.assumeIsolated { controller.updateState() }
+            MainActor.assumeIsolated {
+                // What is typed after a link is not part of it.
+                if controller.noteRules, textView.typingAttributes[.link] != nil { textView.typingAttributes[.link] = nil }
+                controller.updateState()
+            }
         }
         func textViewDidBeginEditing(_ textView: UITextView) {
             MainActor.assumeIsolated { controller.isFocused = true }
@@ -617,6 +916,13 @@ struct RichTextEditor: UIViewRepresentable {
             let ns = textView.text as NSString
             let paragraph = ns.substring(with: ns.paragraphRange(for: NSRange(location: range.location, length: 0)))
                 .trimmingCharacters(in: .newlines)
+            // Notes: "---" and Return draw a line across the page.
+            if range.length == 0, RichTextController.isDashes(paragraph), MainActor.assumeIsolated({ controller.noteRules }) {
+                var content = ns.paragraphRange(for: NSRange(location: range.location, length: 0))
+                if content.length > 0, ns.character(at: NSMaxRange(content) - 1) == 10 { content.length -= 1 }
+                MainActor.assumeIsolated { controller.drawLine(replacing: content) }
+                return false
+            }
             guard let prefix = RichTextController.listPrefix(paragraph) else { return true }
             if paragraph == prefix {
                 // Empty item: end the list.

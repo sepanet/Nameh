@@ -418,7 +418,8 @@ final class CloudSync {
             guard let id, let n = fetch(Note.self, context, #Predicate<Note> { $0.id == id }) else { return nil }
             let record = BackupFile.NoteRecord(id: n.id, title: n.title, plainText: n.plainText, content: n.content,
                                                createdAt: n.createdAt, updatedAt: n.updatedAt, pinned: n.pinned,
-                                               folder: n.folder.isEmpty ? nil : n.folder, deletedAt: n.deletedAt)
+                                               folder: n.folder.isEmpty ? nil : n.folder, deletedAt: n.deletedAt,
+                                               style: n.styleRaw.isEmpty ? nil : n.styleRaw, locked: n.locked ? true : nil)
             return (Self.encode(record), Self.noteSignature(n))
         case .report:
             guard let id, let e = fetch(JournalEntry.self, context, #Predicate<JournalEntry> { $0.id == id }) else { return nil }
@@ -618,6 +619,7 @@ final class CloudSync {
             n.title = r.title; n.plainText = r.plainText; n.content = r.content
             n.createdAt = r.createdAt; n.updatedAt = r.updatedAt; n.pinned = r.pinned; n.folder = r.folder ?? ""
             n.deletedAt = r.deletedAt
+            n.styleRaw = r.style ?? ""; n.locked = r.locked ?? false
         case .report:
             guard let r = try? d.decode(BackupFile.JournalRecord.self, from: data) else { return .skipped }
             let rid = r.id
@@ -785,7 +787,7 @@ final class CloudSync {
     }
 
     private static func noteSignature(_ n: Note) -> String {
-        hash(Data("\(n.updatedAt.timeIntervalSinceReferenceDate)|\(n.pinned)|\(n.folder)|\(n.deletedAt?.timeIntervalSinceReferenceDate ?? 0)|\(n.title)|\(n.plainText.count)".utf8))
+        hash(Data("\(n.updatedAt.timeIntervalSinceReferenceDate)|\(n.pinned)|\(n.folder)|\(n.deletedAt?.timeIntervalSinceReferenceDate ?? 0)|\(n.title)|\(n.plainText.count)|\(n.locked)|\(n.styleRaw)".utf8))
     }
 
     private static func commentSignature(text: String, deletedAt: Date?) -> String {

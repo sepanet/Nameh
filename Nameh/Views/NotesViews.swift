@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import PhotosUI
+import CryptoKit
 
 // MARK: - Tasks, notes and reports
 
@@ -90,6 +91,7 @@ struct NotesScreen: View {
     @State private var opened: Note?
     @State private var showTrash = false
     @State private var showAI = false
+    @State private var showSettings = false
     @State private var folder = ""
     @State private var newFolderName = ""
     @State private var addingFolder = false
@@ -177,12 +179,20 @@ struct NotesScreen: View {
                             Label(trashed.isEmpty ? "Recently deleted" : "Recently deleted (\(trashed.count))", systemImage: "trash")
                         }
                         Divider()
+                        Button { showSettings = true } label: { Label("Notes settings", systemImage: "gearshape") }
                         Button { showAI = true } label: { Label("AI settings", systemImage: "sparkles") }
                     } label: { Image(systemName: "ellipsis") }
                     .accessibilityLabel(Text("More"))
                 }
             }
             .sheet(isPresented: $showAI) { AISettingsSheet().environment(\.theme, theme).environment(settings) }
+            .sheet(isPresented: $showSettings) {
+                NavigationStack {
+                    NoteSettingsView()
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
+                }
+                .environment(\.theme, theme).environment(settings)
+            }
             .sheet(item: $properties) { note in
                 NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
             }
@@ -216,7 +226,7 @@ struct NotesScreen: View {
             }
             .onChange(of: opened) { old, _ in
                 // A note left empty is not kept.
-                if let old, old.plainText.trimmed.isEmpty, old.title.trimmed.isEmpty, old.content == nil || old.plainText.isEmpty {
+                if let old, !old.locked, old.plainText.trimmed.isEmpty, old.title.trimmed.isEmpty, old.content == nil || old.plainText.isEmpty {
                     context.delete(old)
                     try? context.save()
                 }
@@ -228,7 +238,8 @@ struct NotesScreen: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 if note.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.orange) }
-                BidiText(note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
+                if note.locked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(theme.secondaryText) }
+                BidiText(note.displayTitle.isEmpty ? (note.locked ? String(localized: "Locked note") : String(localized: "New note")) : note.displayTitle)
                     .appFont(.headline)
                     .lineLimit(1)
                 Text(settings.listDate(note.updatedAt))
@@ -240,7 +251,9 @@ struct NotesScreen: View {
             }
             let body = note.plainText.trimmed.components(separatedBy: "\n").dropFirst(note.title.trimmed.isEmpty ? 1 : 0)
                 .joined(separator: " ").trimmed
-            if !body.isEmpty {
+            if note.locked {
+                Text("Locked").appFont(.subheadline).foregroundStyle(theme.secondaryText)
+            } else if !body.isEmpty {
                 BidiText(body).appFont(.subheadline).foregroundStyle(theme.secondaryText).lineLimit(2)
             }
         }
@@ -376,6 +389,37 @@ struct NoteEditorView: View {
     @State private var showProperties = false
     @State private var showPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
+    @State private var showStyle = false
+    /// Locked notes: open (decrypted) in this editor, the text as last saved, and the key to save with.
+    @State private var unlocked: Bool
+    @State private var loaded: LoadedText
+    @State private var savedText: String?
+    @State private var savedData: Data?
+    @State private var lockKey: SymmetricKey?
+    @State private var lockProblem: String?
+    @State private var settingPassword = false
+    @State private var askingPassword = false
+    @State private var lockPassword = ""
+    @Environment(\.scenePhase) private var scenePhase
+
+    struct LoadedText {
+        var text: String
+        var attributed: NSAttributedString?
+    }
+
+    init(note: Note, neighbor: @escaping (Int) -> Note? = { _ in nil }, onNavigate: @escaping (Note) -> Void = { _ in },
+         onClose: @escaping () -> Void = {}) {
+        _note = Bindable(note)
+        self.neighbor = neighbor
+        self.onNavigate = onNavigate
+        self.onClose = onClose
+        let controller = RichTextController()
+        controller.use(note.effectiveStyle)
+        controller.savedStyle = note.savedStyle
+        _editor = State(initialValue: controller)
+        _unlocked = State(initialValue: !note.locked)
+        _loaded = State(initialValue: note.locked ? LoadedText(text: "", attributed: nil) : LoadedText(text: note.plainText, attributed: note.attributed))
+    }
 
     var body: some View {
         ScrollView {
@@ -409,7 +453,11 @@ struct NoteEditorView: View {
                     .padding(.horizontal, 16).padding(.top, 8)
                 }
                 if let translation { translationCard(translation) }
-                RichTextEditor(controller: editor, initialText: note.plainText, minHeight: 420, initialAttributed: note.attributed)
+                if unlocked {
+                    RichTextEditor(controller: editor, initialText: loaded.text, minHeight: 420, initialAttributed: loaded.attributed)
+                } else {
+                    LockedNoteView(problem: lockProblem) { openLocked() }
+                }
             }
             .frame(maxWidth: 860)
             .frame(maxWidth: .infinity)
@@ -425,7 +473,9 @@ struct NoteEditorView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Divider()
-                if editor.isFocused {
+                if !unlocked {
+                    EmptyView()
+                } else if editor.isFocused {
                     FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showPhotos = true }) {
                         if settings.data.aiInNotes { aiMenu }
                         if settings.data.dictationEnabled { DictationButton(text: $dictated, size: 18) }
@@ -460,12 +510,51 @@ struct NoteEditorView: View {
                         } label: { Label("Move to folder", systemImage: "folder") }
                     }
                     Button { showProperties = true } label: { Label("Properties", systemImage: "info.circle") }
+                    if unlocked {
+                        Button { showStyle = true } label: { Label("Note style", systemImage: "textformat") }
+                        if note.locked {
+                            Button { removeLock() } label: { Label("Remove lock", systemImage: "lock.open") }
+                        } else {
+                            Button { lockTapped() } label: { Label("Lock note", systemImage: "lock") }
+                        }
+                    }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Delete note", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
         .sheet(isPresented: $showProperties) {
             NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
+        }
+        .sheet(isPresented: $showStyle) {
+            NoteStyleSheet(style: editor.style, custom: note.hasOwnStyle) { style, custom in
+                note.setStyle(style, custom: custom)
+                editor.restyle(to: style, from: editor.style)
+                save()
+            }
+            .environment(\.theme, theme)
+        }
+        .sheet(isPresented: $settingPassword) {
+            NoteLockPasswordSheet(onDone: lockNow).environment(\.theme, theme).environment(settings)
+        }
+        .alert("Notes password", isPresented: $askingPassword) {
+            SecureField("Password", text: $lockPassword)
+            Button("Lock") {
+                if NoteLock.shared.unlock(lockPassword) { lockNow() } else { errorText = String(localized: "Wrong password") }
+                lockPassword = ""
+            }
+            Button("Cancel", role: .cancel) { lockPassword = "" }
+        } message: {
+            Text("The password for your locked notes.")
+        }
+        .onAppear {
+            // Locked notes open by themselves while the notes password is still known.
+            if !unlocked, NoteLock.shared.key != nil { openLocked() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // A locked note closes when the app goes to the background.
+            guard phase == .background, note.locked, unlocked else { return }
+            save()
+            onClose()
         }
         .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -614,17 +703,88 @@ struct NoteEditorView: View {
     }
 
     private func save() {
-        guard !note.isDeleted, editor.textView != nil else { return }
-        let text = editor.plainText
-        let data = editor.rtfd
-        guard text != note.plainText || data != note.content else {
+        guard !note.isDeleted, unlocked, editor.textView != nil, editor.hasUserChanges else {
             try? context.save()
             return
         }
-        note.plainText = text
-        note.content = data
+        let text = editor.plainText
+        let data = editor.rtfd
+        if note.locked {
+            guard text != savedText || data != savedData else { try? context.save(); return }
+            guard let key = lockKey ?? NoteLock.shared.key, let sealed = NoteLock.seal(text: text, rtfd: data, key: key) else { return }
+            note.content = sealed
+            note.plainText = ""
+            savedText = text
+            savedData = data
+        } else {
+            guard text != note.plainText || data != note.content else { try? context.save(); return }
+            note.plainText = text
+            note.content = data
+        }
+        note.setStyle(editor.style, custom: note.hasOwnStyle)
         note.updatedAt = .now
         try? context.save()
+    }
+
+    // MARK: Lock
+
+    private func lockTapped() {
+        if !NoteLock.shared.hasPassword {
+            settingPassword = true
+        } else if NoteLock.shared.key == nil {
+            askingPassword = true
+        } else {
+            lockNow()
+        }
+    }
+
+    /// Seals the note's text with the notes password; only the title stays readable.
+    private func lockNow() {
+        guard let key = NoteLock.shared.key else { return }
+        let text = editor.plainText
+        let data = editor.rtfd
+        guard let sealed = NoteLock.seal(text: text, rtfd: data, key: key) else { return }
+        note.setStyle(editor.style, custom: note.hasOwnStyle)
+        note.content = sealed
+        note.plainText = ""
+        note.locked = true
+        note.updatedAt = .now
+        savedText = text
+        savedData = data
+        lockKey = key
+        try? context.save()
+    }
+
+    private func removeLock() {
+        note.locked = false
+        note.plainText = editor.plainText
+        note.content = editor.rtfd
+        note.setStyle(editor.style, custom: note.hasOwnStyle)
+        note.updatedAt = .now
+        lockKey = nil
+        try? context.save()
+    }
+
+    /// Opens a locked note once the notes password is known.
+    private func openLocked() {
+        guard let key = NoteLock.shared.key else { return }
+        guard let content = note.content else {
+            loaded = LoadedText(text: "", attributed: nil)
+            savedText = ""
+            lockKey = key
+            unlocked = true
+            return
+        }
+        guard let opened = NoteLock.open(content, key: key) else {
+            lockProblem = String(localized: "This note was locked with another password.")
+            return
+        }
+        loaded = LoadedText(text: opened.text, attributed: opened.rtfd.flatMap(RichTextController.attributed(fromRTFD:)))
+        savedText = opened.text
+        savedData = opened.rtfd
+        lockKey = key
+        lockProblem = nil
+        unlocked = true
     }
 
     private func commitDictation() {

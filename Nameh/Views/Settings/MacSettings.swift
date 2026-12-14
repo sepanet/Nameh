@@ -39,7 +39,7 @@ struct MacSettingsScreen: View {
 
 enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
     case general, accounts
-    case tasks, reports
+    case tasks, notes, reports
     case themes, reading, buttons, mailList
     case signatures, tags, undo
     case language, translation, speech, microphone, dictionaries
@@ -57,7 +57,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
 
     static let groups: [Group] = [
         Group(title: "General", topics: [.general, .accounts]),
-        Group(title: "Tasks & Reports", topics: [.tasks, .reports]),
+        Group(title: "Tasks & Reports", topics: [.tasks, .notes, .reports]),
         Group(title: "Appearance & reading", topics: [.themes, .reading, .buttons, .mailList]),
         Group(title: "Writing & organising", topics: [.signatures, .tags, .undo]),
         Group(title: "Language", topics: [.language, .translation, .speech, .microphone, .dictionaries]),
@@ -71,6 +71,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .general: "General"
         case .accounts: "Accounts"
         case .tasks: "Tasks"
+        case .notes: "Notes"
         case .themes: "Themes"
         case .reading: "Reading & accessibility"
         case .buttons: "Toolbar & shortcuts"
@@ -101,6 +102,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .general: "gearshape"
         case .accounts: "person.crop.circle"
         case .tasks: "checklist"
+        case .notes: "note.text"
         case .themes: "paintpalette"
         case .reading: "textformat.size"
         case .buttons: "menubar.rectangle"
@@ -132,6 +134,7 @@ enum SettingsTopic: String, CaseIterable, Identifiable, Hashable {
         case .general: MacGeneralSettingsView()
         case .accounts: AccountsSettingsView()
         case .tasks: TaskSettingsView()
+        case .notes: NoteSettingsView()
         case .themes: ThemeSettingsView()
         case .reading: ReadingSettingsView()
         case .buttons: MacToolbarSettingsView()
