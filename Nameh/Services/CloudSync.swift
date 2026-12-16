@@ -923,10 +923,14 @@ extension CloudSync: CKSyncEngineDelegate {
         case .willFetchChanges, .willSendChanges:
             status = .syncing
         case .didFetchChanges:
+            let isInitialFetch = !initialFetchDone
             initialFetchDone = true
             lastSync = .now
             settle()
-            noteLocalChange()
+            // On iPhone and iPad, don't turn a successful fetch into another fetch
+            // two seconds later. syncNow already scans after its own fetch.
+            // Keep the first-fetch scan in case CKSyncEngine bootstraps on its own.
+            if Platform.isMac || isInitialFetch { noteLocalChange() }
         case .didSendChanges:
             lastSync = .now
             settle()
