@@ -193,7 +193,11 @@ struct MacRail: View {
         VStack(spacing: titles ? 4 : 6) {
             if fromBottom { Spacer(minLength: 0) }
             ForEach(fromBottom ? Array(items.reversed()) : items) { item in
-                MacRailButton(item: item, selected: tab == item, titles: titles) { tab = item }
+                MacRailButton(item: item, selected: tab == item, titles: titles) {
+                    // Mail again: the next account's inbox, then all inboxes together.
+                    if item == .mail && tab == .mail { MailStore.cycleInboxes() }
+                    tab = item
+                }
                     .tourTarget(item)
             }
             if !fromBottom { Spacer(minLength: 0) }
@@ -381,7 +385,9 @@ final class MessageWindowChrome: NSObject, NSToolbarDelegate {
 
     private var actions: [MessageAction] {
         var seen = Set<MessageAction>()
-        return SettingsStore.shared.data.macMessageBar.filter { $0 != .previous && $0 != .next && seen.insert($0).inserted }
+        return SettingsStore.shared.data.macMessageBar.filter {
+            $0 != .previous && $0 != .next && !MessageAction.retired.contains($0) && seen.insert($0).inserted
+        }
     }
 
     func attach(to scene: UIWindowScene, title: String) {

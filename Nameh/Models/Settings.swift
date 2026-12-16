@@ -879,6 +879,9 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
     case readingStyle, essence, conversation, defaultView, report
     var id: String { rawValue }
 
+    /// Buttons that are no longer offered (17.0: "Just the point" and "Reading mode"); saved lists drop them.
+    static let retired: Set<MessageAction> = [.essence, .readingMode]
+
     /// Tolerant: a button saved by a newer version is dropped instead of resetting the whole list.
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)

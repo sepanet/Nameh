@@ -316,7 +316,7 @@ struct MessageToolbarSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
-            let unused = MessageAction.allCases.filter { !list.wrappedValue.contains($0) }
+            let unused = MessageAction.allCases.filter { !list.wrappedValue.contains($0) && !MessageAction.retired.contains($0) }
             if !unused.isEmpty {
                 Section("Add a button") {
                     ForEach(unused) { action in

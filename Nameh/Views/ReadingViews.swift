@@ -225,6 +225,36 @@ struct HTMLMessageView: UIViewRepresentable {
     })();
     """
 
+    /// Like Gmail: an e-mail laid out wider than the screen (a fixed 600–800 px newsletter on an iPhone) is shrunk
+    /// as a whole until it fits, instead of being cut off at the side; one narrower than the window (a newsletter
+    /// on a big Mac window) sits in the middle instead of at one side.
+    static let fitScript = """
+    (function(){
+      function fit(){
+        var b = document.body; if (!b) return;
+        b.style.zoom = 1;
+        var vw = document.documentElement.clientWidth;
+        var w = Math.max(document.documentElement.scrollWidth, b.scrollWidth);
+        if (w > vw + 4) { b.style.zoom = Math.max(0.3, vw / w).toFixed(3); }
+        var tables = document.querySelectorAll('body > table, body > div > table, body > center > table, body > div > div > table');
+        for (var i = 0; i < tables.length; i++) {
+          var t = tables[i], tw = t.getBoundingClientRect().width;
+          if (tw > 240 && tw < vw * 0.92) { t.style.marginLeft = 'auto'; t.style.marginRight = 'auto'; }
+        }
+      }
+      try {
+        fit();
+        window.addEventListener('load', fit);
+        var last = document.documentElement.clientWidth;
+        window.addEventListener('resize', function(){
+          var now = document.documentElement.clientWidth;
+          if (Math.abs(now - last) > 2) { last = now; fit(); }
+        });
+        Array.prototype.forEach.call(document.images, function(img){ if (!img.complete) img.addEventListener('load', fit); });
+      } catch (e) {}
+    })();
+    """
+
     func makeUIView(context: Context) -> LookupWebView {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link, .phoneNumber, .calendarEvent, .address]
@@ -242,6 +272,8 @@ struct HTMLMessageView: UIViewRepresentable {
         """
         config.userContentController.addUserScript(
             WKUserScript(source: Self.directionScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        config.userContentController.addUserScript(
+            WKUserScript(source: Self.fitScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(
             WKUserScript(source: measure, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "height")

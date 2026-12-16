@@ -423,6 +423,8 @@ struct RootView: View {
     private var phoneSelection: Binding<PhoneTab> {
         Binding(get: { phoneTab }, set: { new in
             if new == .more && phoneTab == .more { moreCurrent = nil }
+            // Mail again: the next account's inbox, then all inboxes together.
+            if new == .mail && phoneTab == .mail { MailStore.cycleInboxes() }
             phoneTab = new
         })
     }

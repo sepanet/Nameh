@@ -17,11 +17,62 @@ enum MailboxSelection: Hashable {
     case tag(UUID)
 }
 
+extension MailboxSelection {
+    /// For remembering the folder between launches.
+    var stored: String {
+        switch self {
+        case .allInboxes: "all"
+        case .flagged: "flagged"
+        case .tag(let id): "tag\u{1F}" + id.uuidString
+        case .mailbox(let account, let id, let role): ["box", account.uuidString, role.rawValue, id].joined(separator: "\u{1F}")
+        }
+    }
+
+    init?(stored: String) {
+        let parts = stored.components(separatedBy: "\u{1F}")
+        switch parts.first {
+        case "all": self = .allInboxes
+        case "flagged": self = .flagged
+        case "tag": guard parts.count == 2, let id = UUID(uuidString: parts[1]) else { return nil }; self = .tag(id)
+        case "box":
+            guard parts.count >= 4, let account = UUID(uuidString: parts[1]), let role = MailboxRole(rawValue: parts[2]) else { return nil }
+            self = .mailbox(account: account, id: parts[3...].joined(separator: "\u{1F}"), role: role)
+        default: return nil
+        }
+    }
+}
+
 /// Owns providers, syncs remote mailboxes into SwiftData and performs user actions optimistically.
 @Observable
 @MainActor
 final class MailStore {
-    var selection: MailboxSelection? = .allInboxes
+    var selection: MailboxSelection? = .allInboxes {
+        didSet { if let selection { UserDefaults.standard.set(selection.stored, forKey: Self.selectionKey) } }
+    }
+    static let selectionKey = "mail.selection"
+
+    /// The folder open when the app was last used (an account that is gone gives All Inboxes).
+    func restoreSelection() {
+        guard let raw = UserDefaults.standard.string(forKey: Self.selectionKey), let saved = MailboxSelection(stored: raw) else { return }
+        if case .mailbox(let account, _, _) = saved, !accounts().contains(where: { $0.id == account }) { return }
+        selection = saved
+    }
+
+    /// Mail tapped while already in Mail: each visible account's inbox in turn, then all inboxes together.
+    static func cycleInboxes() {
+        guard let mail = AppObjects.mail else { return }
+        let settings = SettingsStore.shared
+        var stops: [MailboxSelection] = []
+        for account in mail.accounts() where !settings.isHidden(account: account.id) {
+            if let inbox = mail.mailboxes[account.id]?.first(where: { $0.role == .inbox }) {
+                stops.append(.mailbox(account: account.id, id: inbox.id, role: .inbox))
+            }
+        }
+        stops.append(.allInboxes)
+        guard stops.count > 1 else { mail.selection = .allInboxes; return }
+        let at = mail.selection.flatMap { stops.firstIndex(of: $0) } ?? stops.count - 1
+        mail.selection = stops[(at + 1) % stops.count]
+    }
     var mailboxes: [UUID: [RemoteMailbox]] = [:]
     var syncing: Set<UUID> = []
     var errors: [UUID: String] = [:]

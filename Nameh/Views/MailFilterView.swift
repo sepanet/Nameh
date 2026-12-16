@@ -243,12 +243,10 @@ struct MailFilterSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                // Fewer, clearer conditions (17.0): the sender is in the search ("from:"), and the date, time and weekday
+                // conditions are gone.
                 VStack(alignment: .leading, spacing: 22) {
                     tiles
-                    senders
-                    dates
-                    times
-                    days
                 }
                 .padding()
             }
@@ -265,7 +263,7 @@ struct MailFilterSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
-        .presentationDetents([.large])
+        .presentationDetents([.medium, .large])
     }
 
     // MARK: Parts

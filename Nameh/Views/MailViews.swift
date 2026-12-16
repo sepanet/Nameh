@@ -12,6 +12,10 @@ struct MailRootView: View {
     /// Picking several e-mails (like Gmail): the list's top bar shows the count and the actions instead.
     @State private var selecting = false
     @State private var composing: ComposeContext?
+    /// iPhone: the drawer with the folders.
+    @State private var showFolders = false
+    @MainActor static var restoredFolder = false
+    private var isPhone: Bool { !Platform.isMac && UIDevice.current.userInterfaceIdiom == .phone }
     @Environment(\.theme) private var theme
     @AppStorage("search.history") private var historyRaw = ""
 
@@ -92,6 +96,62 @@ struct MailRootView: View {
             // Mac: the e-mail is a card of its own next to the list.
             .macColumnCard(theme, fill: theme.readingBackground)
         }
+        .environment(\.openMailFolders, { withAnimation(.snappy) { showFolders = true } })
+        // iPhone: a round button for a new e-mail floats over the list (hold it for one written with AI).
+        .overlay(alignment: .bottomTrailing) {
+            if isPhone && selectedMessage == nil && !selecting && !showFolders {
+                Button { composing = ComposeContext() } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 58, height: 58)
+                        .background(theme.accent, in: Circle())
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                }
+                .contextMenu {
+                    Button { composing = ComposeContext(startWithAI: true) } label: { Label("New with AI", systemImage: "sparkles") }
+                }
+                .accessibilityLabel(Text("New message"))
+                .padding(.trailing, 20)
+                .padding(.bottom, 16)
+            }
+        }
+        // iPhone: the folders slide in from the side over four fifths of the screen; the rest leads back.
+        .overlay {
+            if showFolders {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Color.black.opacity(0.28)
+                            .ignoresSafeArea()
+                            .onTapGesture { withAnimation(.snappy) { showFolders = false } }
+                        NavigationStack {
+                            MailboxSidebar(selection: Bindable(mail).selection)
+                        }
+                        .frame(width: geo.size.width * 0.8)
+                        .background(theme.background)
+                        .transition(.move(edge: .leading))
+                    }
+                }
+            }
+        }
+        .onChange(of: mail.selection) { if showFolders { withAnimation(.snappy) { showFolders = false } } }
+        // Mac: ↑ and ↓ move through the list (a text field being typed in keeps its own arrows).
+        .background {
+            if Platform.isMac {
+                Group {
+                    Button("") { stepThroughList(-1) }.keyboardShortcut(.upArrow, modifiers: [])
+                    Button("") { stepThroughList(1) }.keyboardShortcut(.downArrow, modifiers: [])
+                }
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+            }
+        }
+        .onAppear {
+            guard !Self.restoredFolder else { return }
+            Self.restoredFolder = true
+            mail.restoreSelection()
+        }
         .composer(item: $composing)
         #if NAMEH_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoRun.senderSearch)) { note in
@@ -150,6 +210,21 @@ struct MailRootView: View {
             await mail.refresh(accountID: account)
             if let found = find() { router.messageUID = found.uid }
         }
+    }
+
+    /// The e-mail above or below the open one in the list (or the first one when none is open).
+    private func stepThroughList(_ step: Int) {
+        let next: MailMessage?
+        if let current = selectedMessage {
+            next = neighbor(of: current, step: step)
+        } else if let first = mail.listOrder.first {
+            next = try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == first })).first
+        } else {
+            next = nil
+        }
+        guard let next else { return }
+        selectedMessage = next
+        NotificationCenter.default.post(name: MessageListView.reveal, object: nil, userInfo: ["uid": next.uid])
     }
 
     /// Opens the e-mail a notification, task or assistant link points to.
@@ -496,6 +571,8 @@ struct MessageListView: View {
     @State private var moving: [MailMessage]?
     @State private var advanced = MailFilter()
     @State private var showFilter = false
+    @FocusState private var searchFocused: Bool
+    @Environment(\.openMailFolders) private var openFolders
     @State private var filterLoading = false
     /// The wizard for the first account, from the empty list.
     @State private var addingAccount = false
@@ -962,6 +1039,7 @@ struct MessageListView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                if phoneLayout && !selecting { phoneHeader }
                 if Platform.isMac { macHeader }
                 if Platform.isMac && !selecting {
                     MacListSearchField(text: Binding(get: { search }, set: setSearch))
@@ -1011,7 +1089,8 @@ struct MessageListView: View {
         .task(id: advanced) { await loadForFilter() }
         .navigationTitle(title)
         // Mac: the title and buttons sit inside the white card (macHeader), which then starts as high as the e-mail beside it.
-        .toolbar(Platform.isMac ? .hidden : .automatic, for: .navigationBar)
+        // iPhone: the search field and its menu take the bar's place (the bar comes back while picking).
+        .toolbar(Platform.isMac || (phoneLayout && !selecting) ? .hidden : .automatic, for: .navigationBar)
         // While picking, the arrow in the top bar leaves the selection (the way back to the folders is hidden).
         .navigationBarBackButtonHidden(selecting)
         .toolbar {
@@ -1242,8 +1321,15 @@ struct MessageListView: View {
     }
 
     private var viewMenu: some View {
+        Menu { viewMenuItems } label: {
+            Image(systemName: "rectangle.grid.1x2")
+        }
+        .accessibilityLabel(Text("View options"))
+    }
+
+    @ViewBuilder
+    private var viewMenuItems: some View {
         @Bindable var s = settings
-        return Menu {
             Picker(selection: $s.data.listFilter) {
                 ForEach(ListFilter.allCases) { f in Label(f.title, systemImage: f.icon).tag(f) }
             } label: { Label("Show", systemImage: "line.3.horizontal.decrease") }
@@ -1272,10 +1358,78 @@ struct MessageListView: View {
                 }
             } label: { Label("Default view", systemImage: "arrow.counterclockwise") }
             ModuleHelpButton(module: .mail)
-        } label: {
-            Image(systemName: "rectangle.grid.1x2")
+    }
+
+    // MARK: iPhone header
+
+    /// iPhone: a search field at the top (the menu for the folders in it), the folder's name small below it,
+    /// and while searching the quick filters right there.
+    private var phoneLayout: Bool { !Platform.isMac && UIDevice.current.userInterfaceIdiom == .phone }
+
+    private var phoneHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button { openFolders?() } label: {
+                    Image(systemName: "line.3.horizontal").font(.system(size: 19, weight: .medium))
+                }
+                .accessibilityLabel(Text("Mailboxes"))
+                TextField("Search mail", text: Binding(get: { search }, set: setSearch))
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !search.isEmpty || searchFocused {
+                    Button { setSearch(""); searchFocused = false } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(theme.secondaryText)
+                    }
+                    .accessibilityLabel(Text("Clear"))
+                }
+                Menu {
+                    Button { startSelecting(nil) } label: { Label("Select", systemImage: "checkmark.circle") }
+                    Button { NotificationRouter.shared.showUniversalSearch = true } label: {
+                        Label("Search everything", systemImage: "sparkle.magnifyingglass")
+                    }
+                    Button { showFilter = true } label: { Label("Filter", systemImage: "line.3.horizontal.decrease.circle") }
+                    Menu { viewMenuItems } label: { Label("View options", systemImage: "rectangle.grid.1x2") }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: 19, weight: .medium))
+                }
+                .accessibilityLabel(Text("More"))
+            }
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(theme.surface, in: Capsule())
+            if searchFocused || !search.isEmpty || advanced.isActive {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        quickFilter("Unread", "envelope.badge", $advanced.unread)
+                        quickFilter("Flagged", "flag", $advanced.flagged)
+                        quickFilter("Attachment", "paperclip", $advanced.hasAttachments)
+                        quickFilter("Tags", "tag", $advanced.tagged)
+                        quickFilter("Notes", "square.and.pencil", $advanced.withNotes)
+                    }
+                }
+            }
+            title
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.secondaryText)
+                .padding(.horizontal, 6)
         }
-        .accessibilityLabel(Text("View options"))
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+        .background(theme.background)
+    }
+
+    private func quickFilter(_ title: LocalizedStringKey, _ icon: String, _ on: Binding<Bool>) -> some View {
+        Button { withAnimation(.snappy) { on.wrappedValue.toggle() } } label: {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .foregroundStyle(on.wrappedValue ? Color.white : theme.text)
+                .background(on.wrappedValue ? theme.accent : theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Conversations
@@ -1698,7 +1852,8 @@ private struct SystemMailSearch: ViewModifier {
     @State private var active = false
 
     func body(content: Content) -> some View {
-        if Platform.isMac {
+        // The Mac and the iPhone have a search field of their own above the list.
+        if Platform.isMac || UIDevice.current.userInterfaceIdiom == .phone {
             content
         } else {
             content
@@ -1871,5 +2026,19 @@ struct DeviceDraftsBar: View {
         .padding(.horizontal, 16).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.accent.opacity(0.08))
+    }
+}
+
+// MARK: - Folder drawer (iPhone)
+
+private struct OpenMailFoldersKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// iPhone: opens the drawer with the folders.
+    var openMailFolders: (() -> Void)? {
+        get { self[OpenMailFoldersKey.self] }
+        set { self[OpenMailFoldersKey.self] = newValue }
     }
 }

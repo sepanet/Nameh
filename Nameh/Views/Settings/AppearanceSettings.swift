@@ -230,7 +230,6 @@ struct ReadingSettingsView: View {
             Section("Reading aids") {
                 Toggle("Reading ruler (tap a line to highlight it)", isOn: $s.data.reading.readingRuler)
                 Toggle("Bold word beginnings (Latin text)", isOn: $s.data.reading.boldWordStarts)
-                Toggle("Always open in reading mode", isOn: $s.data.reading.alwaysReadingMode)
                 Toggle("Use my font in HTML e-mails", isOn: $s.data.reading.overrideEmailFonts)
                 Toggle("Same text size in every e-mail", isOn: $s.data.reading.evenTextSize)
                 Toggle("Use theme colours in HTML e-mails", isOn: $s.data.reading.forceThemeColors)

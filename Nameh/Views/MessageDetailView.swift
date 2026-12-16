@@ -55,17 +55,29 @@ struct MessageDetailView: View {
     @State private var showTags = false
     @State private var settingsPage: SettingsPage?
     @AppStorage("readingStyle") private var readingStyleRaw = 0
+    /// "Reload in standard view": loaded again from the server and shown as the sender made it, without the
+    /// reading settings (font, sizes, colours), as Gmail or Outlook show it.
+    @State private var standardView = false
 
     private var readingStyle: ReadingStyle { ReadingStyle(rawValue: readingStyleRaw) ?? .mine }
     /// The saved reading settings, or the style picked with "Switch reading style".
-    private var reading: ReadingSettings { readingStyle.apply(to: settings.data.reading) }
+    private var reading: ReadingSettings {
+        if standardView {
+            var plain = ReadingSettings()
+            plain.overrideEmailFonts = false
+            plain.evenTextSize = false
+            plain.forceThemeColors = false
+            return plain
+        }
+        return readingStyle.apply(to: settings.data.reading)
+    }
 
+    /// HTML e-mails always show in their own layout; plain text and a plain translation as text.
     private var effectiveMode: BodyMode {
-        if bodyMode == .essence || bodyMode == .conversation { return bodyMode! }
+        if bodyMode == .conversation { return .conversation }
         if showLayoutTranslation, message.translatedHTML != nil { return .original }
         if showTranslation || message.htmlBody == nil { return .reading }
-        if let bodyMode { return bodyMode }
-        return settings.data.reading.alwaysReadingMode ? .reading : .original
+        return .original
     }
 
     private var detectedLanguage: String? { message.bodyText.dominantLanguageCode }
@@ -197,25 +209,23 @@ struct MessageDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }
                 if Platform.isMac, let inbox = restoreTarget { restoreBanner(inbox) }
-                if Platform.isMac { macHeader } else { header }
-                if blocksImages { imagesBanner }
-                if let busy { busyRow(busy) }
-                if let errorText {
-                    Label(errorText, systemImage: "exclamationmark.triangle")
-                        .font(.footnote).foregroundStyle(.orange)
+                if Platform.isMac {
+                    macHeader
+                    messageParts
+                } else {
+                    // Like Gmail: the subject above, the e-mail itself in a rounded card with a thin margin.
+                    subjectHeader.padding(.horizontal, 10)
+                    VStack(alignment: .leading, spacing: 16) {
+                        senderBlock
+                        messageParts
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 16)
+                    .background(theme.readingBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(theme.separator.opacity(0.6), lineWidth: 0.5))
                 }
-                if aiBlocked { aiBlockedNote }
-                if let summary = message.aiSummary { summaryCard(summary) }
-                if !message.liveComments.isEmpty { commentsPreview }
-                if let invitation = Invitation.find(in: mail.attachments[message.uid] ?? []) {
-                    InvitationCard(invitation: invitation, message: message)
-                }
-                sectionHeader("Message", icon: "envelope.open", color: theme.secondaryText)
-                if isTranslated { translatedLabel }
-                bodyContent
-                attachments
             }
-            .padding(.horizontal, Platform.isMac ? 32 : 18)
+            .padding(.horizontal, Platform.isMac ? 32 : 6)
             .padding(.vertical, 12)
             // On a Mac the e-mail grows with the window.
             .frame(maxWidth: Platform.isMac ? .infinity : 860)
@@ -332,17 +342,44 @@ struct MessageDetailView: View {
 
     // MARK: Header
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    /// Everything below the header: notices, summary, invitation, the body and the files.
+    @ViewBuilder
+    private var messageParts: some View {
+        if blocksImages { imagesBanner }
+        if let busy { busyRow(busy) }
+        if let errorText {
+            Label(errorText, systemImage: "exclamationmark.triangle")
+                .font(.footnote).foregroundStyle(.orange)
+        }
+        if aiBlocked { aiBlockedNote }
+        if let summary = message.aiSummary { summaryCard(summary) }
+        if !message.liveComments.isEmpty { commentsPreview }
+        if let invitation = Invitation.find(in: mail.attachments[message.uid] ?? []) {
+            InvitationCard(invitation: invitation, message: message)
+        }
+        if isTranslated { translatedLabel }
+        bodyContent
+        attachments
+    }
+
+    /// iPhone and iPad: the subject and the tags, above the card.
+    private var subjectHeader: some View {
+        VStack(alignment: .leading, spacing: 10) {
             BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
-                .appFont(.title2, weight: .bold)
+                .appFont(.title2, weight: .regular)
                 .textSelection(.enabled)
             let tags = settings.data.tags(of: message)
             if !tags.isEmpty {
                 Button { showTags = true } label: { TagChips(tags: tags, small: false) }
                     .buttonStyle(.plain)
             }
+        }
+        .padding(.top, 6)
+    }
 
+    /// iPhone and iPad: who wrote it, inside the card.
+    private var senderBlock: some View {
+        VStack(alignment: .leading, spacing: 14) {
             // Names and addresses are mostly Latin: sender and addresses run left to right in every language.
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 12) {
@@ -377,7 +414,6 @@ struct MessageDetailView: View {
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
-            Divider().overlay(theme.separator)
         }
     }
 
@@ -443,10 +479,6 @@ struct MessageDetailView: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(theme.accent)
             Spacer()
-            if showLayoutTranslation {
-                Button("Plain text") { toggleTranslation() }
-                    .font(.footnote)
-            }
             Button("Show original") { withAnimation { showTranslation = false; showLayoutTranslation = false } }
                 .font(.footnote)
         }
@@ -682,7 +714,7 @@ struct MessageDetailView: View {
     /// Buttons that make no sense for this message are left out.
     private func isAvailable(_ action: MessageAction) -> Bool {
         switch action {
-        case .readingMode: message.htmlBody != nil
+        case .readingMode, .essence: false
         case .tags: !settings.data.mailTags.isEmpty
         case .summarize, .ai: settings.data.aiInMail
         default: true
@@ -943,18 +975,11 @@ struct MessageDetailView: View {
             if !isDefaultView {
                 Button { perform(.defaultView) } label: { Label("Default view", systemImage: "arrow.counterclockwise") }
             }
-            Button { perform(.essence) } label: {
-                Label(bodyMode == .essence ? "Show all" : "Just the point", systemImage: "scope")
-            }
             Button { perform(.conversation) } label: {
                 Label(bodyMode == .conversation ? "Show all" : "Conversation view", systemImage: "bubble.left.and.bubble.right")
             }
-            if message.htmlBody != nil && !isTranslated {
-                Button { bodyMode = effectiveMode == .reading ? .original : .reading } label: {
-                    effectiveMode == .reading
-                        ? Label("Original layout", systemImage: "doc.richtext")
-                        : Label("Reading mode", systemImage: "text.magnifyingglass")
-                }
+            Button { reloadStandard() } label: {
+                Label("Reload in standard view", systemImage: "arrow.clockwise")
             }
         }
         Section {
@@ -1090,12 +1115,25 @@ struct MessageDetailView: View {
 
     static let rtlLanguages: Set<String> = ["fa", "ar", "he", "ur", "ps", "ku"]
 
-    /// First tap: the translation in the e-mail's own layout. Second: as large plain text. Third: the original.
+    /// Loads the e-mail again from the server and shows it as its sender made it: no reading settings, no
+    /// translation, nothing folded away.
+    private func reloadStandard() {
+        withAnimation {
+            standardView = true
+            bodyMode = nil
+            readingStyleRaw = 0
+            showTranslation = false
+            showLayoutTranslation = false
+            showQuoted = true
+        }
+        Task { await mail.loadBody(message) }
+        toast = String(localized: "Standard view")
+    }
+
+    /// First tap: the translation (in the e-mail's own layout when it has one). Second: the original again.
     private func toggleTranslation() {
-        if showTranslation { withAnimation { showTranslation = false }; return }
-        if showLayoutTranslation {
-            if message.translatedText == nil, let html = message.translatedHTML { message.translatedText = html.strippedHTML }
-            withAnimation { showLayoutTranslation = false; showTranslation = true }
+        if showTranslation || showLayoutTranslation {
+            withAnimation { showTranslation = false; showLayoutTranslation = false }
             return
         }
         let target = settings.data.translationTarget

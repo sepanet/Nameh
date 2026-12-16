@@ -261,7 +261,7 @@ struct MacToolbarSettingsView: View {
 
             Section {
                 ButtonListEditor(items: messageBar,
-                                 allowed: MessageAction.allCases.filter { $0 != .previous && $0 != .next }.map(\.rawValue),
+                                 allowed: MessageAction.allCases.filter { $0 != .previous && $0 != .next && !MessageAction.retired.contains($0) }.map(\.rawValue),
                                  repeatable: []) { id in
                     let action = MessageAction(rawValue: id) ?? .reply
                     return (action.titleText, action.icon)
