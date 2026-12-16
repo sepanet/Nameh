@@ -537,6 +537,10 @@ struct DictationSettingsView: View {
                     Toggle(isOn: $s.data.dictationUseAI) {
                         Label("Use AI for other languages", systemImage: "sparkles")
                     }
+                    Toggle(isOn: $s.data.dictationAlwaysAI) {
+                        Label("Use AI for every language", systemImage: "wand.and.stars")
+                    }
+                    .disabled(!Dictation.hasAIService(settings))
                     if let name = Dictation.aiServiceName(settings) {
                         LabeledContent("Speech service") { Text(verbatim: name) }
                     } else {

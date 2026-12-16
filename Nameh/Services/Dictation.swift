@@ -48,7 +48,9 @@ final class Dictation {
             let audio = AVAudioSession.sharedInstance()
             try audio.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
             try audio.setActive(true, options: .notifyOthersOnDeactivation)
-            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: Self.localeID(language))),
+            if settings.data.dictationAlwaysAI, let service = SpeechService.find(settings) {
+                try startAI(service)
+            } else if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: Self.localeID(language))),
                recognizer.isAvailable, await Self.speechAuthorized() {
                 try startLive(recognizer)
             } else if settings.data.dictationUseAI, let service = SpeechService.find(settings) {
@@ -207,6 +209,7 @@ final class Dictation {
 
     static func support(for language: String, settings: SettingsStore) -> Support {
         let id = localeID(language)
+        if settings.data.dictationAlwaysAI, SpeechService.find(settings) != nil { return .ai }
         let onDevice = SFSpeechRecognizer.supportedLocales().contains { $0.identifier.replacingOccurrences(of: "_", with: "-") == id }
         if onDevice { return .device }
         if settings.data.dictationUseAI, SpeechService.find(settings) != nil { return .ai }

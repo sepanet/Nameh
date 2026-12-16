@@ -1585,3 +1585,24 @@
 "Little things worth knowing" = "Pequeños detalles que conviene saber";
 "Old notes password" = "Antigua contraseña de notas";
 "Click to edit; the bin or a right click deletes. Items you write or edit are pinned and the AI never changes them." = "Haz clic para editar; la papelera o un clic derecho borran. Lo que escribes o editas queda fijado y la IA nunca lo cambia.";
+
+/* 17.0 */
+"1. Open the Azure portal (link below) and sign in or create a free account." = "1. Abre el portal de Azure (enlace abajo) e inicia sesión o crea una cuenta gratuita.";
+"2. Create a resource: search for “Speech”, choose Speech service and press Create." = "2. Crea un recurso: busca «Speech», elige Speech service y pulsa Create.";
+"3. Pick a region close to you (for example West Europe), give it a name and choose the free tier F0 – half a million characters a month cost nothing." = "3. Elige una región cercana (por ejemplo West Europe), ponle un nombre y elige el nivel gratuito F0: medio millón de caracteres al mes no cuestan nada.";
+"4. When it is ready, open the resource › Keys and Endpoint. Copy KEY 1 and the Location/Region (for example westeurope)." = "4. Cuando esté lista, abre el recurso › Keys and Endpoint. Copia KEY 1 y Location/Region (por ejemplo westeurope).";
+"5. Paste the key and the region above and choose Azure (or Automatic) as the voice." = "5. Pega la clave y la región arriba y elige Azure (o Automático) como voz.";
+"A moment, not a stretch of time – for example arriving or leaving. It does not count in the totals." = "Un momento, no un intervalo: por ejemplo, la llegada o la salida. No cuenta en los totales.";
+"An entry can have several tags. New entries get the default tag unless you choose another; the kind tells the report what counts as work and what as life and fun." = "Una entrada puede tener varias etiquetas. Las nuevas reciben la etiqueta predeterminada salvo que elijas otra; el tipo le dice al informe qué es trabajo y qué es vida y ocio.";
+"Azure Speech gives very natural voices, also in Persian, with your own key. Nameh sends only the text being read, straight to Microsoft." = "Azure Speech ofrece voces muy naturales, también en persa, con tu propia clave. Nameh solo envía el texto que se lee, directamente a Microsoft.";
+"Azure portal – Speech service" = "Portal de Azure – servicio Speech";
+"Default tag" = "Etiqueta predeterminada";
+"How to add Azure Speech" = "Cómo añadir Azure Speech";
+"Point in time" = "Momento puntual";
+"Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals." = "Momento puntual: un instante como la llegada o la salida. Se muestra a su hora y no cuenta en los totales.";
+"Reload in standard view" = "Volver a cargar en vista estándar";
+"Speech rate – online services" = "Velocidad de voz – servicios en línea";
+"Speed" = "Velocidad";
+"Standard view" = "Vista estándar";
+"Suggest tasks from today's e-mails from my colleagues" = "Sugiere tareas a partir de los correos de hoy de mis compañeros";
+"Use AI for every language" = "Usar IA para todos los idiomas";

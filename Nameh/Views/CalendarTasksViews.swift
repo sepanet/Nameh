@@ -410,6 +410,11 @@ struct CalendarScreen: View {
                             }
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+                        // The month opens on a day (today, or the day shown before), with that day's events below.
+                        .onAppear {
+                            guard selectedDay == nil else { return }
+                            selectedDay = calendar.isDate(date, equalTo: .now, toGranularity: .month) ? calendar.startOfDay(for: .now) : date
+                        }
                     }
                     .listRowBackground(theme.surface)
                     accessPrompt.listRowBackground(theme.surface)

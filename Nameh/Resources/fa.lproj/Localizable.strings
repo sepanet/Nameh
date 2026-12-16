@@ -1585,3 +1585,24 @@
 "Little things worth knowing" = "ریزه‌کاری‌هایی که خوب است بدانید";
 "Old notes password" = "رمز قدیمی یادداشت‌ها";
 "Click to edit; the bin or a right click deletes. Items you write or edit are pinned and the AI never changes them." = "برای ویرایش کلیک کنید؛ سطل زباله یا راست‌کلیک پاک می‌کند. مواردی که خودتان می‌نویسید یا ویرایش می‌کنید سنجاق می‌شوند و AI هرگز تغییرشان نمی‌دهد.";
+
+/* 17.0 */
+"1. Open the Azure portal (link below) and sign in or create a free account." = "۱. پورتال Azure را باز کنید (پیوند پایین) و وارد شوید یا یک حساب رایگان بسازید.";
+"2. Create a resource: search for “Speech”, choose Speech service and press Create." = "۲. یک منبع بسازید: «Speech» را جستجو کنید، Speech service را انتخاب کنید و Create را بزنید.";
+"3. Pick a region close to you (for example West Europe), give it a name and choose the free tier F0 – half a million characters a month cost nothing." = "۳. منطقه‌ای نزدیک به خودتان انتخاب کنید (مثلاً West Europe)، یک نام بدهید و طرح رایگان F0 را بردارید؛ پانصد هزار نویسه در ماه رایگان است.";
+"4. When it is ready, open the resource › Keys and Endpoint. Copy KEY 1 and the Location/Region (for example westeurope)." = "۴. وقتی آماده شد، منبع را باز کنید › Keys and Endpoint. ‏KEY 1 و Location/Region (مثلاً westeurope) را کپی کنید.";
+"5. Paste the key and the region above and choose Azure (or Automatic) as the voice." = "۵. کلید و منطقه را بالا بچسبانید و Azure (یا خودکار) را به‌عنوان صدا انتخاب کنید.";
+"A moment, not a stretch of time – for example arriving or leaving. It does not count in the totals." = "یک لحظه، نه یک بازهٔ زمانی؛ مثلاً ورود یا خروج. در جمع زمان‌ها حساب نمی‌شود.";
+"An entry can have several tags. New entries get the default tag unless you choose another; the kind tells the report what counts as work and what as life and fun." = "هر مورد می‌تواند چند برچسب داشته باشد. موردهای تازه برچسب پیش‌فرض را می‌گیرند مگر برچسب دیگری انتخاب کنید؛ نوع برچسب به گزارش می‌گوید چه چیزی کار است و چه چیزی زندگی و تفریح.";
+"Azure Speech gives very natural voices, also in Persian, with your own key. Nameh sends only the text being read, straight to Microsoft." = "Azure Speech با کلید خودتان صداهای بسیار طبیعی می‌دهد، فارسی هم. «نامه» فقط متنی را که خوانده می‌شود مستقیم به مایکروسافت می‌فرستد.";
+"Azure portal – Speech service" = "پورتال Azure – سرویس Speech";
+"Default tag" = "برچسب پیش‌فرض";
+"How to add Azure Speech" = "چطور Azure Speech را اضافه کنم";
+"Point in time" = "نقطه‌ای";
+"Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals." = "نقطه‌ای: یک لحظه مثل ورود یا خروج. در زمان خودش نشان داده می‌شود و در جمع زمان‌ها حساب نمی‌شود.";
+"Reload in standard view" = "بارگیری دوباره در نمای استاندارد";
+"Speech rate – online services" = "سرعت گفتار – سرویس‌های آنلاین";
+"Speed" = "سرعت";
+"Standard view" = "نمای استاندارد";
+"Suggest tasks from today's e-mails from my colleagues" = "پیشنهاد وظایف از ایمیل‌های امروز همکارانم";
+"Use AI for every language" = "استفاده از AI برای همهٔ زبان‌ها";

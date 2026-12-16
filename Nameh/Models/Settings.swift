@@ -495,6 +495,8 @@ struct SettingsData: Codable, Equatable {
     var dictationEnabled = true
     /// Languages the iPhone cannot recognise are sent to an AI speech service.
     var dictationUseAI = true
+    /// Every language goes to the AI speech service, also those the device recognises itself (better quality).
+    var dictationAlwaysAI = false
     /// Accounts whose "password not accepted" window is not shown at start any more (the user ticked it off).
     var signInAlertMuted: [UUID] = []
     /// Notes (Settings › Notes): how text is written unless a note has a style of its own.
@@ -657,6 +659,7 @@ extension SettingsData {
         d.clockStyle = c.value(.clockStyle) ?? d.clockStyle
         d.dictationEnabled = c.value(.dictationEnabled) ?? d.dictationEnabled
         d.dictationUseAI = c.value(.dictationUseAI) ?? d.dictationUseAI
+        d.dictationAlwaysAI = c.value(.dictationAlwaysAI) ?? d.dictationAlwaysAI
         d.signInAlertMuted = c.value(.signInAlertMuted) ?? d.signInAlertMuted
         d.noteFont = c.value(.noteFont) ?? d.noteFont
         d.notePersianFont = c.value(.notePersianFont) ?? d.notePersianFont

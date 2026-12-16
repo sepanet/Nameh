@@ -311,8 +311,8 @@ struct SpeechSettingsSection: View {
                 ForEach(translationLanguages, id: \.self) { Text(verbatim: settings.languageName($0)).tag($0) }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("Speech rate – Persian and Arabic")
-                Slider(value: $s.data.speechRateRTL, in: 0.2...1.4, step: 0.02) { Text("Speech rate – Persian and Arabic") }
+                Text("Speech rate – online services")
+                Slider(value: $s.data.speechRateRTL, in: 0.2...1.4, step: 0.02) { Text("Speech rate – online services") }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Speech rate – other languages")
@@ -342,6 +342,26 @@ struct SpeechSettingsSection: View {
             Text("Read aloud")
         } footer: {
             Text("iOS has no Persian voice. Automatic uses the iOS voice when one exists, otherwise Azure or OpenAI if you added a key (an OpenAI key from AI providers also works), otherwise Microsoft Edge's free neural voices, which include Persian. Google's free voice has no Persian.")
+        }
+        Section {
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("1. Open the Azure portal (link below) and sign in or create a free account.")
+                    Text("2. Create a resource: search for “Speech”, choose Speech service and press Create.")
+                    Text("3. Pick a region close to you (for example West Europe), give it a name and choose the free tier F0 – half a million characters a month cost nothing.")
+                    Text("4. When it is ready, open the resource › Keys and Endpoint. Copy KEY 1 and the Location/Region (for example westeurope).")
+                    Text("5. Paste the key and the region above and choose Azure (or Automatic) as the voice.")
+                    Link(destination: URL(string: "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices")!) {
+                        Label("Azure portal – Speech service", systemImage: "arrow.up.right.square")
+                    }
+                }
+                .font(.footnote)
+                .padding(.vertical, 4)
+            } label: {
+                Label("How to add Azure Speech", systemImage: "questionmark.circle")
+            }
+        } footer: {
+            Text("Azure Speech gives very natural voices, also in Persian, with your own key. Nameh sends only the text being read, straight to Microsoft.")
         }
         .onChange(of: azureKey) { _, v in save(v, .azure) }
         .onChange(of: openAIKey) { _, v in save(v, .openAI) }

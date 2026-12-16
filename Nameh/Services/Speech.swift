@@ -52,6 +52,22 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
     var lastError: String?
 
     var isSpeaking: Bool { isActive && !isPaused }
+
+    /// Faster or slower for this reading, on top of the speed in Settings (the button on the reading bar).
+    private(set) var speedFactor: Double = 1
+    static let speedSteps: [Double] = [0.75, 1, 1.25, 1.5, 2]
+
+    func cycleSpeed() {
+        let i = Self.speedSteps.firstIndex(of: speedFactor) ?? 1
+        speedFactor = Self.speedSteps[(i + 1) % Self.speedSteps.count]
+        // Online voices change at once; the device's own voice from the next sentence.
+        if let player { player.rate = Self.playerRate(speedFactor) }
+    }
+
+    /// Online voices (Microsoft, Google, Azure, OpenAI) play as audio files at this rate.
+    static func playerRate(_ factor: Double) -> Float {
+        min(2, max(0.5, Float((0.6 + SettingsStore.shared.data.speechRateRTL * 0.85) * factor)))
+    }
     var currentSentence: String { sentences.indices.contains(index) ? sentences[index] : "" }
 
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
@@ -183,7 +199,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             let utterance = AVSpeechUtterance(string: sentence)
             utterance.voice = voice
             utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate,
-                                 Float(Self.rate(for: lang)) * AVSpeechUtteranceDefaultSpeechRate * 2)
+                                 Float(SettingsStore.shared.data.speechRate * speedFactor) * AVSpeechUtteranceDefaultSpeechRate * 2)
             synthesizer.speak(utterance)
             return
         }
@@ -197,7 +213,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
                 let player = try AVAudioPlayer(data: data)
                 player.delegate = self
                 player.enableRate = true
-                player.rate = min(2, Float(0.6 + Self.rate(for: lang) * 0.85))
+                player.rate = Self.playerRate(speedFactor)
                 self.player = player
                 if !isPaused { player.play() }
                 prefetch(index + 1, engine: engine)
@@ -302,7 +318,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             guard !key.isEmpty, !region.isEmpty else {
                 throw MailError.auth(String(localized: "Add the Azure Speech key and region in Settings › Reading & accessibility."))
             }
-            let rate = await MainActor.run { Int((Self.rate(for: lang) / 0.5 - 1) * 100) }
+            let rate = await MainActor.run { Int((SettingsStore.shared.data.speechRateRTL / 0.5 - 1) * 100) }
             let ssml = """
             <speak version="1.0" xml:lang="\(lang)"><voice name="\(azureVoice(lang))">\
             <prosody rate="\(rate >= 0 ? "+" : "")\(rate)%">\(text.htmlEscaped)</prosody></voice></speak>
@@ -382,6 +398,13 @@ struct SpeechPlayerBar: View {
                             .accessibilityLabel(Text("Next sentence"))
                         Button { reader.stop() } label: { Image(systemName: "stop.fill") }
                             .accessibilityLabel(Text("Stop"))
+                        // Faster or slower right now: 0.75× … 2×.
+                        Button { reader.cycleSpeed() } label: {
+                            Text(verbatim: reader.speedFactor.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                                .font(.callout.weight(.semibold).monospacedDigit())
+                                .frame(minWidth: 40)
+                        }
+                        .accessibilityLabel(Text("Speed"))
                         Menu {
                             Picker("Language", selection: Binding(
                                 get: { SettingsStore.shared.data.speechLanguage },
@@ -430,7 +453,17 @@ enum EdgeTTS {
         return digest.map { String(format: "%02X", $0) }.joined()
     }
 
+    /// Tries a second time after a short pause (the service sometimes drops the first connection).
     static func synthesize(_ text: String, voice: String, lang: String) async throws -> Data {
+        do {
+            return try await attempt(text, voice: voice, lang: lang)
+        } catch {
+            try await Task.sleep(for: .milliseconds(600))
+            return try await attempt(text, voice: voice, lang: lang)
+        }
+    }
+
+    private static func attempt(_ text: String, voice: String, lang: String) async throws -> Data {
         let connectionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         var comps = URLComponents(string: "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1")!
         comps.queryItems = [
@@ -444,6 +477,8 @@ enum EdgeTTS {
         request.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(chromiumVersion.split(separator: ".")[0]).0.0.0 Safari/537.36 Edg/\(chromiumVersion)",
                          forHTTPHeaderField: "User-Agent")
         request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        // Since 2025 the service also wants a random client id as a cookie, as Edge sends it.
+        request.setValue("muid=\(UUID().uuidString.replacingOccurrences(of: "-", with: "").uppercased());", forHTTPHeaderField: "Cookie")
         let socket = URLSession.shared.webSocketTask(with: request)
         socket.resume()
         defer { socket.cancel(with: .normalClosure, reason: nil) }

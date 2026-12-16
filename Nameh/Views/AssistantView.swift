@@ -115,7 +115,7 @@ struct AssistantScreen: View {
         return [String(localized: "Summarize my unread e-mails from today"),
                 String(localized: "Which e-mails need a reply from me?"),
                 String(localized: "What's on my calendar tomorrow?"),
-                String(localized: "Create tasks from the last e-mail from my manager")]
+                String(localized: "Suggest tasks from today's e-mails from my colleagues")]
     }
 
     /// The linked e-mail, looked up by its id.

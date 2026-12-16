@@ -1,5 +1,17 @@
 # Changelog
 
+## 17.0
+- Notes keep still: a paragraph's direction is decided once, as in Word (the first by its first letter, each new one takes the one before it), and never flips while typing; the page is corrected only after a real jump. The title uses the note's font; line spacing is in the formatting bar; on iPhone the hide-keyboard button stays at the end of the bar (none on the Mac).
+- Where you were: back in Notes the open note is open again with the cursor where it was; on the Mac the open e-mail is open again after visiting another module. A note changed on another device is reloaded when nothing was typed here meanwhile. iCloud sends changes at once and fetches every 30 seconds.
+- E-mail view: Translate switches between the translation and the original; Just the point, Reading mode and the E-mail text divider are gone. On iPhone the subject sits above and the e-mail in a rounded card. HTML e-mails wider than the screen are shrunk to fit and narrow ones are centred. New in the ••• menu: Reload in standard view (from the server, shown as the sender made it).
+- iPhone mail list: a search field at the top with the folders menu (folders slide in over four fifths of the screen) and a ••• menu; the folder name small below; quick filters while searching; a round button for a new e-mail. The filter keeps the quick conditions only.
+- Mail: tapping Mail again goes through each visible account's inbox and then All Inboxes; the folder is remembered between launches. Mac: ↑ and ↓ move through the list.
+- Reports: new entry kind Point in time (arriving, leaving), not counted in the totals; Reports opens on today; tags start as Work, Personal and Other, with a default tag in Settings › Reports; the analysis section is gone.
+- Read aloud: the free Microsoft voice connects again; the speed sliders are Online services and Other languages; a speed button (0.75×–2×) on the reading bar; a step-by-step guide for Azure Speech.
+- Microphone: Use AI for every language (also those the device knows) for better quality.
+- Calendar on iPhone: the month opens on today with the day's events below.
+- Assistant: new suggestion "Suggest tasks from today's e-mails from my colleagues".
+
 ## 16.0
 - Help in every part of the app: ••• › Help (or the gear in Contacts, the View menu in Mail, the Model menu in the Assistant) opens a page about that part – what it does best and the small things that are easy to miss – in all five languages. Settings › Help lists every part; on the Mac the Help menu has them too.
 - Text direction from the whole paragraph: a paragraph takes its direction from its first and last letters and, when they differ, from the script with clearly more letters. A Persian line that starts with an English name stays right to left – in the app's texts, in notes, in e-mails and their translations (an invisible direction mark, the e-mail's layout stays as it is), and in e-mails you send (each paragraph says its direction).

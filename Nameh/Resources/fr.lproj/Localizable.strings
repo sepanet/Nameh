@@ -1585,3 +1585,24 @@
 "Little things worth knowing" = "Les petits détails à connaître";
 "Old notes password" = "Ancien mot de passe des notes";
 "Click to edit; the bin or a right click deletes. Items you write or edit are pinned and the AI never changes them." = "Cliquez pour modifier ; la corbeille ou un clic droit supprime. Ce que vous écrivez ou modifiez est épinglé et l’IA n’y touche jamais.";
+
+/* 17.0 */
+"1. Open the Azure portal (link below) and sign in or create a free account." = "1. Ouvrez le portail Azure (lien ci-dessous) et connectez-vous ou créez un compte gratuit.";
+"2. Create a resource: search for “Speech”, choose Speech service and press Create." = "2. Créez une ressource : cherchez « Speech », choisissez Speech service et appuyez sur Create.";
+"3. Pick a region close to you (for example West Europe), give it a name and choose the free tier F0 – half a million characters a month cost nothing." = "3. Choisissez une région proche (par exemple West Europe), donnez un nom et prenez l’offre gratuite F0 – un demi-million de caractères par mois ne coûtent rien.";
+"4. When it is ready, open the resource › Keys and Endpoint. Copy KEY 1 and the Location/Region (for example westeurope)." = "4. Une fois prête, ouvrez la ressource › Keys and Endpoint. Copiez KEY 1 et Location/Region (par exemple westeurope).";
+"5. Paste the key and the region above and choose Azure (or Automatic) as the voice." = "5. Collez la clé et la région ci-dessus et choisissez Azure (ou Automatique) comme voix.";
+"A moment, not a stretch of time – for example arriving or leaving. It does not count in the totals." = "Un moment, pas une durée – par exemple l’arrivée ou le départ. Il ne compte pas dans les totaux.";
+"An entry can have several tags. New entries get the default tag unless you choose another; the kind tells the report what counts as work and what as life and fun." = "Une entrée peut avoir plusieurs étiquettes. Les nouvelles entrées reçoivent l’étiquette par défaut sauf si vous en choisissez une autre ; le type indique au rapport ce qui relève du travail ou de la vie et des loisirs.";
+"Azure Speech gives very natural voices, also in Persian, with your own key. Nameh sends only the text being read, straight to Microsoft." = "Azure Speech offre des voix très naturelles, en persan aussi, avec votre propre clé. Nameh n’envoie que le texte lu, directement à Microsoft.";
+"Azure portal – Speech service" = "Portail Azure – service Speech";
+"Default tag" = "Étiquette par défaut";
+"How to add Azure Speech" = "Comment ajouter Azure Speech";
+"Point in time" = "Instant";
+"Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals." = "Instant : un moment comme l’arrivée ou le départ. Il s’affiche à son heure et ne compte pas dans les totaux.";
+"Reload in standard view" = "Recharger en vue standard";
+"Speech rate – online services" = "Débit de parole – services en ligne";
+"Speed" = "Vitesse";
+"Standard view" = "Vue standard";
+"Suggest tasks from today's e-mails from my colleagues" = "Proposer des tâches à partir des e-mails de mes collègues reçus aujourd’hui";
+"Use AI for every language" = "Utiliser l’IA pour toutes les langues";
