@@ -1,0 +1,80 @@
+DEMO step p00-mail
+DEMO step p01-terms
+DEMO step p01b-icloud
+DEMO step p02-account
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+DEMO step p03-tour-start
+DEMO step p04-tour-mail
+DEMO tab bar:
+UITabBar 0,791 402x83
+_UITabBarItemPlatterView 21,791 360x62
+SelectedContentView 21,791 360x62
+_UILiquidLensView 25,795 85x54
+ContentView 21,791 360x62
+DestOutView 21,791 85x54
+BadgeContainerView 21,791 360x62
+_UITabButton 25,795 85x54 control ax=
+_UITabButton 90,795 88x54 control ax=
+_UITabButton 158,795 88x54 control ax=
+_UITabButton 226,795 85x54 control ax=
+_UITabButton 291,795 85x54 control ax=
+UIImageView 50,803 33x23
+TitleWrapperView 25,795 85x54
+Label 57,830 21x12
+UIImageView 119,802 29x25
+TitleWrapperView 90,795 88x54
+Label 111,830 45x12
+UIImageView 183,802 37x26
+TitleWrapperView 158,795 88x54
+Label 179,830 45x12
+UIImageView 253,801 32x27
+TitleWrapperView 226,795 85x54
+Label 254,830 28x12
+UIImageView 321,810 25x8
+TitleWrapperView 291,795 85x54
+Label 321,830 25x12
+UIView 25,795 85x54
+_UITabSelectionView 25,795 85x54
+ClearGlassView 25,795 85x54
+UIView 25,795 85x54
+UIView 25,795 85x54
+SDFView 25,795 85x54
+_UIPortalView 25,795 85x54
+SDFElementView 25,795 85x54
+_UITabButton 25,795 85x54 control ax=
+_UITabButton 90,795 88x54 control ax=
+_UITabButton 158,795 88x54 control ax=
+_UITabButton 226,795 85x54 control ax=
+_UITabButton 291,795 85x54 control ax=
+UIImageView 50,803 33x23
+TitleWrapperView 25,795 85x54
+Label 57,830 20x12
+UIImageView 119,802 29x25
+TitleWrapperView 90,795 88x54
+Label 112,830 44x12
+UIImageView 183,802 37x26
+TitleWrapperView 158,795 88x54
+Label 180,830 44x12
+UIImageView 253,801 32x27
+TitleWrapperView 226,795 85x54
+Label 255,830 28x12
+UIImageView 321,810 25x8
+TitleWrapperView 291,795 85x54
+Label 321,830 25x12
+DEMO tab frames: Optional([(25.0, 795.0, 85.19272727272727, 54.0), (90.19272727272727, 795.0, 88.00969696969696, 54.0), (158.20242424242423, 795.0, 88.4121212121212, 54.0), (226.61454545454544, 795.0, 85.19272727272724, 54.0), (291.8072727272727, 795.0, 85.19272727272727, 54.0)])
+DEMO step p05-tour-calendar
+DEMO step p06-tour-notes
+DEMO step p07-tour-assistant
+DEMO step p08-tour-settings
+DEMO step p09-tour-end
+DEMO step p10-tour-mail-fa
+DEMO step p11-tour-assistant-fa
+DEMO step p12-terms-fa
+DEMO step p12b-icloud-fa
+DEMO step p13-account-fa
+DEMO step p14-ai-setup
+DEMO step p15-ai-guide-openai
+DEMO step p16-select
+DEMO step p17-sender
+DEMO step p18-sender-select-all
+app.nameh.ios: 19983
