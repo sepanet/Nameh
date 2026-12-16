@@ -130,11 +130,12 @@ final class CloudSync {
         } else {
             requestSync()
         }
-        // Without push notifications from iCloud, changes from the other devices are fetched every few minutes.
+        // Without push notifications from iCloud, changes from the other devices are fetched every half minute
+        // while the app is in use (a fetch with nothing new costs almost nothing).
         pollTask?.cancel()
         pollTask = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(240))
+                try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { return }
                 await self.syncNow()
             }
@@ -302,6 +303,8 @@ final class CloudSync {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             self.scan()
+            // Sent at once, so the other devices see it within the next half minute.
+            self.requestSync()
         }
     }
 

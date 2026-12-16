@@ -394,6 +394,28 @@ final class RichTextController {
                   lineSpacing: lineSpacing > 0 ? Double(lineSpacing) : 1, direction: direction)
     }
 
+    /// Scrolls the page around a text view (notes) so its cursor is in sight.
+    static func reveal(_ tv: UITextView) {
+        var view = tv.superview
+        while let v = view, !(v is UIScrollView) { view = v.superview }
+        guard let scroll = view as? UIScrollView, let end = tv.selectedTextRange?.end else { return }
+        tv.layoutIfNeeded()
+        let caret = tv.caretRect(for: end)
+        guard caret.origin.y.isFinite, caret.height > 0 else { return }
+        scroll.scrollRectToVisible(tv.convert(caret, to: scroll).insetBy(dx: 0, dy: -80), animated: false)
+    }
+
+    /// Notes: the style was changed while writing (it becomes the note's own).
+    @ObservationIgnored var styleChangedHere = false
+
+    /// Notes: a new space between lines for the whole note.
+    func setLineSpacing(_ value: Double) {
+        var new = style
+        new.lineSpacing = value
+        restyle(to: new, from: style)
+        styleChangedHere = true
+    }
+
     /// Notes: writes new text in `style` (before the text is loaded).
     func use(_ style: NoteStyle) {
         noteRules = true
@@ -481,7 +503,13 @@ final class RichTextController {
                     p.alignment = self.direction == .rightToLeft ? .right : .left
                     p.baseWritingDirection = self.direction == .rightToLeft ? .rightToLeft : .leftToRight
                 default:
-                    if let found { p.baseWritingDirection = found }
+                    if loading {
+                        if let found { p.baseWritingDirection = found }
+                    } else if p.baseWritingDirection == .natural, let found {
+                        // Decided once, as in Word: the first paragraph by its first letter; a new paragraph takes the
+                        // direction of the one before it, and typing never turns a paragraph around.
+                        p.baseWritingDirection = found
+                    }
                 }
                 p.lineBreakMode = line ? .byClipping : .byWordWrapping
                 s.addAttribute(.paragraphStyle, value: p, range: sub)
@@ -949,11 +977,13 @@ struct RichTextEditor: UIViewRepresentable {
                 let rect = textView.convert(caret, to: scroll).insetBy(dx: 0, dy: -28)
                 let maxY = max(0, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
                 let kept = CGPoint(x: before.x, y: min(max(before.y, -scroll.adjustedContentInset.top), maxY))
+                // Only a real jump upwards is undone; the page's own small moves (a new line, the keyboard) stay.
+                guard scroll.contentOffset.y < kept.y - 60 else { return }
                 let visibleThen = CGRect(origin: kept, size: scroll.bounds.size)
                     .inset(by: UIEdgeInsets(top: scroll.adjustedContentInset.top, left: 0,
                                             bottom: scroll.adjustedContentInset.bottom, right: 0))
                 if visibleThen.contains(CGPoint(x: visibleThen.midX, y: rect.midY)) {
-                    if abs(scroll.contentOffset.y - kept.y) > 1 { scroll.setContentOffset(kept, animated: false) }
+                    scroll.setContentOffset(kept, animated: false)
                 } else {
                     scroll.scrollRectToVisible(rect, animated: false)
                 }
@@ -1039,6 +1069,21 @@ struct FormattingBar<Leading: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        // iPhone and iPad: the keyboard button stays put at the end; the other buttons scroll beside it.
+        // The Mac has no on-screen keyboard to hide.
+        HStack(spacing: 0) {
+            buttons
+            if !Platform.isMac {
+                Divider().frame(height: 26)
+                Button { controller.textView?.resignFirstResponder() } label: { icon("keyboard.chevron.compact.down", "Hide keyboard") }
+                    .padding(.horizontal, 6)
+            }
+        }
+        .background(.bar)
+        .buttonStyle(.plain)
+    }
+
+    private var buttons: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 Group { leading() }
@@ -1086,16 +1131,22 @@ struct FormattingBar<Leading: View>: View {
                     Button { controller.setDirection(.rightToLeft) } label: { Label("Right to left", systemImage: "arrow.left") }
                     Button { controller.setDirection(.leftToRight) } label: { Label("Left to right", systemImage: "arrow.right") }
                 } label: { icon("text.justify", "Alignment") }
+                if controller.noteRules {
+                    // Notes: the space between lines, for this note.
+                    Menu {
+                        Picker("Line spacing", selection: Binding(get: { controller.style.lineSpacing },
+                                                                  set: { controller.setLineSpacing($0) })) {
+                            ForEach(NoteStyle.spacings, id: \.self) { Text($0, format: .number.precision(.fractionLength(0...2))).tag($0) }
+                        }
+                    } label: { icon("arrow.up.and.down.text.horizontal", "Line spacing") }
+                }
                 divider
                 Button(action: onPhoto) { icon("photo", "Insert picture") }
                 Button(action: onAttach) { icon("paperclip", "Attach file") }
-                Button { controller.textView?.resignFirstResponder() } label: { icon("keyboard.chevron.compact.down", "Hide keyboard") }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
         }
-        .background(.bar)
-        .buttonStyle(.plain)
     }
 
     private var divider: some View {

@@ -90,6 +90,8 @@ struct NotesScreen: View {
     @State private var search = ""
     @State private var searchActive = false
     @State private var opened: Note?
+    /// The note open when the module was left (the Mac shows one module at a time; More on iPhone too).
+    @MainActor static var lastOpened: UUID?
     @State private var showTrash = false
     @State private var showAI = false
     @State private var showSettings = false
@@ -225,6 +227,13 @@ struct NotesScreen: View {
                 guard let id else { return }
                 NotificationRouter.shared.noteID = nil
                 if let note = notes.first(where: { $0.id == id && $0.deletedAt == nil }) { opened = note }
+            }
+            .onChange(of: opened) { _, new in Self.lastOpened = new?.id }
+            .onAppear {
+                // Back from another module: the note that was open opens again.
+                guard opened == nil, let id = Self.lastOpened,
+                      let note = notes.first(where: { $0.id == id && $0.deletedAt == nil }) else { return }
+                opened = note
             }
             .onChange(of: opened) { old, _ in
                 // A note left empty is not kept.
@@ -378,6 +387,20 @@ struct NoteEditorView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var editor = RichTextController()
     @State private var saveTask: Task<Void, Never>?
+    /// When this editor last saved the note: a later change came from another device.
+    @State private var lastSavedAt: Date?
+    /// Typed here and not saved yet.
+    @State private var dirty = false
+
+    /// Where the cursor was in each note when it was left, so a note opens again where the writing was.
+    @MainActor static var positions: [UUID: (location: Int, editing: Bool)] = [:]
+
+    /// The title in the note's own font, a size larger.
+    private var titleFont: Font {
+        let s = editor.style
+        let size = CGFloat(s.size) * 1.3
+        return Font(ComposeFont.withPersian(s.font.font(size: size, traits: .traitBold), s.persianFont))
+    }
     @State private var aiBusy = false
     @State private var errorText: String?
     @State private var undoSnapshot: NSAttributedString?
@@ -426,7 +449,7 @@ struct NoteEditorView: View {
             VStack(alignment: .leading, spacing: 0) {
                 PullToCloseMarker(space: "noteScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { save(); onClose() }
                 TextField("Title", text: $note.title, axis: .vertical)
-                    .appFont(.title2, weight: .bold)
+                    .font(titleFont)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .environment(\.layoutDirection, note.title.isEmpty ? layoutDirection : (note.title.isRTL ? .rightToLeft : .leftToRight))
@@ -603,6 +626,33 @@ struct NoteEditorView: View {
             }
         }
         .onDisappear { save(); SpeechReader.shared.stop() }
+        .onAppear {
+            lastSavedAt = note.updatedAt
+            CloudSync.shared.requestSync()
+        }
+        // Back in a note: the cursor and the page are where the writing was.
+        .task(id: unlocked) {
+            guard unlocked, let place = Self.positions[note.id] else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let tv = editor.textView else { return }
+            let location = min(place.location, tv.textStorage.length)
+            tv.selectedRange = NSRange(location: location, length: 0)
+            if place.editing { tv.becomeFirstResponder() }
+            RichTextController.reveal(tv)
+        }
+        // Changed on another device while open here (and nothing typed here meanwhile): the new text is shown.
+        .onChange(of: note.updatedAt) { _, new in
+            guard unlocked, !note.locked, !dirty, new != lastSavedAt, let tv = editor.textView else { return }
+            lastSavedAt = new
+            let at = tv.selectedRange.location
+            if let attributed = note.attributed, attributed.length > 0 {
+                editor.setAttributed(attributed)
+            } else {
+                editor.setText(note.plainText)
+            }
+            editor.markLoaded()
+            tv.selectedRange = NSRange(location: min(at, tv.textStorage.length), length: 0)
+        }
     }
 
     // MARK: Bars
@@ -698,6 +748,7 @@ struct NoteEditorView: View {
     // MARK: Actions
 
     private func scheduleSave() {
+        dirty = true
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(800))
@@ -707,6 +758,10 @@ struct NoteEditorView: View {
     }
 
     private func save() {
+        dirty = false
+        if let tv = editor.textView, unlocked {
+            Self.positions[note.id] = (tv.selectedRange.location, tv.isFirstResponder)
+        }
         guard !note.isDeleted, unlocked, editor.textView != nil, editor.hasUserChanges else {
             try? context.save()
             return
@@ -725,8 +780,9 @@ struct NoteEditorView: View {
             note.plainText = text
             note.content = data
         }
-        note.setStyle(editor.style, custom: note.hasOwnStyle)
+        note.setStyle(editor.style, custom: note.hasOwnStyle || editor.styleChangedHere)
         note.updatedAt = .now
+        lastSavedAt = note.updatedAt
         try? context.save()
     }
 

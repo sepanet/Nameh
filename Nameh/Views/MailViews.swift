@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct MailRootView: View {
+    /// The e-mail open when Mail was left (the Mac shows one module at a time): it is open again on return.
+    @MainActor static var lastOpenUID: String?
     @Environment(MailStore.self) private var mail
     @Environment(\.modelContext) private var modelContext
     @State private var selectedMessage: MailMessage?
@@ -45,7 +47,14 @@ struct MailRootView: View {
                     selecting = false
                     search = value
                 }
-                .onChange(of: selectedMessage) { _, new in if new != nil, !search.trimmed.isEmpty { remember(search) } }
+                .onChange(of: selectedMessage) { _, new in
+                    if new != nil, !search.trimmed.isEmpty { remember(search) }
+                    Self.lastOpenUID = new?.uid
+                }
+                .onAppear {
+                    guard Platform.isMac, selectedMessage == nil, let uid = Self.lastOpenUID else { return }
+                    selectedMessage = try? modelContext.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { $0.uid == uid })).first
+                }
                 .toolbar {
                     // On a Mac "New message" sits in the window toolbar; while picking e-mails the bar shows their actions.
                     if !Platform.isMac && !selecting {
