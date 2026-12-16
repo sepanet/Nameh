@@ -11,7 +11,7 @@ name: TestFlight
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, testflight/ios-17.1-scroll-fix]
     paths: [project.yml]
     tags: ["v*"]
 
@@ -51,8 +51,6 @@ jobs:
         include:
           - platform: ios
             destination: generic/platform=iOS
-          - platform: mac
-            destination: generic/platform=macOS,variant=Mac Catalyst
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,7 +62,9 @@ jobs:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           P8: ${{ secrets.ASC_KEY_P8 }}
+          USE_ICLOUD: ${{ vars.ENABLE_ICLOUD }}
         run: |
+          if [ "$USE_ICLOUD" != "true" ]; then echo '::error::ENABLE_ICLOUD must be true to test this fix'; exit 1; fi
           for v in TEAM KEY_ID ISSUER P8; do
             if [ -z "${!v}" ]; then echo "::error::Missing secret for $v – see the comment at the top of testflight.yml"; exit 1; fi
           done
@@ -80,16 +80,6 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-
-      - name: Remove old CI signing certificates
-        # Each run creates a development certificate on a fresh machine; Apple allows only a few.
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          pip3 install --quiet --break-system-packages "pyjwt[crypto]" || pip3 install --quiet "pyjwt[crypto]"
-          python3 scripts/revoke_api_certificates.py
 
       - name: Archive
         env:
@@ -202,4 +192,4 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           pip3 install --quiet "pyjwt[crypto]"
-          python3 scripts/asc_build_status.py --wait "$(git rev-list --count HEAD)"
+          python3 scripts/asc_build_status.py --wait "$(git rev-list --count HEAD)" IOS
