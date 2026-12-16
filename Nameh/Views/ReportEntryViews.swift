@@ -6,12 +6,15 @@ import SwiftData
 /// How much the new-entry sheet asks for. The floating button switches between them.
 enum ReportEntryMode: Int, CaseIterable {
     case simple, medium, detailed
+    /// A moment, not a stretch of time (arriving, leaving): it does not count in the totals.
+    case point
 
     var title: String {
         switch self {
         case .simple: return String(localized: "Simple")
         case .medium: return String(localized: "Medium")
         case .detailed: return String(localized: "Detailed")
+        case .point: return String(localized: "Point in time")
         }
     }
 
@@ -20,6 +23,7 @@ enum ReportEntryMode: Int, CaseIterable {
         case .simple: return "hare"
         case .medium: return "gauge.medium"
         case .detailed: return "calendar.badge.clock"
+        case .point: return "mappin.and.ellipse"
         }
     }
 
@@ -297,6 +301,7 @@ struct ReportEntrySheet: View {
     @State private var day: Date
     @State private var startTime: Date
     @State private var finishTime: Date
+    @State private var pointTime = Date()
     @State private var understood = ReportTextParser.Result()
     @State private var customOpen = false
     @State private var customText = ""
@@ -350,10 +355,12 @@ struct ReportEntrySheet: View {
                     simpleWhen
                 } else if mode == .medium {
                     mediumWhen
+                } else if mode == .point {
+                    pointWhen
                 } else {
                     detailedWhen
                 }
-                if mode != .detailed { durationSection }
+                if mode != .detailed && mode != .point { durationSection }
                 if mode != .simple {
                     Section("Description") {
                         TextField("Optional", text: $note, axis: .vertical)
@@ -443,7 +450,7 @@ struct ReportEntrySheet: View {
                 })
                 .onChange(of: title) { highlightedHabit = 0 }
             }
-            ReportTagChips(tags: $tags, automatic: category ?? settings.data.journalCategories.first?.id)
+            ReportTagChips(tags: $tags, automatic: category ?? settings.defaultJournalCategoryID)
         } footer: {
             Text(verbatim: modeHint)
         }
@@ -458,6 +465,8 @@ struct ReportEntrySheet: View {
             return String(localized: "Medium: the day, when you finished and how long it took, with a description and links.")
         case .detailed:
             return String(localized: "Detailed: day, start and end, with a description and links.")
+        case .point:
+            return String(localized: "Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals.")
         }
     }
 
@@ -517,6 +526,17 @@ struct ReportEntrySheet: View {
             Text("When")
         } footer: {
             Text(verbatim: spanText(short: false))
+        }
+        .listRowBackground(theme.surface)
+    }
+
+    /// Point in time: only when it happened.
+    private var pointWhen: some View {
+        Section {
+            DatePicker(selection: $pointTime) { Label("When", systemImage: "mappin.and.ellipse") }
+            Button { pointTime = .now } label: { Label("Now", systemImage: "clock") }
+        } footer: {
+            Text("A moment, not a stretch of time – for example arriving or leaving. It does not count in the totals.")
         }
         .listRowBackground(theme.surface)
     }
@@ -716,6 +736,8 @@ struct ReportEntrySheet: View {
         case .simple:
             let s = date(dayOffset, minute: startMinute)
             return (s, s.addingTimeInterval(Double(max(minutes, 1)) * 60))
+        case .point:
+            return (pointTime, pointTime)
         }
     }
 
@@ -732,6 +754,7 @@ struct ReportEntrySheet: View {
         day = span.start
         startTime = span.start
         finishTime = span.end
+        pointTime = span.end
     }
 
     private func save() {
@@ -740,12 +763,12 @@ struct ReportEntrySheet: View {
         let span = interval(for: mode)
         // Description and links are edited in Medium and Detailed; given ones (a task added to the report) are kept in Simple too.
         let entry = JournalEntry(start: span.start, end: span.end, title: text, note: note.trimmed,
-                                 categoryID: category ?? settings.data.journalCategories.first?.id)
+                                 categoryID: category ?? settings.defaultJournalCategoryID)
         if !tags.isEmpty { entry.tagIDs = tags }
         entry.links = links
         context.insert(entry)
         try? context.save()
-        if mode != .detailed { UserDefaults.standard.set(minutes, forKey: "reports.lastMinutes") }
+        if mode != .detailed && mode != .point { UserDefaults.standard.set(minutes, forKey: "reports.lastMinutes") }
         dismiss()
     }
 }

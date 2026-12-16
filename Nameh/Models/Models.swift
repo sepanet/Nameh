@@ -328,6 +328,8 @@ final class JournalEntry {
     }
 
     var duration: TimeInterval { max(0, end.timeIntervalSince(start)) }
+    /// A moment (arriving, leaving) rather than a stretch of time: it counts nothing in the totals.
+    var isPoint: Bool { end <= start }
 
     /// The tags after the first one.
     var moreTags: [UUID] {

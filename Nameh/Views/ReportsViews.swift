@@ -24,9 +24,16 @@ enum ReportPeriod: String, CaseIterable, Identifiable {
 
 extension SettingsStore {
     /// The category of a report entry (the first category when none is set or it was removed).
+    /// The tag new entries get (Settings › Reports), or the first.
+    var defaultJournalCategoryID: UUID? {
+        let list = data.journalCategories
+        if let id = data.journalDefaultCategory, list.contains(where: { $0.id == id }) { return id }
+        return list.first?.id
+    }
+
     func journalCategory(_ id: UUID?) -> JournalCategory {
         let list = data.journalCategories
-        return list.first { $0.id == id } ?? list.first
+        return list.first { $0.id == id } ?? list.first { $0.id == defaultJournalCategoryID } ?? list.first
             ?? JournalCategory(name: String(localized: "Default"), colorHex: "#868E96", kind: .other)
     }
 
@@ -158,8 +165,10 @@ struct ReportsScreen: View {
     @Environment(CalendarService.self) private var calendarStore
     @Environment(\.modelContext) private var context
     @Query(sort: \JournalEntry.start) private var entries: [JournalEntry]
-    @AppStorage("reports.period") private var periodRaw = ReportPeriod.week.rawValue
+    @AppStorage("reports.period") private var periodRaw = ReportPeriod.day.rawValue
     @State private var anchor = Date()
+    /// Reports opens on today each time (17.0); the period can still be changed while it is open.
+    @State private var openedOnToday = false
     @State private var editing: JournalEntry?
     @State private var creating = false
     @State private var quickText = ""
@@ -184,9 +193,19 @@ struct ReportsScreen: View {
     private var range: DateInterval {
         cal.dateInterval(of: period.component, for: anchor) ?? DateInterval(start: cal.startOfDay(for: anchor), duration: 86400)
     }
-    private var shown: [JournalEntry] { entries.filter { $0.end > range.start && $0.start < range.end } }
+    private var shown: [JournalEntry] { entries.filter { $0.end >= range.start && $0.start < range.end } }
 
     var body: some View {
+        content.onAppear {
+            // Reports opens on today.
+            guard !openedOnToday else { return }
+            openedOnToday = true
+            periodRaw = ReportPeriod.day.rawValue
+            anchor = .now
+        }
+    }
+
+    private var content: some View {
         NavigationStack {
             List {
                 RunningTimersSection { entry in ended = entry; anchor = .now }
@@ -232,7 +251,7 @@ struct ReportsScreen: View {
                     timelineSection(list)
                     categorySection(stats)
                     hoursSection(stats)
-                    insightsSection(stats, list: list)
+                    EmptyView()
                     entriesSection(list)
                 }
                 }
@@ -408,7 +427,7 @@ struct ReportsScreen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(settings.data.journalCategories) { c in
-                        let on = (quickCategory ?? settings.data.journalCategories.first?.id) == c.id
+                        let on = (quickCategory ?? settings.defaultJournalCategoryID) == c.id
                         Button { quickCategory = c.id } label: {
                             HStack(spacing: 4) {
                                 Circle().fill(Color(hex: c.colorHex)).frame(width: 8, height: 8)
@@ -446,7 +465,7 @@ struct ReportsScreen: View {
         let title = ReportTextParser.parse(quickText).title
         guard !title.isEmpty else { return }
         let span = quickSpan
-        let category = quickCategory ?? ReportTiming.guessCategory(title, in: Array(entries.reversed())) ?? settings.data.journalCategories.first?.id
+        let category = quickCategory ?? ReportTiming.guessCategory(title, in: Array(entries.reversed())) ?? settings.defaultJournalCategoryID
         let entry = JournalEntry(start: span.start, end: span.end, title: title, categoryID: category)
         context.insert(entry)
         try? context.save()
@@ -644,7 +663,9 @@ struct ReportsScreen: View {
                             RoundedRectangle(cornerRadius: 2).fill(Color(hex: c.colorHex)).frame(width: 4)
                             VStack(alignment: .leading, spacing: 2) {
                                 BidiText(entry.title).appFont(.body)
-                                Text(verbatim: "\(timeSpan(entry.start, entry.end)) · \(settings.durationText(minutes: entry.duration / 60)) · \(settings.tagNames(entry))")
+                                Text(verbatim: entry.isPoint
+                                     ? "\(entry.start.formatted(settings.dateStyle.hour().minute())) · \(String(localized: "Point in time")) · \(settings.tagNames(entry))"
+                                     : "\(timeSpan(entry.start, entry.end)) · \(settings.durationText(minutes: entry.duration / 60)) · \(settings.tagNames(entry))")
                                     .font(.caption).foregroundStyle(theme.secondaryText)
                             }
                             Spacer(minLength: 0)
@@ -770,7 +791,7 @@ struct JournalEditor: View {
             Form {
                 Section {
                     TextField("What did you do?", text: $title).dictation($title)
-                    ReportTagChips(tags: $tags, automatic: settings.data.journalCategories.first?.id)
+                    ReportTagChips(tags: $tags, automatic: settings.defaultJournalCategoryID)
                 } footer: {
                     Text("Tap tags to add or remove them; an entry can have several.")
                 }
@@ -832,7 +853,7 @@ struct JournalEditor: View {
         target.links = links
         target.start = span.start
         target.end = span.end
-        target.tagIDs = tags.isEmpty ? [settings.data.journalCategories.first?.id].compactMap { $0 } : tags
+        target.tagIDs = tags.isEmpty ? [settings.defaultJournalCategoryID].compactMap { $0 } : tags
         if entry == nil { context.insert(target) }
         try? context.save()
         dismiss()
@@ -978,10 +999,15 @@ struct ReportSettingsView: View {
                                                                     colorHex: ["#E8590C", "#AE3EC9", "#0CA678", "#F08C00", "#1098AD"].randomElement()!,
                                                                     kind: .other))
                 } label: { Label("Add tag", systemImage: "plus.circle") }
+                Picker(selection: Binding(get: { settings.defaultJournalCategoryID }, set: { s.data.journalDefaultCategory = $0 })) {
+                    ForEach(settings.data.journalCategories) { c in Text(verbatim: c.name).tag(Optional(c.id)) }
+                } label: {
+                    Label("Default tag", systemImage: "tag")
+                }
             } header: {
                 Text("Tags")
             } footer: {
-                Text("An entry can have several tags. The first tag in this list is the default; the kind tells the report what counts as work and what as life and fun.")
+                Text("An entry can have several tags. New entries get the default tag unless you choose another; the kind tells the report what counts as work and what as life and fun.")
             }
             .listRowBackground(theme.surface)
 
@@ -993,7 +1019,6 @@ struct ReportSettingsView: View {
             .listRowBackground(theme.surface)
 
             Section {
-                Toggle("AI analysis of my reports", isOn: $s.data.journalAIInsights)
                 Toggle("Describe my day with AI", isOn: $s.data.journalAIParse)
             } header: {
                 Text("AI")

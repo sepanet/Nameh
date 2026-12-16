@@ -425,6 +425,10 @@ struct SettingsData: Codable, Equatable {
 
     /// Reports (journal).
     var journalCategories: [JournalCategory] = JournalCategory.defaults
+    /// The tag new report entries get unless another is chosen (Settings › Reports); nil: the first.
+    var journalDefaultCategory: UUID?
+    /// 17.0 renamed the grey "Default" tag to "Other" once.
+    var journalTags17 = false
     var journalAIInsights = true
     var journalAIParse = true
 
@@ -595,6 +599,20 @@ extension SettingsData {
         d.noteFolders = c.value(.noteFolders) ?? d.noteFolders
         d.showTagsInSidebar = c.value(.showTagsInSidebar) ?? d.showTagsInSidebar
         d.journalCategories = c.value(.journalCategories) ?? d.journalCategories
+        d.journalDefaultCategory = c.value(.journalDefaultCategory) ?? d.journalDefaultCategory
+        d.journalTags17 = c.value(.journalTags17) ?? d.journalTags17
+        if !d.journalTags17 {
+            // Three tags for a start: Work, Personal and Other. The old grey "Default" is "Other" now (same tag,
+            // so entries keep it), and Work becomes the one new entries get.
+            for i in d.journalCategories.indices where d.journalCategories[i].kind == .other
+                && d.journalCategories[i].name == String(localized: "Default") {
+                d.journalCategories[i].name = String(localized: "Other")
+            }
+            if d.journalDefaultCategory == nil {
+                d.journalDefaultCategory = d.journalCategories.first { $0.kind == .work }?.id
+            }
+            d.journalTags17 = true
+        }
         d.journalAIInsights = c.value(.journalAIInsights) ?? d.journalAIInsights
         d.journalAIParse = c.value(.journalAIParse) ?? d.journalAIParse
         d.memoryEnabled = c.value(.memoryEnabled) ?? d.memoryEnabled
@@ -1108,8 +1126,8 @@ struct JournalCategory: Codable, Hashable, Identifiable {
     }
 
     static var defaults: [JournalCategory] {
-        [JournalCategory(name: String(localized: "Default"), colorHex: "#868E96", kind: .other),
+        [JournalCategory(name: String(localized: "Work"), colorHex: "#3B5BDB", kind: .work),
          JournalCategory(name: String(localized: "Personal"), colorHex: "#2F9E44", kind: .personal),
-         JournalCategory(name: String(localized: "Work"), colorHex: "#3B5BDB", kind: .work)]
+         JournalCategory(name: String(localized: "Other"), colorHex: "#868E96", kind: .other)]
     }
 }

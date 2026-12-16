@@ -274,7 +274,7 @@ enum TaskReportLog {
         let end = task.completedAt ?? .now
         let entry = JournalEntry(start: end.addingTimeInterval(-15 * 60), end: end, title: task.title, note: task.notes,
                                  categoryID: ReportTiming.guessCategory(task.title, in: Array(existing.reversed()))
-                                     ?? settings.data.journalCategories.first?.id)
+                                     ?? settings.defaultJournalCategoryID)
         var links = [ReportLink(kind: .task, ref: ref, title: task.title, date: end)]
         if let uid = task.sourceMessageUID {
             links.append(ReportLink(kind: .email, ref: uid, title: task.sourceSubject ?? String(localized: "E-mail")))
@@ -353,7 +353,7 @@ struct StartTimerSheet: View {
     }
 
     private var guessed: UUID? {
-        ReportTiming.guessCategory(title, in: entries) ?? settings.data.journalCategories.first?.id
+        ReportTiming.guessCategory(title, in: entries) ?? settings.defaultJournalCategoryID
     }
 
     private func start() {
