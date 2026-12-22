@@ -5,9 +5,18 @@ SwiftUI + SwiftData. One code base for iPhone, iPad and Mac (Mac Catalyst, Mac i
 iOS 17 / macOS 14 and later. Languages: fa, en, de, fr, es. The owner tests through TestFlight on iPhone (Persian UI),
 iPad and Mac.
 
+## When to act (the owner's most important rules)
+- **A question is only a question.** Answer it and nothing else: do not treat it as an order, change no file, push
+  nothing, start no build. Reading the code to answer correctly is fine.
+- **Change code and compile only when the owner explicitly asks for a version** ("یه ورژن بده"). Bug reports, wishes and
+  feature lists without that request are not an order to start: answer them, say what you would change, and wait.
+- A direct request for something else (for example editing this file) is done as asked, without building the app.
+  Put `[skip ci]` in the message of a commit that touches no code.
+- **Work only on `main`.** Never create a branch on GitHub.
+
 ## Working with the owner
 - Reply in Persian. Keep progress notes short.
-- When asked only for an answer ("هیچ اقدامی نمی‌خوام"), change nothing. Check the code before stating what the app does.
+- Check the code before stating what the app does.
 - Say what was not tested. There is no device or simulator here: a green build and screenshots are not a device test.
 - Report a release as ready only when both the iOS and the Mac build are in TestFlight, and list what was added,
   changed and removed. Name anything that was asked for and left out.
@@ -26,16 +35,17 @@ iPad and Mac.
 - `project.yml` – XcodeGen; there is no committed `.xcodeproj`
 
 ## Build and check
-There is no Swift compiler in the cloud container; **GitHub Actions is the only compiler**. Push to a branch and watch:
+There is no Swift compiler in the cloud container; **GitHub Actions is the only compiler**. Push to `main` and watch:
 - `build.yml` – runs on every push: iOS, Mac Catalyst (both unsigned) and the push server. It must stay green.
   Errors: `gh api repos/sepanet/Nameh/actions/jobs/<job-id>/logs | grep "error:"`.
 - "The job was not acquired by Runner" means GitHub had no Mac runner, not a code error:
   `gh api -X POST repos/sepanet/Nameh/actions/runs/<id>/rerun-failed-jobs`.
-- `macui.yml` – `gh workflow run macui.yml --ref <branch>` builds with `NAMEH_DEMO`, walks through the screens and
+- `macui.yml` – `gh workflow run macui.yml --ref main` builds with `NAMEH_DEMO`, walks through the screens and
   pushes screenshots to `macui-shots` (Mac) and `macui-shots-phone` (iPhone). Look at them before a release; add a step
   to `DemoRun.swift` for a new screen. Demo data only.
 - `testflight.yml` – signs and uploads iOS and Mac in parallel (about 10 minutes each, plus the runner queue).
-- Work on a `vNN` branch; release by fast-forwarding `main` to it.
+- Releasing: first push the code **without** touching `MARKETING_VERSION` and wait until `build.yml` is green (and the
+  screenshots look right); only then push the version bump and `CHANGELOG.md` entry, which starts TestFlight.
 
 ## Versioning (requested by the owner)
 - `MARKETING_VERSION` in `project.yml` is `MAJOR.MINOR`.
