@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.2
+- Speed: the mail list scrolls much more smoothly, also in folders with thousands of e-mails and while new mail arrives, and an e-mail opens much faster. Its text is worked out in the background, and the e-mails before and after it are made ready in advance.
+- iCloud: changes from your other devices are fetched every three minutes, in the background. Before, each fetch started the next one about two seconds later, which made the app stop for a moment again and again.
+- E-mails on the iPhone: wide e-mails (newsletters, orders) are laid out again for the small screen, in a normal text size, instead of being shrunk; the text size setting works for them too, and the page no longer moves sideways. New button "Original view" shows an e-mail as the sender made it, "Readable view" goes back. No empty space is left under short e-mails.
+- Pictures that belong to the text of an e-mail are no longer listed as attachments. An e-mail's text and pictures also arrive when it is opened quickly on the iPhone.
+- Notes: a note opens again after going back to the list, and the preview in the list shows Persian text correctly.
+- Sent: a second folder for sent e-mails on the server (for example "Sent" and "Sent Messages") is shown together with Sent. If the server has no such folder, Nameh creates it. The list is refreshed right after sending.
+- Removed: shrinking every wide e-mail to the width of the iPhone (now only the last resort, and never to an unreadable size), and opening the last note again each time the list of notes appears.
+
 ## 17.1
 - iPhone and iPad: stop iCloud from immediately fetching again when a fetch finishes, reducing interruptions while scrolling.
 
