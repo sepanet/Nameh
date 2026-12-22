@@ -1,7 +1,6 @@
 import SwiftUI
 import AVFoundation
 import NaturalLanguage
-import CryptoKit
 
 // MARK: - Engines
 
@@ -74,6 +73,10 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var audioCache: [Int: Data] = [:]
     @ObservationIgnored private var generation = 0
+    /// Counts the texts read: audio fetched for an earlier text must not be played in the next one.
+    @ObservationIgnored private var textRun = 0
+    /// Whether anything of this text was heard. If every sentence came without sound, the reader says so at the end.
+    @ObservationIgnored private var heard = false
     @ObservationIgnored private var language = "en"
 
     override init() {
@@ -96,6 +99,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         index = 0
         isActive = true
         isPaused = false
+        heard = false
         lastError = nil
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -121,6 +125,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
     func stop() {
         generation += 1
+        textRun += 1
         synthesizer.stopSpeaking(at: .immediate)
         player?.stop()
         player = nil
@@ -179,6 +184,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
     func setLanguage(_ code: String) {
         SettingsStore.shared.data.speechLanguage = code
         if code != "auto" { language = code }
+        textRun += 1
         audioCache = [:]
         if isActive { jump(to: index) }
     }
@@ -200,6 +206,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             utterance.voice = voice
             utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate,
                                  Float(SettingsStore.shared.data.speechRate * speedFactor) * AVSpeechUtteranceDefaultSpeechRate * 2)
+            heard = true
             synthesizer.speak(utterance)
             return
         }
@@ -207,9 +214,10 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         isLoading = audioCache[index] == nil
         Task {
             do {
-                let data = try await audio(for: index, engine: engine, lang: lang)
+                let data = try await audio(for: index, text: sentence, engine: engine, lang: lang)
                 guard token == generation, isActive else { return }
                 isLoading = false
+                heard = true
                 let player = try AVAudioPlayer(data: data)
                 player.delegate = self
                 player.enableRate = true
@@ -217,6 +225,11 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
                 self.player = player
                 if !isPaused { player.play() }
                 prefetch(index + 1, engine: engine)
+            } catch EdgeTTS.Failure.noAudio {
+                // Nothing to say here (only signs or a link): on to the next sentence.
+                guard token == generation, isActive else { return }
+                isLoading = false
+                skipSentence()
             } catch {
                 guard token == generation else { return }
                 lastError = error.localizedDescription
@@ -227,22 +240,37 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
     private func prefetch(_ i: Int, engine: SpeechEngine) {
         guard sentences.indices.contains(i), audioCache[i] == nil else { return }
-        let lang = sentenceLanguage(sentences[i])
-        Task { _ = try? await audio(for: i, engine: engine, lang: lang) }
+        let text = sentences[i], lang = sentenceLanguage(text)
+        Task { _ = try? await audio(for: i, text: text, engine: engine, lang: lang) }
     }
 
-    private func audio(for i: Int, engine: SpeechEngine, lang: String) async throws -> Data {
+    private func audio(for i: Int, text: String, engine: SpeechEngine, lang: String) async throws -> Data {
         if let cached = audioCache[i] { return cached }
+        let run = textRun
         let key = engine == .openAI ? SpeechEngine.openAIKey : engine.apiKey
         var data: Data
         do {
-            data = try await Self.fetchAudio(sentences[i], lang: lang, engine: engine, key: key)
+            data = try await Self.fetchAudio(text, lang: lang, engine: engine, key: key)
         } catch where engine != .edgeFree && SettingsStore.shared.data.speechEngine == .automatic {
             // Fall back to the free Edge voice instead of stopping.
-            data = try await Self.fetchAudio(sentences[i], lang: lang, engine: .edgeFree, key: "")
+            data = try await Self.fetchAudio(text, lang: lang, engine: .edgeFree, key: "")
         }
-        audioCache[i] = data
+        guard !data.isEmpty else { throw EdgeTTS.Failure.noAudio }
+        if run == textRun { audioCache[i] = data }
         return data
+    }
+
+    /// The sentence at hand has no sound: the reading goes on with the next one.
+    private func skipSentence() {
+        if index + 1 < sentences.count {
+            index += 1
+            player = nil
+            // While paused, the next sentence starts when the reading goes on.
+            if !isPaused { playCurrent() }
+        } else {
+            if !heard { lastError = EdgeTTS.Failure.noAudio.localizedDescription }
+            stop()
+        }
     }
 
     private func finishedSentence() {
@@ -293,7 +321,25 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
                 return true
             }
         }
-        return result
+        // Rows of signs ("-----", "•", "***") cannot be read: online voices answer them with nothing.
+        return result.filter { $0.contains { $0.isLetter || $0.isNumber } }
+    }
+
+    /// The region as Azure's address wants it: "West Europe", "(Europe) West Europe" or a pasted endpoint become
+    /// "westeurope". Nil when it cannot be a region.
+    nonisolated static func azureRegion(_ typed: String) -> String? {
+        var s = typed.trimmed.lowercased()
+        if let scheme = s.range(of: "://") { s = String(s[scheme.upperBound...]) }
+        // An address starts with the region: westeurope.api.cognitive.microsoft.com, westeurope.tts.speech….
+        let host = s.split(separator: "/").first.map(String.init) ?? ""
+        if host.contains(".") {
+            guard host.hasSuffix("microsoft.com") else { return nil }
+            s = String(host.split(separator: ".")[0])
+        }
+        s = s.replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression)
+        s = String(s.unicodeScalars.filter { CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-_\"'")).contains($0) == false })
+        guard s.range(of: "^[a-z]{4,30}[0-9]{0,2}[a-z]{0,10}$", options: .regularExpression) != nil else { return nil }
+        return s
     }
 
     nonisolated static func fetchAudio(_ text: String, lang: String, engine: SpeechEngine, key: String) async throws -> Data {
@@ -314,24 +360,34 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             return try await HTTP.data(req)
 
         case .azure:
-            let region = await MainActor.run { SettingsStore.shared.data.azureSpeechRegion.trimmed }
-            guard !key.isEmpty, !region.isEmpty else {
+            let typed = await MainActor.run { SettingsStore.shared.data.azureSpeechRegion.trimmed }
+            guard !key.isEmpty, !typed.isEmpty else {
                 throw MailError.auth(String(localized: "Add the Azure Speech key and region in Settings › Reading & accessibility."))
+            }
+            guard let region = azureRegion(typed),
+                  let address = URL(string: "https://\(region).tts.speech.microsoft.com/cognitiveservices/v1") else {
+                throw MailError.unsupported(azureRegionProblem(typed))
             }
             let rate = await MainActor.run { Int((SettingsStore.shared.data.speechRateRTL / 0.5 - 1) * 100) }
             let ssml = """
             <speak version="1.0" xml:lang="\(lang)"><voice name="\(azureVoice(lang))">\
             <prosody rate="\(rate >= 0 ? "+" : "")\(rate)%">\(text.htmlEscaped)</prosody></voice></speak>
             """
-            var req = URLRequest(url: URL(string: "https://\(region).tts.speech.microsoft.com/cognitiveservices/v1")!,
-                                 timeoutInterval: 30)
+            var req = URLRequest(url: address, timeoutInterval: 30)
             req.httpMethod = "POST"
             req.setValue(key, forHTTPHeaderField: "Ocp-Apim-Subscription-Key")
             req.setValue("application/ssml+xml", forHTTPHeaderField: "Content-Type")
             req.setValue("audio-24khz-48kbitrate-mono-mp3", forHTTPHeaderField: "X-Microsoft-OutputFormat")
             req.setValue("Nameh", forHTTPHeaderField: "User-Agent")
             req.httpBody = Data(ssml.utf8)
-            return try await HTTP.data(req)
+            do {
+                return try await HTTP.data(req)
+            } catch let error as URLError where error.code == .cannotFindHost || error.code == .dnsLookupFailed {
+                // No such address: the region does not exist (a typing mistake).
+                throw MailError.unsupported(azureRegionProblem(typed))
+            } catch MailError.http(401, _) {
+                throw MailError.auth(String(localized: "Azure did not accept the key for the region “\(region)”. Copy KEY 1 and the region from Keys and Endpoint of the same resource."))
+            }
 
         case .openAI:
             guard !key.isEmpty else {
@@ -341,6 +397,10 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
             return try await HTTP.data(try HTTP.request(URL(string: "https://api.openai.com/v1/audio/speech")!,
                                                         method: "POST", bearer: key, json: body, timeout: 45))
         }
+    }
+
+    nonisolated static func azureRegionProblem(_ typed: String) -> String {
+        String(localized: "“\(typed)” is not an Azure region. Write it as Azure shows it under Keys and Endpoint, for example westeurope.")
     }
 
     nonisolated static func azureVoice(_ lang: String) -> String {
@@ -435,85 +495,3 @@ struct SpeechPlayerBar: View {
     }
 }
 
-
-// MARK: - Microsoft Edge "Read aloud" voices
-
-/// The free neural voices Microsoft Edge uses for its Read Aloud feature (unofficial, may change).
-/// They include natural Persian voices (fa-IR-DilaraNeural, fa-IR-FaridNeural).
-enum EdgeTTS {
-    private static let trustedToken = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
-    private static let chromiumVersion = "143.0.3650.75"
-
-    /// Rolling token the service requires: SHA-256 of Windows file-time ticks (rounded to 5 minutes) + client token.
-    private static func secMSGEC() -> String {
-        var seconds = Date().timeIntervalSince1970 + 11_644_473_600
-        seconds -= seconds.truncatingRemainder(dividingBy: 300)
-        let ticks = String(format: "%.0f", seconds * 10_000_000)
-        let digest = SHA256.hash(data: Data((ticks + trustedToken).utf8))
-        return digest.map { String(format: "%02X", $0) }.joined()
-    }
-
-    /// Tries a second time after a short pause (the service sometimes drops the first connection).
-    static func synthesize(_ text: String, voice: String, lang: String) async throws -> Data {
-        do {
-            return try await attempt(text, voice: voice, lang: lang)
-        } catch {
-            try await Task.sleep(for: .milliseconds(600))
-            return try await attempt(text, voice: voice, lang: lang)
-        }
-    }
-
-    private static func attempt(_ text: String, voice: String, lang: String) async throws -> Data {
-        let connectionID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-        var comps = URLComponents(string: "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1")!
-        comps.queryItems = [
-            .init(name: "TrustedClientToken", value: trustedToken),
-            .init(name: "Sec-MS-GEC", value: secMSGEC()),
-            .init(name: "Sec-MS-GEC-Version", value: "1-\(chromiumVersion)"),
-            .init(name: "ConnectionId", value: connectionID),
-        ]
-        var request = URLRequest(url: comps.url!, timeoutInterval: 20)
-        request.setValue("chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold", forHTTPHeaderField: "Origin")
-        request.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(chromiumVersion.split(separator: ".")[0]).0.0.0 Safari/537.36 Edg/\(chromiumVersion)",
-                         forHTTPHeaderField: "User-Agent")
-        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
-        // Since 2025 the service also wants a random client id as a cookie, as Edge sends it.
-        request.setValue("muid=\(UUID().uuidString.replacingOccurrences(of: "-", with: "").uppercased());", forHTTPHeaderField: "Cookie")
-        let socket = URLSession.shared.webSocketTask(with: request)
-        socket.resume()
-        defer { socket.cancel(with: .normalClosure, reason: nil) }
-
-        let stamp = Date().formatted(.iso8601)
-        let config = """
-        X-Timestamp:\(stamp)\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n\
-        {"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},\
-        "outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}
-        """
-        try await socket.send(.string(config))
-        let ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='\(lang)'>"
-            + "<voice name='\(voice)'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>\(text.htmlEscaped)</prosody></voice></speak>"
-        let message = "X-RequestId:\(connectionID)\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:\(stamp)Z\r\nPath:ssml\r\n\r\n" + ssml
-        try await socket.send(.string(message))
-
-        var audio = Data()
-        while true {
-            switch try await socket.receive() {
-            case .string(let s):
-                if s.contains("Path:turn.end") {
-                    guard !audio.isEmpty else { throw MailError.server("Edge voice returned no audio") }
-                    return audio
-                }
-            case .data(let d):
-                // 2-byte big-endian header length, header text, then MP3 bytes.
-                guard d.count > 2 else { continue }
-                let headerLength = Int(d[d.startIndex]) << 8 | Int(d[d.startIndex + 1])
-                let start = d.startIndex + 2 + headerLength
-                guard start <= d.endIndex else { continue }
-                let header = String(decoding: d[(d.startIndex + 2)..<start], as: UTF8.self)
-                if header.contains("Path:audio") { audio.append(d[start...]) }
-            @unknown default:
-                continue
-            }
-        }
-    }
-}

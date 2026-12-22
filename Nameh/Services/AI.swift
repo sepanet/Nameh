@@ -107,6 +107,17 @@ private extension String {
     var withoutTrailingSlash: String { hasSuffix("/") ? String(dropLast()) : self }
 }
 
+private extension AIProviderConfig {
+    /// The address of a request. What the user typed (address, model name) may not make one: that is said, not a crash.
+    func url(_ path: String) throws -> URL {
+        let base = baseURL.trimmed.withoutTrailingSlash
+        guard let url = URL(string: base + path), url.scheme != nil, url.host != nil else {
+            throw AIError.unavailable(String(localized: "The address of \(name) is not valid: \(base + path). Check it in Settings › AI providers."))
+        }
+        return url
+    }
+}
+
 private func jsonString(_ object: Any) -> String {
     guard JSONSerialization.isValidJSONObject(object),
           let data = try? JSONSerialization.data(withJSONObject: object) else { return "{}" }
@@ -129,7 +140,7 @@ struct AnthropicClient: AIClient {
         if !tools.isEmpty {
             body["tools"] = tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] }
         }
-        var req = try HTTP.request(URL(string: config.baseURL.withoutTrailingSlash + "/messages")!,
+        var req = try HTTP.request(config.url("/messages"),
                                    method: "POST", json: body, timeout: 180)
         req.setValue(key, forHTTPHeaderField: "x-api-key")
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -198,7 +209,7 @@ struct OpenAICompatibleClient: AIClient {
                 ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.schema]]
             }
         }
-        let req = try HTTP.request(URL(string: config.baseURL.withoutTrailingSlash + "/chat/completions")!,
+        let req = try HTTP.request(config.url("/chat/completions"),
                                    method: "POST", bearer: key.isEmpty ? nil : key, json: body, timeout: 180)
         let json = try await HTTP.json(req)
         guard let message = json.arr("choices").first?.dict("message") else { throw AIError.emptyResponse }
@@ -243,7 +254,7 @@ struct GeminiClient: AIClient {
                 ["name": $0.name, "description": $0.description, "parameters": Self.sanitize($0.schema)]
             }]]
         }
-        let url = URL(string: "\(config.baseURL.withoutTrailingSlash)/models/\(config.model):generateContent")!
+        let url = try config.url("/models/\(config.model.trimmed):generateContent")
         var req = try HTTP.request(url, method: "POST", json: body, timeout: 180)
         req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         let json = try await HTTP.json(req)

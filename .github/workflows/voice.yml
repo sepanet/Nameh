@@ -1,0 +1,17 @@
+name: Edge voice check
+
+# Tries the free Microsoft Edge voice with the app's own code (the cloud container cannot open WebSockets).
+# Run it when read-aloud fails, and after a change to EdgeTTS.swift: gh workflow run voice.yml --ref main
+on:
+  workflow_dispatch:
+
+jobs:
+  voice:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile
+        run: swiftc -swift-version 5 Nameh/Services/EdgeTTS.swift scripts/edge-voice-check/main.swift -o edge-voice-check
+      - name: Speak
+        run: ./edge-voice-check

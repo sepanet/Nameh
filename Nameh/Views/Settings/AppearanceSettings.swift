@@ -326,6 +326,11 @@ struct SpeechSettingsSection: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .environment(\.layoutDirection, .leftToRight)
+                let region = settings.data.azureSpeechRegion.trimmed
+                if !region.isEmpty, SpeechReader.azureRegion(region) == nil {
+                    Label(SpeechReader.azureRegionProblem(region), systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
             }
             if settings.data.speechEngine == .openAI || settings.data.speechEngine == .automatic {
                 SecureField("OpenAI key (for voices)", text: $openAIKey)
@@ -348,7 +353,7 @@ struct SpeechSettingsSection: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("1. Open the Azure portal (link below) and sign in or create a free account.")
                     Text("2. Create a resource: search for “Speech”, choose Speech service and press Create.")
-                    Text("3. Pick a region close to you (for example West Europe), give it a name and choose the free tier F0 – half a million characters a month cost nothing.")
+                    Text("3. Pick a region close to you (for example “West Europe”; its short name westeurope is what you enter here), give it a name and choose the free tier F0 – half a million characters a month cost nothing.")
                     Text("4. When it is ready, open the resource › Keys and Endpoint. Copy KEY 1 and the Location/Region (for example westeurope).")
                     Text("5. Paste the key and the region above and choose Azure (or Automatic) as the voice.")
                     Link(destination: URL(string: "https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices")!) {
