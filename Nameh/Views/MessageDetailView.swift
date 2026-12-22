@@ -271,6 +271,9 @@ struct MessageDetailView: View {
                 mail.setRead(opened, true)
             }
             // A stored text without files is shown as it is: no new download each time the app was restarted.
+            #if NAMEH_DEMO
+            print("DEMO opened \(message.remoteID): download \(mail.needsDownload(message)), files \(mail.attachments[message.uid]?.count ?? -1)")
+            #endif
             if mail.needsDownload(message) { await mail.loadBody(message) }
             // The previous and next e-mails are fetched quietly, so stepping through the list is instant.
             let near = [neighbor(1), neighbor(-1)].compactMap { $0 }
@@ -282,6 +285,9 @@ struct MessageDetailView: View {
         .task(id: preparedKey) {
             let made = await PreparedMails.prepare(message, html: storedHTML, files: mail.attachments[message.uid])
             if let made, !Task.isCancelled { page = made }
+            #if NAMEH_DEMO
+            print("DEMO page \(message.remoteID): files \(mail.attachments[message.uid]?.count ?? -1), in the text \(made?.shownInText.count ?? -1), cancelled \(Task.isCancelled)")
+            #endif
         }
         .composer(item: $composing)
         .sheet(isPresented: $showMove) { carried(MoveToFolderSheet(messages: [message]) { go(to: moveTarget) }) }

@@ -1098,7 +1098,10 @@ struct MessageListView: View {
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.openWindow)) { _ in
                 if let message = selectedMessage { openInWindow(message) }
             }
-            .onChange(of: selectedMessage) { _, new in print("DEMO selected: \(new?.subject ?? "-")") }
+            .onChange(of: selectedMessage) { _, new in
+                if new != nil { DemoRun.selected = true }
+                print("DEMO selected: \(new?.subject ?? "-")")
+            }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
                 if let last = content.rows.last(where: { $0.message != nil }) { proxy.scrollTo(last.id, anchor: .bottom) }
             }

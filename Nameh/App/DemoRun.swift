@@ -48,6 +48,8 @@ enum DemoRun {
     static let openNote = Notification.Name("nameh.demo.openNote")
     /// When the page of an open e-mail last reported its height (it is on screen then).
     @MainActor static var pageShown: CFTimeInterval = 0
+    /// An e-mail was opened from the list.
+    @MainActor static var selected = false
     /// Types userInfo["text"] into the search over everything in the band at the top of the Mac window.
     static let searchText = Notification.Name("nameh.demo.searchText")
 }

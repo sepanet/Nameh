@@ -486,8 +486,19 @@ final class MailStore {
     /// Downloads an e-mail. `quiet` (prefetch, background reading): files and headers are kept only when there are any,
     /// nothing is saved yet and errors are not shown, so open screens are not redrawn for it.
     func loadBody(_ m: MailMessage, quiet: Bool = false) async {
-        guard let got = await download(m, quiet: quiet) else { return }
+        #if NAMEH_DEMO
+        let name = m.remoteID
+        #endif
+        guard let got = await download(m, quiet: quiet) else {
+            #if NAMEH_DEMO
+            print("DEMO download \(name): nothing (cancelled: \(Task.isCancelled)) \(errors)")
+            #endif
+            return
+        }
         store(got, in: m, quiet: quiet)
+        #if NAMEH_DEMO
+        print("DEMO download \(name): \(got.body.attachments.count) files, kept \(attachments[m.uid]?.count ?? -1)")
+        #endif
         if !quiet { try? context?.save() }
     }
 

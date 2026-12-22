@@ -454,8 +454,13 @@ struct HTMLMessageView: UIViewRepresentable {
           function post(){
             var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.height;
             if (!h || document.documentElement.clientWidth < 100) return;
-            h.postMessage({height: Math.ceil(document.documentElement.scrollHeight),
-                           reflowed: document.documentElement.hasAttribute('data-nameh-reflowed')});
+            // scrollHeight is never less than the view's own height, so a page that became shorter (a picture
+            // arrived, another view was chosen) kept empty space under it: then the page's own height counts.
+            var root = document.documentElement, whole = root.scrollHeight;
+            if (whole <= root.clientHeight + 1) {
+              whole = Math.max(root.getBoundingClientRect().height, document.body.getBoundingClientRect().bottom);
+            }
+            h.postMessage({height: Math.ceil(whole), reflowed: root.hasAttribute('data-nameh-reflowed')});
           }
           new ResizeObserver(post).observe(document.body);
           window.addEventListener('load', post);
@@ -555,6 +560,15 @@ struct HTMLMessageView: UIViewRepresentable {
             }
             if let onReflow = parent.onReflow { DispatchQueue.main.async { onReflow(reflowed) } }
         }
+
+        #if NAMEH_DEMO
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            let script = "Array.from(document.images).slice(0, 3).map(i => i.src.slice(0, 22) + ' ' + i.complete + ' ' + i.naturalWidth).join(', ')"
+            webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+                if case .success(let value) = result, let text = value as? String, !text.isEmpty { print("DEMO pictures: \(text)") }
+            }
+        }
+        #endif
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

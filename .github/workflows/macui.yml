@@ -6,12 +6,17 @@ on:
   push:
     branches: ['macui*']
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run one part only: ui (Mac) or phone; empty runs both"
+        default: ""
 
 permissions:
   contents: write
 
 jobs:
   ui:
+    if: inputs.only != 'phone'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -130,6 +135,7 @@ jobs:
 
   # The same sample data on an iPhone simulator: the first start (terms, account, tour) and the AI set-up guide.
   phone:
+    if: inputs.only != 'ui'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -211,7 +217,7 @@ jobs:
           done
           sleep 5
           echo "----- screenshot errors"; sort -u shot-errors.log 2>/dev/null | head -5
-          echo "----- app log"; grep -a "DEMO\|Fatal\|error" app.log | tail -80
+          echo "----- app log"; grep -a "DEMO\|Fatal\|error" app.log | tail -200
           echo "----- crash reports"
           ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i nameh || echo "none"
           cp ~/Library/Logs/DiagnosticReports/Nameh* shots/ 2>/dev/null || true

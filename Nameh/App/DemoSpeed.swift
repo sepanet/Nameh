@@ -210,10 +210,12 @@ final class DemoSpeed: NSObject {
         // A real tap on a row goes through the list's own selection.
         if let list = collection(), let path = list.indexPathsForVisibleItems.sorted().dropFirst(3).first {
             DemoRun.pageShown = 0
+            DemoRun.selected = false
             list.selectItem(at: path, animated: false, scrollPosition: [])
             list.delegate?.collectionView?(list, didSelectItemAt: path)
             try? await Task.sleep(for: .seconds(2.5))
-            print("DEMO tap on a row: \(DemoRun.pageShown > 0 ? "an e-mail opened" : "NOTHING OPENED")")
+            // (An e-mail without HTML has no page that could report itself.)
+            print("DEMO tap on a row: \(DemoRun.selected || DemoRun.pageShown > 0 ? "an e-mail opened" : "NOTHING OPENED")")
             NotificationCenter.default.post(name: DemoRun.openRow, object: nil)
             try? await Task.sleep(for: .seconds(1.2))
         }
