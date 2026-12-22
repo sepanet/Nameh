@@ -68,6 +68,20 @@ struct ReportStats {
         let switches: Int
     }
 
+    /// Points in time with the same title ("Arrived at work"): when they usually happen.
+    struct Moment: Identifiable {
+        var id: String
+        let title: String
+        let categoryID: UUID?
+        /// Newest first.
+        let entries: [JournalEntry]
+        /// Minutes after midnight.
+        let average: Int
+        let earliest: Int
+        let latest: Int
+    }
+
+    var moments: [Moment] = []
     var total: Double = 0
     var byCategory: [Slice] = []
     var byHour: [HourSlice] = []
@@ -115,7 +129,22 @@ struct ReportStats {
         workPeak = Self.peak(workByHour)
         funPeak = Self.peak(funByHour)
         longest = entries.filter { settings.journalCategory($0.categoryID).kind == .work }.max { $0.duration < $1.duration }
-        scattered = Self.scatter(entries.sorted { $0.start < $1.start }, settings: settings)
+        scattered = Self.scatter(entries.filter { !$0.isPoint }.sorted { $0.start < $1.start }, settings: settings)
+        moments = Self.moments(entries.filter { $0.isPoint && $0.start >= range.start && $0.start < range.end }, calendar: cal)
+    }
+
+    private static func moments(_ points: [JournalEntry], calendar cal: Calendar) -> [Moment] {
+        Dictionary(grouping: points) { $0.title.lowercased().trimmed }.map { key, list in
+            let sorted = list.sorted { $0.start > $1.start }
+            let minutes = sorted.map { cal.component(.hour, from: $0.start) * 60 + cal.component(.minute, from: $0.start) }
+            // The mean on the clock's circle, so 23:50 and 00:10 give midnight and not noon.
+            let angles = minutes.map { Double($0) / 1440 * 2 * .pi }
+            let mean = atan2(angles.reduce(0) { $0 + sin($1) }, angles.reduce(0) { $0 + cos($1) })
+            let average = Int(((mean < 0 ? mean + 2 * .pi : mean) / (2 * .pi) * 1440).rounded()) % 1440
+            return Moment(id: key, title: sorted.first?.title ?? key, categoryID: sorted.first?.categoryID, entries: sorted,
+                          average: average, earliest: minutes.min() ?? 0, latest: minutes.max() ?? 0)
+        }
+        .sorted { ($0.average, $0.id) < ($1.average, $1.id) }
     }
 
     /// Start of the two-hour window with the most minutes.
@@ -190,6 +219,8 @@ struct ReportsScreen: View {
     @State private var ended: JournalEntry?
 
     private var period: ReportPeriod { ReportPeriod(rawValue: periodRaw) ?? .week }
+    /// The next quick entry is a moment, not a stretch of time.
+    @State private var quickPoint = false
     private var range: DateInterval {
         cal.dateInterval(of: period.component, for: anchor) ?? DateInterval(start: cal.startOfDay(for: anchor), duration: 86400)
     }
@@ -249,9 +280,12 @@ struct ReportsScreen: View {
                 } else {
                     let stats = ReportStats(entries: list, range: range, settings: settings, calendar: cal)
                     timelineSection(list)
-                    categorySection(stats)
-                    hoursSection(stats)
-                    EmptyView()
+                    momentsSection(stats)
+                    // Only points in time: there are no hours to show.
+                    if stats.total > 0 {
+                        categorySection(stats)
+                        hoursSection(stats)
+                    }
                     entriesSection(list)
                 }
                 }
@@ -414,8 +448,16 @@ struct ReportsScreen: View {
                         Text("Since the last entry").tag(0)
                     }
                     Button { askMinutes = true } label: { Label("Other…", systemImage: "pencil") }
+                    Divider()
+                    Toggle(isOn: $quickPoint) { Label("Point in time", systemImage: "mappin.and.ellipse") }
                 } label: {
-                    Text(verbatim: quickMinutes == 0 ? "⟲" : settings.durationText(minutes: Double(quickMinutes)))
+                    Group {
+                        if quickPoint {
+                            Image(systemName: "mappin.and.ellipse")
+                        } else {
+                            Text(verbatim: quickMinutes == 0 ? "⟲" : settings.durationText(minutes: Double(quickMinutes)))
+                        }
+                    }
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(Capsule().fill(theme.accent.opacity(0.12)))
@@ -444,7 +486,11 @@ struct ReportsScreen: View {
             }
         } footer: {
             let span = quickSpan
-            Text("Logged as \(timeSpan(span.start, span.end)).")
+            if quickPoint {
+                Text("Logged at \(span.start.formatted(settings.dateStyle.hour().minute())).")
+            } else {
+                Text("Logged as \(timeSpan(span.start, span.end)).")
+            }
         }
         .listRowBackground(theme.surface)
     }
@@ -456,6 +502,11 @@ struct ReportsScreen: View {
     /// Time spent ends now; words in the text ("2h", "yesterday evening") change it.
     private var quickSpan: (start: Date, end: Date) {
         let r = ReportTextParser.parse(quickText)
+        if quickPoint {
+            guard r.dayOffset != nil || r.part != nil else { return (.now, .now) }
+            let at = ReportTiming.simple(minutes: 1, dayOffset: r.dayOffset ?? 0, part: r.part ?? .now).start
+            return (at, at)
+        }
         guard !r.isEmpty else { return (suggestedStart(minutes: quickMinutes), .now) }
         return ReportTiming.simple(minutes: r.minutes ?? (quickMinutes == 0 ? 30 : quickMinutes),
                                    dayOffset: r.dayOffset ?? 0, part: r.part ?? .now)
@@ -470,6 +521,7 @@ struct ReportsScreen: View {
         context.insert(entry)
         try? context.save()
         quickText = ""
+        quickPoint = false
         quickFocused = false
         anchor = .now
     }
@@ -517,6 +569,64 @@ struct ReportsScreen: View {
 
     private func hourName(_ h: Int) -> String {
         (cal.date(bySettingHour: h, minute: 0, second: 0, of: range.start) ?? .now).formatted(settings.dateStyle.hour())
+    }
+
+    /// Points in time of the period: for each title its usual time, and each time it happened.
+    @ViewBuilder private func momentsSection(_ stats: ReportStats) -> some View {
+        if !stats.moments.isEmpty {
+            Section {
+                ForEach(stats.moments) { m in
+                    if m.entries.count == 1, let only = m.entries.first {
+                        Button { editing = only } label: { momentRow(m) }.buttonStyle(.plain)
+                    } else {
+                        DisclosureGroup {
+                            ForEach(m.entries.filter(\.isLive)) { e in
+                                Button { editing = e } label: {
+                                    HStack {
+                                        Text(verbatim: e.start.formatted(settings.dateStyle.weekday(.abbreviated).day().month(.abbreviated)))
+                                        Spacer()
+                                        Text(verbatim: e.start.formatted(settings.dateStyle.hour().minute())).monospacedDigit()
+                                    }
+                                    .font(.footnote).foregroundStyle(theme.text)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } label: {
+                            momentRow(m)
+                        }
+                    }
+                }
+            } header: {
+                Text("Points in time")
+            }
+            .listRowBackground(theme.surface)
+        }
+    }
+
+    private func momentRow(_ m: ReportStats.Moment) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "mappin.and.ellipse")
+                .foregroundStyle(Color(hex: settings.journalCategory(m.categoryID).colorHex))
+            VStack(alignment: .leading, spacing: 2) {
+                BidiText(m.title).appFont(.body).lineLimit(1)
+                if m.entries.count > 1 {
+                    Text("\(m.entries.count) times, between \(clock(m.earliest)) and \(clock(m.latest))")
+                        .font(.caption).foregroundStyle(theme.secondaryText)
+                }
+            }
+            Spacer(minLength: 4)
+            Text(verbatim: (m.entries.count > 1 ? "≈ " : "") + clock(m.average))
+                .font(.callout.weight(.semibold)).monospacedDigit()
+                .environment(\.layoutDirection, .leftToRight)
+        }
+        .foregroundStyle(theme.text)
+        .contentShape(Rectangle())
+    }
+
+    /// Minutes after midnight as a time of day.
+    private func clock(_ minute: Int) -> String {
+        cal.startOfDay(for: range.start).addingTimeInterval(Double(minute) * 60).formatted(settings.dateStyle.hour().minute())
     }
 
     private func categorySection(_ stats: ReportStats) -> some View {
@@ -734,13 +844,23 @@ struct DayStrip: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 3).fill(theme.separator.opacity(0.25))
-                ForEach(list) { e in
+                ForEach(list.filter { !$0.isPoint }) { e in
                     let s = max(e.start, start).timeIntervalSince(start) / span
                     let w = (min(e.end, end).timeIntervalSince(start) / span) - s
                     RoundedRectangle(cornerRadius: 2)
                         .fill(Color(hex: settings.journalCategory(e.categoryID).colorHex))
                         .frame(width: max(2, geo.size.width * w))
                         .offset(x: geo.size.width * s)
+                        .onTapGesture { onTap(e) }
+                }
+                // Points in time: a dot at their time, over the blocks.
+                ForEach(list.filter(\.isPoint)) { e in
+                    let size = min(12, height)
+                    Circle()
+                        .fill(Color(hex: settings.journalCategory(e.categoryID).colorHex))
+                        .overlay(Circle().stroke(theme.surface, lineWidth: 1.5))
+                        .frame(width: size, height: size)
+                        .offset(x: geo.size.width * (e.start.timeIntervalSince(start) / span) - size / 2)
                         .onTapGesture { onTap(e) }
                 }
                 if cal.isDateInToday(day) {
@@ -768,19 +888,23 @@ struct JournalEditor: View {
     @State private var day: Date
     @State private var start: Date
     @State private var end: Date
+    /// A moment (arriving, leaving) without a length.
+    @State private var isPoint: Bool
 
     init(entry: JournalEntry?, start: Date) {
         self.entry = entry
         let s = entry?.start ?? start
         _day = State(initialValue: s)
         _start = State(initialValue: s)
-        _end = State(initialValue: entry?.end ?? max(start.addingTimeInterval(1800), min(.now, start.addingTimeInterval(3600))))
+        _isPoint = State(initialValue: entry?.isPoint ?? false)
+        _end = State(initialValue: entry.map { $0.isPoint ? $0.end.addingTimeInterval(1800) : $0.end } ?? max(start.addingTimeInterval(1800), min(.now, start.addingTimeInterval(3600))))
     }
 
     /// The day with the start and end times; an end before the start is on the next day.
     private var span: (start: Date, end: Date) {
         let base = Calendar.current.startOfDay(for: day)
         let s = base.addingTimeInterval(Double(ReportEntrySheet.minuteOfDay(start)) * 60)
+        if isPoint { return (s, s) }
         var e = base.addingTimeInterval(Double(ReportEntrySheet.minuteOfDay(end)) * 60)
         if e <= s { e = e.addingTimeInterval(86400) }
         return (s, e)
@@ -797,11 +921,16 @@ struct JournalEditor: View {
                 }
                 .listRowBackground(theme.surface)
                 Section {
+                    Toggle(isOn: $isPoint.animation(.snappy)) { Label("Point in time", systemImage: "mappin.and.ellipse") }
                     StepDateRow(title: "Day", date: $day, mode: .date)
-                    StepDateRow(title: "Starts", date: $start)
-                    StepDateRow(title: "Ends", date: $end)
+                    StepDateRow(title: isPoint ? "Time" : "Starts", date: $start)
+                    if !isPoint { StepDateRow(title: "Ends", date: $end) }
                 } footer: {
-                    Text(verbatim: settings.durationText(minutes: span.end.timeIntervalSince(span.start) / 60))
+                    if isPoint {
+                        Text("A moment, not a stretch of time – for example arriving or leaving. It does not count in the totals.")
+                    } else {
+                        Text(verbatim: settings.durationText(minutes: span.end.timeIntervalSince(span.start) / 60))
+                    }
                 }
                 .listRowBackground(theme.surface)
                 Section("Description") {
@@ -918,6 +1047,7 @@ struct DescribeDayView: View {
         Categories (use exactly one of these names): \(cats.map { "\($0.name) (\($0.kind.rawValue))" }.joined(separator: ", ")).
         Respond ONLY with a JSON array: [{"start": "HH:mm", "end": "HH:mm", "title": short text in the user's language, "category": category name}].
         Use 24-hour times; estimate sensible times when the user gives none. Do not invent activities.
+        For a moment without a length (arriving, leaving, taking a pill) give "end" the same time as "start".
         """
         do {
             let reply = try await AIService.shared.ask(text, system: system, maxTokens: 2000)
@@ -937,7 +1067,7 @@ struct DescribeDayView: View {
             for item in array {
                 guard let title = item.str("title"), !title.trimmed.isEmpty,
                       let s = time(item.str("start")), var e = time(item.str("end")) else { continue }
-                if e <= s { e = s.addingTimeInterval(1800) }
+                if e < s { e = s.addingTimeInterval(1800) }
                 let name = (item.str("category") ?? "").lowercased()
                 let cat = cats.first { $0.name.lowercased() == name } ?? cats.first
                 context.insert(JournalEntry(start: s, end: e, title: title.trimmed, categoryID: cat?.id))

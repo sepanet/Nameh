@@ -297,7 +297,7 @@ final class MemoryService {
             weekday.locale = Locale(identifier: "en_US_POSIX")
             weekday.dateFormat = "EEE yyyy-MM-dd HH:mm"
             sections.append("REPORTS, LAST 30 DAYS (what the user logged doing; learn habits and routines from them):\n" + journal.map {
-                "• \(weekday.string(from: $0.start)) \(Int($0.duration / 60)) min [\(settings.journalCategory($0.categoryID).name)] \($0.title)"
+                "• \(weekday.string(from: $0.start)) \($0.isPoint ? "(a moment)" : "\(Int($0.duration / 60)) min") [\(settings.journalCategory($0.categoryID).name)] \($0.title)"
             }.joined(separator: "\n"))
         }
 

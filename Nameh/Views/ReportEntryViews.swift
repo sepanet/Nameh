@@ -6,15 +6,12 @@ import SwiftData
 /// How much the new-entry sheet asks for. The floating button switches between them.
 enum ReportEntryMode: Int, CaseIterable {
     case simple, medium, detailed
-    /// A moment, not a stretch of time (arriving, leaving): it does not count in the totals.
-    case point
 
     var title: String {
         switch self {
         case .simple: return String(localized: "Simple")
         case .medium: return String(localized: "Medium")
         case .detailed: return String(localized: "Detailed")
-        case .point: return String(localized: "Point in time")
         }
     }
 
@@ -23,7 +20,6 @@ enum ReportEntryMode: Int, CaseIterable {
         case .simple: return "hare"
         case .medium: return "gauge.medium"
         case .detailed: return "calendar.badge.clock"
-        case .point: return "mappin.and.ellipse"
         }
     }
 
@@ -271,6 +267,7 @@ struct ReportPrefill: Identifiable {
 /// A new report entry in one of three modes. Simple: the day and a timeline to drag the start on, plus how long.
 /// Medium: the day, when it finished (five-minute steps), how long, a description and links.
 /// Detailed: day, start and end, a description and links. The floating button switches the mode; the choice is kept.
+/// "Point in time" is a switch inside each of them: the entry is then a moment (arriving, leaving) without a length.
 struct ReportEntrySheet: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
@@ -301,7 +298,10 @@ struct ReportEntrySheet: View {
     @State private var day: Date
     @State private var startTime: Date
     @State private var finishTime: Date
-    @State private var pointTime = Date()
+    /// A moment instead of a stretch of time; it has no length and does not count in the totals.
+    @State private var isPoint = false
+    /// The end the sheet opened with: while it is unchanged, a point is set to now.
+    private let openedEnd: Date
     @State private var understood = ReportTextParser.Result()
     @State private var customOpen = false
     @State private var customText = ""
@@ -317,7 +317,9 @@ struct ReportEntrySheet: View {
         let cal = Calendar.current
         let now = Date.now
         let end = TimeStep.rounded(min(prefill?.end ?? now, now))
-        let length = prefill?.minutes ?? (UserDefaults.standard.object(forKey: "reports.lastMinutes") as? Int) ?? 30
+        let last = (UserDefaults.standard.object(forKey: "reports.lastMinutes") as? Int) ?? 30
+        let length = prefill?.minutes ?? (last > 0 ? last : 30)
+        openedEnd = end
         let offset = max(0, cal.dateComponents([.day], from: cal.startOfDay(for: end), to: cal.startOfDay(for: now)).day ?? 0)
         prefilled = prefill != nil
         _minutes = State(initialValue: length)
@@ -355,12 +357,10 @@ struct ReportEntrySheet: View {
                     simpleWhen
                 } else if mode == .medium {
                     mediumWhen
-                } else if mode == .point {
-                    pointWhen
                 } else {
                     detailedWhen
                 }
-                if mode != .detailed && mode != .point { durationSection }
+                if mode != .detailed && !isPoint { durationSection }
                 if mode != .simple {
                     Section("Description") {
                         TextField("Optional", text: $note, axis: .vertical)
@@ -427,9 +427,13 @@ struct ReportEntrySheet: View {
                                     .font(.subheadline)
                                     .foregroundStyle(theme.text)
                                     .lineLimit(1)
-                                Text(verbatim: settings.durationText(minutes: Double(h.minutes)))
-                                    .font(.caption)
-                                    .foregroundStyle(theme.secondaryText)
+                                if h.isPoint {
+                                    Image(systemName: "mappin.and.ellipse").font(.caption).foregroundStyle(theme.secondaryText)
+                                } else {
+                                    Text(verbatim: settings.durationText(minutes: Double(h.minutes)))
+                                        .font(.caption)
+                                        .foregroundStyle(theme.secondaryText)
+                                }
                             }
                             .padding(.horizontal, 4).padding(.vertical, 7)
                             .background(index == current && HardwareKeyboard.connected ? theme.accent.opacity(0.14) : Color.clear,
@@ -458,6 +462,9 @@ struct ReportEntrySheet: View {
     }
 
     private var modeHint: String {
+        if isPoint {
+            return String(localized: "Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals.")
+        }
         switch mode {
         case .simple:
             return String(localized: "Simple: what, which day, and drag the clock to when it started. Tip: “gym 2h yesterday evening” fills everything in.")
@@ -465,14 +472,12 @@ struct ReportEntrySheet: View {
             return String(localized: "Medium: the day, when you finished and how long it took, with a description and links.")
         case .detailed:
             return String(localized: "Detailed: day, start and end, with a description and links.")
-        case .point:
-            return String(localized: "Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals.")
         }
     }
 
     private var understoodText: String {
         var parts: [String] = []
-        if let m = understood.minutes { parts.append(settings.durationText(minutes: Double(m))) }
+        if let m = understood.minutes, !isPoint { parts.append(settings.durationText(minutes: Double(m))) }
         if let d = understood.dayOffset { parts.append(ReportDay.title(d)) }
         if let p = understood.part { parts.append(p.title) }
         return parts.joined(separator: " · ")
@@ -490,13 +495,47 @@ struct ReportEntrySheet: View {
     private var timelineRange: (lower: Int, upper: Int) {
         var lower = 7 * 60, upper = 19 * 60
         lower = min(lower, (startMinute / 60) * 60)
-        upper = max(upper, Int((Double(startMinute + minutes) / 60).rounded(.up)) * 60)
+        upper = max(upper, Int((Double(startMinute + (isPoint ? 0 : minutes)) / 60).rounded(.up)) * 60)
         if dayOffset == 0 { upper = max(upper, Int((Double(Self.minuteOfDay(.now)) / 60).rounded(.up)) * 60) }
         return (lower, min(upper, 24 * 60))
     }
 
+    /// In every mode: turns the stretch of time into a moment and back.
+    @ViewBuilder private var pointSwitch: some View {
+        Toggle(isOn: Binding(get: { isPoint }, set: { on in withAnimation(.snappy) { setPoint(on) } })) {
+            Label("Point in time", systemImage: "mappin.and.ellipse")
+        }
+        if isPoint, let now = pointNow {
+            Button { withAnimation(.snappy) { adopt((now, now)) } } label: { Label("Now", systemImage: "clock") }
+        }
+    }
+
+    /// The present minute, offered while the point is set to another time.
+    private var pointNow: Date? {
+        let now = Date.now
+        return abs(interval(for: mode).start.timeIntervalSince(now)) < 60 ? nil : now
+    }
+
+    private func setPoint(_ on: Bool) {
+        guard on != isPoint else { return }
+        let span = interval(for: mode)
+        if on {
+            // Untouched, it is about right now; otherwise the time on the screen stays: the start, or "Finished at".
+            let untouched = span.end == openedEnd || (!sliderTouched && mode == .simple && dayOffset == 0)
+            let time = untouched ? (prefilled ? openedEnd : Date.now) : (mode == .medium ? span.end : span.start)
+            isPoint = true
+            adopt((time, time))
+        } else {
+            isPoint = false
+            let length = Double(max(minutes, 5)) * 60
+            adopt(span.start.addingTimeInterval(length) <= .now ? (span.start, span.start.addingTimeInterval(length))
+                  : (span.start.addingTimeInterval(-length), span.start))
+        }
+    }
+
     private var simpleWhen: some View {
         Section {
+            pointSwitch
             dayChips
             let range = timelineRange
             VStack(alignment: .leading, spacing: 8) {
@@ -506,7 +545,7 @@ struct ReportEntrySheet: View {
                     Image(systemName: "clock")
                 }
                 .foregroundStyle(theme.text)
-                TimelineSlider(start: $startMinute, length: minutes, lower: range.lower, upper: range.upper,
+                TimelineSlider(start: $startMinute, length: isPoint ? 0 : minutes, lower: range.lower, upper: range.upper,
                                latestEnd: dayOffset == 0 ? Self.minuteOfDay(.now) : nil,
                                hourLabel: { h in date(0, minute: h * 60).formatted(settings.dateStyle.hour()) },
                                onTouch: { sliderTouched = true })
@@ -520,8 +559,9 @@ struct ReportEntrySheet: View {
 
     private var mediumWhen: some View {
         Section {
+            pointSwitch
             dayChips
-            StepDateRow(title: "Finished at", date: $endTime)
+            StepDateRow(title: isPoint ? "Time" : "Finished at", date: $endTime)
         } header: {
             Text("When")
         } footer: {
@@ -530,27 +570,17 @@ struct ReportEntrySheet: View {
         .listRowBackground(theme.surface)
     }
 
-    /// Point in time: only when it happened.
-    private var pointWhen: some View {
-        Section {
-            DatePicker(selection: $pointTime) { Label("When", systemImage: "mappin.and.ellipse") }
-            Button { pointTime = .now } label: { Label("Now", systemImage: "clock") }
-        } footer: {
-            Text("A moment, not a stretch of time – for example arriving or leaving. It does not count in the totals.")
-        }
-        .listRowBackground(theme.surface)
-    }
-
     private var detailedWhen: some View {
         Section {
+            pointSwitch
             StepDateRow(title: "Day", date: $day, mode: .date)
-            StepDateRow(title: "Starts", date: $startTime)
-            StepDateRow(title: "Ends", date: $finishTime)
+            StepDateRow(title: isPoint ? "Time" : "Starts", date: $startTime)
+            if !isPoint { StepDateRow(title: "Ends", date: $finishTime) }
         } header: {
             Text("When")
         } footer: {
             let span = interval(for: .detailed)
-            Text(verbatim: settings.durationText(minutes: span.end.timeIntervalSince(span.start) / 60))
+            if !isPoint { Text(verbatim: settings.durationText(minutes: span.end.timeIntervalSince(span.start) / 60)) }
         }
         .listRowBackground(theme.surface)
     }
@@ -558,9 +588,10 @@ struct ReportEntrySheet: View {
     private func spanText(short: Bool) -> String {
         let span = interval(for: mode)
         let time = settings.dateStyle.hour().minute()
-        let text = span.start.formatted(time) + " – " + span.end.formatted(time)
+        let text = isPoint ? span.start.formatted(time) : span.start.formatted(time) + " – " + span.end.formatted(time)
         if short { return text }
         let day = Calendar.current.isDateInToday(span.start) ? "" : span.start.formatted(settings.dateStyle.weekday(.wide).day().month(.abbreviated)) + ", "
+        if isPoint { return String(localized: "Logged at \(day + span.start.formatted(time)).") }
         return String(localized: "Logged as \(day + span.start.formatted(time)) – \(span.end.formatted(time)).")
     }
 
@@ -569,7 +600,7 @@ struct ReportEntrySheet: View {
     private func setMinutes(_ m: Int) {
         minutes = m
         // Untouched today: it still ends now.
-        if mode == .simple, !sliderTouched, dayOffset == 0 {
+        if mode == .simple, !sliderTouched, dayOffset == 0, !isPoint {
             startMinute = max(0, Self.minuteOfDay(.now) - m)
         }
     }
@@ -671,27 +702,30 @@ struct ReportEntrySheet: View {
         var category: UUID?
         var minutes: Int
         var count: Int
+        /// Logged as a moment most of the time (arriving, leaving).
+        var isPoint: Bool
     }
 
     /// What the user logs often (or what matches what they started typing), with its usual length.
     private var habits: [Habit] {
         let typed = cleanTitle.lowercased()
         var order: [String] = []
-        var found: [String: (title: String, category: UUID?, durations: [Double])] = [:]
+        var found: [String: (title: String, category: UUID?, points: Int, durations: [Double])] = [:]
         for e in recent {
             let key = e.title.lowercased().trimmed
             guard !key.isEmpty, typed.isEmpty || (key.contains(typed) && key != typed) else { continue }
             if found[key] == nil {
                 order.append(key)
-                found[key] = (e.title, e.categoryID, [])
+                found[key] = (e.title, e.categoryID, 0, [])
             }
-            found[key]?.durations.append(e.duration / 60)
+            if e.isPoint { found[key]?.points += 1 } else { found[key]?.durations.append(e.duration / 60) }
         }
         let list: [Habit] = order.compactMap { key in
-            guard let v = found[key], !v.durations.isEmpty else { return nil }
+            guard let v = found[key] else { return nil }
             let sorted = v.durations.sorted()
-            let median = sorted[sorted.count / 2]
-            return Habit(title: v.title, category: v.category, minutes: max(5, Int((median / 5).rounded()) * 5), count: sorted.count)
+            let median = sorted.isEmpty ? Double(minutes) : sorted[sorted.count / 2]
+            return Habit(title: v.title, category: v.category, minutes: max(5, Int((median / 5).rounded()) * 5),
+                         count: sorted.count + v.points, isPoint: v.points > sorted.count)
         }
         return Array(list.sorted { $0.count > $1.count }.prefix(8))
     }
@@ -702,7 +736,8 @@ struct ReportEntrySheet: View {
             category = c
             categoryTouched = true
         }
-        setMinutes(h.minutes)
+        setPoint(h.isPoint)
+        if !h.isPoint { setMinutes(h.minutes) }
     }
 
     private func understand(_ text: String) {
@@ -713,7 +748,7 @@ struct ReportEntrySheet: View {
         if let p = r.part, p != .now {
             startMinute = p.hour * 60
             sliderTouched = true
-            endTime = date(dayOffset, minute: p.hour * 60 + minutes)
+            endTime = date(dayOffset, minute: p.hour * 60 + (isPoint ? 0 : minutes))
         }
         if !categoryTouched, let guess = ReportTiming.guessCategory(r.title, in: Array(recent)) { category = guess }
     }
@@ -726,18 +761,19 @@ struct ReportEntrySheet: View {
         case .detailed:
             let base = cal.startOfDay(for: day)
             let s = base.addingTimeInterval(Double(Self.minuteOfDay(startTime)) * 60)
+            if isPoint { return (s, s) }
             var e = base.addingTimeInterval(Double(Self.minuteOfDay(finishTime)) * 60)
             // An end before the start is on the next day (work past midnight).
             if e <= s { e = e.addingTimeInterval(86400) }
             return (s, e)
         case .medium:
             let e = date(dayOffset, minute: Self.minuteOfDay(endTime))
+            if isPoint { return (e, e) }
             return (e.addingTimeInterval(-Double(max(minutes, 1)) * 60), e)
         case .simple:
             let s = date(dayOffset, minute: startMinute)
+            if isPoint { return (s, s) }
             return (s, s.addingTimeInterval(Double(max(minutes, 1)) * 60))
-        case .point:
-            return (pointTime, pointTime)
         }
     }
 
@@ -749,12 +785,11 @@ struct ReportEntrySheet: View {
         dayOffset = offset
         startMinute = Self.minuteOfDay(span.start)
         sliderTouched = true
-        if length <= 24 * 60 { minutes = length }
+        if length <= 24 * 60, !isPoint { minutes = length }
         endTime = span.end
         day = span.start
         startTime = span.start
         finishTime = span.end
-        pointTime = span.end
     }
 
     private func save() {
@@ -768,7 +803,7 @@ struct ReportEntrySheet: View {
         entry.links = links
         context.insert(entry)
         try? context.save()
-        if mode != .detailed && mode != .point { UserDefaults.standard.set(minutes, forKey: "reports.lastMinutes") }
+        if mode != .detailed && !isPoint { UserDefaults.standard.set(minutes, forKey: "reports.lastMinutes") }
         dismiss()
     }
 }

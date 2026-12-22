@@ -153,10 +153,13 @@ struct TimelineSlider: View {
                             .frame(width: 2, height: 22)
                             .offset(x: x(latestEnd, w) - 1)
                     }
-                    Capsule()
-                        .fill(theme.accent.opacity(0.35))
-                        .frame(width: max(8, min(x1, w) - max(x0, 0)), height: 16)
-                        .offset(x: max(x0, 0))
+                    // A point in time (length 0) has only the clock.
+                    if length > 0 {
+                        Capsule()
+                            .fill(theme.accent.opacity(0.35))
+                            .frame(width: max(8, min(x1, w) - max(x0, 0)), height: 16)
+                            .offset(x: max(x0, 0))
+                    }
                     ZStack {
                         Circle().fill(theme.accent)
                         Image(systemName: "clock")
