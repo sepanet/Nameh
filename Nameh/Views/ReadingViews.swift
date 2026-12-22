@@ -347,6 +347,9 @@ struct HTMLMessageView: UIViewRepresentable {
                 return
             }
             guard let value = (message.body as? NSNumber)?.doubleValue else { return }
+            #if NAMEH_DEMO
+            DemoRun.pageShown = CACurrentMediaTime()
+            #endif
             let height = max(60, CGFloat(value))
             if abs(height - parent.height) > 1 {
                 DispatchQueue.main.async { self.parent.height = height }

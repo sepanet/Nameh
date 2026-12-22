@@ -87,7 +87,7 @@ final class MemoryService {
         if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: fileURL, options: [.atomic, .completeFileProtection])
         }
-        CloudSync.shared.noteLocalChange()
+        CloudSync.shared.noteLocalChange([.memory])
     }
 
     // MARK: Editing

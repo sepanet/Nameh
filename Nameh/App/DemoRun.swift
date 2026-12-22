@@ -13,10 +13,13 @@ enum DemoRun {
     static let preparing = ProcessInfo.processInfo.arguments.contains("-NamehDemoPrepare")
     /// iPhone simulator: a short walk through the first start and the tour instead of the Mac walk.
     static let phone = ProcessInfo.processInfo.arguments.contains("-NamehDemoPhone")
+    /// Prepare step: also a full inbox, for the speed measurement.
+    static let many = ProcessInfo.processInfo.arguments.contains("-NamehDemoMany")
     #else
     static let isOn = false
     static let preparing = false
     static let phone = false
+    static let many = false
     #endif
 
     /// The walk runs once, even if the root view starts its task again.
@@ -38,6 +41,11 @@ enum DemoRun {
     /// Opens (or, with userInfo["show"] = false, closes) the technical details (</>) of the e-mail in the window
     /// whose scope is the notification's object ("main" when there is none).
     static let showTechnical = Notification.Name("nameh.demo.showTechnical")
+    /// Opens the e-mail in userInfo["row"] (counted from the top of the list) or with userInfo["uid"]; without either
+    /// the open e-mail closes.
+    static let openRow = Notification.Name("nameh.demo.openRow")
+    /// When the page of an open e-mail last reported its height (it is on screen then).
+    @MainActor static var pageShown: CFTimeInterval = 0
     /// Types userInfo["text"] into the search over everything in the band at the top of the Mac window.
     static let searchText = Notification.Name("nameh.demo.searchText")
 }
@@ -71,6 +79,7 @@ extension DemoRun {
         let day = Calendar.current.startOfDay(for: .now)
         context.insert(JournalEntry(start: day.addingTimeInterval(9 * 3600), end: day.addingTimeInterval(10.5 * 3600), title: "Planning meeting"))
         context.insert(JournalEntry(start: day.addingTimeInterval(11 * 3600), end: day.addingTimeInterval(12 * 3600), title: "E-mails"))
+        if many { DemoSamples.fill(context) }
         try? context.save()
     }
 
@@ -387,6 +396,8 @@ extension DemoRun {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         await mail.refreshAll()
         await step("p00-mail", wait: 4)
+        await DemoSpeed.measure(mail: mail)
+        await DemoSamples.show()
         let onboarding = Onboarding.shared
         let settings = SettingsStore.shared
         onboarding.demoPhase = .terms
@@ -443,7 +454,7 @@ extension DemoRun {
     }
 
     @MainActor
-    private static func step(_ name: String, wait: Double = 3) async {
+    static func step(_ name: String, wait: Double = 3) async {
         try? await Task.sleep(for: .seconds(wait))
         print("DEMO step \(name)")
         stage(name)
@@ -593,6 +604,11 @@ struct DemoMailProvider: MailProvider {
 
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
         try await Task.sleep(for: .milliseconds(400))
+        if remoteID.hasPrefix("many"), let i = Int(remoteID.dropFirst(4)) {
+            let fixed = i < DemoSamples.special.count ? DemoSamples.special[i] : nil
+            return MessageBody(plain: nil, html: fixed?.html ?? DemoSamples.newsletter(i, width: 600),
+                               attachments: fixed?.name == "inline-picture" ? await DemoSamples.pictureFiles : [])
+        }
         let i = max(0, (Int(remoteID) ?? 1) - 1) % DemoRun.subjects.count
         var body = MessageBody(plain: DemoRun.text(i), html: i % 2 == 0 ? DemoRun.html(i) : nil,
                                attachments: i % 3 == 0 ? [MailAttachment(filename: "plan.txt", mimeType: "text/plain",

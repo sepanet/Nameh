@@ -628,7 +628,7 @@ struct NoteEditorView: View {
         .onDisappear { save(); SpeechReader.shared.stop() }
         .onAppear {
             lastSavedAt = note.updatedAt
-            CloudSync.shared.requestSync()
+            CloudSync.shared.catchUp()
         }
         // Back in a note: the cursor and the page are where the writing was.
         .task(id: unlocked) {

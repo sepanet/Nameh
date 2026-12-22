@@ -74,7 +74,7 @@ final class ReportTimers {
 
     private func persist() {
         if let data = try? JSONEncoder().encode(running) { UserDefaults.standard.set(data, forKey: Self.key) }
-        CloudSync.shared.noteLocalChange()
+        CloudSync.shared.noteLocalChange([.timer])
     }
 
     /// Restore from a backup: a timer that is not running here starts again from its original start time.

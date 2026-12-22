@@ -989,6 +989,16 @@ struct MessageListView: View {
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectSecond)) { _ in
                 selectedMessage = groups.flatMap(\.threads).dropFirst().first?.latest
             }
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.openRow)) { note in
+                let all = groups.flatMap(\.threads)
+                if let row = note.userInfo?["row"] as? Int {
+                    selectedMessage = all.dropFirst(row).first?.latest
+                } else if let uid = note.userInfo?["uid"] as? String {
+                    selectedMessage = all.lazy.map(\.latest).first { $0.uid == uid }
+                } else {
+                    selectedMessage = nil
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.openWindow)) { _ in
                 if let message = selectedMessage { openInWindow(message) }
             }

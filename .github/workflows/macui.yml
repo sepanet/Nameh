@@ -181,9 +181,9 @@ jobs:
           mkdir -p /tmp/namehdemo shots
           rm -f ~/Library/Logs/DiagnosticReports/Nameh* 2>/dev/null || true
           # First launch: sample account, data and a first sync, then the app quits by itself.
-          xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPrepare > prepare.log 2>&1 &
+          xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPrepare -NamehDemoMany > prepare.log 2>&1 &
           PID=$!
-          for i in $(seq 1 90); do sleep 1; kill -0 $PID 2>/dev/null || break; done
+          for i in $(seq 1 150); do sleep 1; kill -0 $PID 2>/dev/null || break; done
           kill $PID 2>/dev/null || true
           wait $PID 2>/dev/null || true
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
@@ -193,7 +193,7 @@ jobs:
           xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPhone > app.log 2>&1 &
           PID=$!
           last=""
-          for i in $(seq 1 1200); do
+          for i in $(seq 1 1800); do
             sleep 0.5
             if ! kill -0 $PID 2>/dev/null; then echo "The app ended after $((i / 2)) s"; break; fi
             s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)

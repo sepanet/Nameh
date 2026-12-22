@@ -56,6 +56,20 @@ final class CloudSync {
     @ObservationIgnored private var syncing = false
     @ObservationIgnored private var syncAgain = false
     @ObservationIgnored private var applying = false
+    /// The kinds of data that may have changed on this device since they were last compared with iCloud.
+    /// Only these are read and compared; e-mails never count.
+    @ObservationIgnored private var dirty = Set(Kind.allCases)
+    /// Signatures of what is on this device, per kind, from the last comparison.
+    @ObservationIgnored private var known: [Kind: [String: String]] = [:]
+    @ObservationIgnored private var scanning = false
+    /// Counts changes that came in from iCloud: a comparison they interrupted starts again.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var metaSavePlanned = false
+    @ObservationIgnored private var backgroundJob = UIBackgroundTaskIdentifier.invalid
+    /// Files are written one after another, away from the main thread.
+    private static let files = DispatchQueue(label: "app.nameh.icloud.files", qos: .utility)
+    /// How often changes from the other devices are fetched while the app is in use.
+    private static let pollSeconds: Double = 180
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -77,7 +91,10 @@ final class CloudSync {
     /// Everything received from iCloud once since sync was turned on (local changes are sent only after that).
     private var initialFetchDone: Bool {
         get { UserDefaults.standard.bool(forKey: "icloud.initialFetch") }
-        set { UserDefaults.standard.set(newValue, forKey: "icloud.initialFetch") }
+        set {
+            guard newValue != UserDefaults.standard.bool(forKey: "icloud.initialFetch") else { return }
+            UserDefaults.standard.set(newValue, forKey: "icloud.initialFetch")
+        }
     }
 
     private init() {}
@@ -127,15 +144,18 @@ final class CloudSync {
         guard enabled else { status = .off; return }
         if engine == nil {
             Task { await boot() }
-        } else {
+        } else if Date.now.timeIntervalSince(lastSync ?? .distantPast) > 60 {
+            // Back after a while: everything is compared once. (On the Mac the app becomes active with every
+            // click into its window: that alone starts nothing.)
+            dirty = Set(Kind.allCases)
             requestSync()
         }
-        // Without push notifications from iCloud, changes from the other devices are fetched every half minute
-        // while the app is in use (a fetch with nothing new costs almost nothing).
+        // Without push notifications from iCloud, changes from the other devices are fetched every three minutes
+        // while the app is in use. What changes here is sent a few seconds after the change.
         pollTask?.cancel()
         pollTask = Task {
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(Self.pollSeconds))
                 guard !Task.isCancelled else { return }
                 await self.syncNow()
             }
@@ -147,8 +167,29 @@ final class CloudSync {
         pollTask?.cancel()
         pollTask = nil
         guard let engine else { return }
-        scan()
-        Task { try? await engine.sendChanges() }
+        scanTask?.cancel()
+        // iOS gives the app a moment to finish this.
+        endBackgroundJob()
+        backgroundJob = UIApplication.shared.beginBackgroundTask(withName: "icloud") {
+            MainActor.assumeIsolated { CloudSync.shared.endBackgroundJob() }
+        }
+        Task {
+            await self.scan()
+            if !engine.state.pendingRecordZoneChanges.isEmpty { try? await engine.sendChanges() }
+            self.endBackgroundJob()
+        }
+    }
+
+    private func endBackgroundJob() {
+        guard backgroundJob != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundJob)
+        backgroundJob = .invalid
+    }
+
+    /// Opening a note, for example: fetches now, unless that was done a moment ago.
+    func catchUp() {
+        guard engine != nil, Date.now.timeIntervalSince(lastSync ?? .distantPast) > 60 else { return }
+        requestSync()
     }
 
     func setEnabled(_ on: Bool) {
@@ -173,8 +214,10 @@ final class CloudSync {
         if resetState {
             meta = [:]
             sentSig = [:]
+            dirty = Set(Kind.allCases)
             initialFetchDone = false
-            try? FileManager.default.removeItem(at: Self.stateURL)
+            let url = Self.stateURL
+            Self.files.async { try? FileManager.default.removeItem(at: url) }
             saveMeta()
         }
     }
@@ -187,9 +230,31 @@ final class CloudSync {
                 if sync.enabled, sync.engine == nil { await sync.boot() }
             }
         })
-        observers.append(NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { CloudSync.shared.noteLocalChange() }
+        observers.append(NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { note in
+            // Most saves are e-mails (new mail, read, downloaded text): iCloud has nothing to do with them.
+            let kinds = Self.kinds(in: note)
+            guard !kinds.isEmpty else { return }
+            MainActor.assumeIsolated { CloudSync.shared.noteLocalChange(kinds) }
         })
+    }
+
+    /// The synced kinds of data a save touched (all of them when it does not say).
+    nonisolated static func kinds(in note: Notification) -> Set<Kind> {
+        var names = Set<String>()
+        var told = false
+        for value in (note.userInfo ?? [:]).values {
+            if let ids = value as? Set<PersistentIdentifier> {
+                told = true
+                for id in ids { names.insert(id.entityName) }
+            } else if let ids = value as? [PersistentIdentifier] {
+                told = true
+                for id in ids { names.insert(id.entityName) }
+            }
+        }
+        guard told else { return [.account, .task, .note, .report, .comment] }
+        let entities: [String: Kind] = ["MailAccount": .account, "TaskItem": .task, "Note": .note,
+                                        "JournalEntry": .report, "MailComment": .comment]
+        return Set(names.compactMap { entities[$0] })
     }
 
     private func boot() async {
@@ -234,8 +299,10 @@ final class CloudSync {
             do {
                 try await engine.fetchChanges()
                 initialFetchDone = true
-                scan()
-                try await engine.sendChanges()
+                await scan()
+                if !engine.state.pendingRecordZoneChanges.isEmpty || !engine.state.pendingDatabaseChanges.isEmpty {
+                    try await engine.sendChanges()
+                }
                 lastSync = .now
                 if case .paused = status {} else if case .failed = status {} else { status = .upToDate }
             } catch {
@@ -295,52 +362,90 @@ final class CloudSync {
 
     // MARK: Local changes
 
-    /// Something changed on this device: look for changes a moment later (many saves come at once).
-    func noteLocalChange() {
+    /// Something changed on this device: a few seconds after the last change it is compared and sent.
+    /// Nothing is fetched for it; the other devices' changes come with the regular fetch.
+    func noteLocalChange(_ kinds: Set<Kind> = Set(Kind.allCases)) {
+        dirty.formUnion(kinds)
         guard engine != nil, !applying else { return }
         scanTask?.cancel()
         scanTask = Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            self.scan()
-            // Sent at once, so the other devices see it within the next half minute.
-            self.requestSync()
+            Task.detached(priority: .utility) { await CloudSync.shared.sendLocalChanges() }
         }
     }
 
-    /// Compares everything on this device with what was last in step with iCloud and queues the differences.
-    private func scan() {
-        guard let engine, let context, initialFetchDone, !applying else { return }
+    /// Never call this from inside a CKSyncEngine callback (see `syncNow`).
+    private func sendLocalChanges() async {
+        guard enabled, let engine, initialFetchDone else { return }
+        await scan()
+        guard self.engine === engine, !engine.state.pendingRecordZoneChanges.isEmpty else { return }
+        do { try await engine.sendChanges() } catch { report(error) }
+    }
+
+    /// Compares what may have changed on this device with what was last in step with iCloud and queues the differences.
+    /// The rows are read in small steps on the main thread; encoding and hashing them happens in the background.
+    private func scan() async {
+        guard engine != nil, let context, initialFetchDone else { return }
+        while scanning { try? await Task.sleep(for: .milliseconds(100)) }
+        scanning = true
+        defer { scanning = false }
         reattachHeld(context)
-        let local = localSignatures(context)
+        var scanned: Set<Kind> = []
+        var rounds = 0
+        while let kind = Kind.allCases.first(where: { dirty.contains($0) }), rounds < 40 {
+            rounds += 1
+            let before = generation
+            dirty.remove(kind)
+            let work = signatureWork(kind, context)
+            let found = await Task.detached(priority: .utility) { work() }.value
+            guard engine != nil else { return }
+            if generation != before {
+                // Something arrived from iCloud meanwhile: this kind is read again.
+                dirty.insert(kind)
+                continue
+            }
+            known[kind] = found
+            scanned.insert(kind)
+            await Task.yield()
+        }
+        queueDifferences(scanned, context)
+    }
+
+    private func queueDifferences(_ kinds: Set<Kind>, _ context: ModelContext) {
+        guard let engine, !kinds.isEmpty, !applying else { return }
         var saves: [CKSyncEngine.PendingRecordZoneChange] = []
         var deletes: [CKSyncEngine.PendingRecordZoneChange] = []
         var changedMeta = false
 
-        for (name, sig) in local where meta[name]?.sig != sig {
-            if meta[name]?.pendingSince == nil {
-                meta[name, default: Meta()].pendingSince = .now
-                changedMeta = true
+        for kind in kinds {
+            for (name, sig) in known[kind] ?? [:] where meta[name]?.sig != sig {
+                if meta[name]?.pendingSince == nil {
+                    meta[name, default: Meta()].pendingSince = .now
+                    changedMeta = true
+                }
+                saves.append(.saveRecord(Self.recordID(name)))
             }
-            saves.append(.saveRecord(Self.recordID(name)))
         }
 
         // Gone from this device since the last sync.
-        var gone = meta.keys.filter { local[$0] == nil }
+        var gone = meta.keys.filter { name in
+            guard let kind = Self.parse(name)?.0, kinds.contains(kind) else { return false }
+            return known[kind]?[name] == nil
+        }
         // An emptied list (a database that did not open, say) never empties iCloud.
-        for kind in [Kind.task, .note, .report, .chat] {
-            let prefix = kind.rawValue + "-"
-            let removed = gone.filter { $0.hasPrefix(prefix) }
-            if removed.count > 10, !local.keys.contains(where: { $0.hasPrefix(prefix) }) {
-                gone.removeAll { $0.hasPrefix(prefix) }
-            }
+        for kind in [Kind.task, .note, .report, .chat] where kinds.contains(kind) {
+            let removed = gone.filter { Self.parse($0)?.0 == kind }
+            if removed.count > 10, known[kind]?.isEmpty ?? true { gone.removeAll { Self.parse($0)?.0 == kind } }
         }
         for name in gone {
-            guard let m = meta[name] else { continue }
+            // Looked at once more, one by one, before anything is removed from iCloud.
+            guard let m = meta[name], localSignature(name) == nil else { continue }
             if name.hasPrefix(Kind.comment.rawValue + "-"), let extra = m.extra,
                let payload = try? Self.decoder.decode(CommentPayload.self, from: extra), !messageExists(payload, context) {
                 // The e-mail left this device (deleted, moved, account removed): the note stays in iCloud.
                 held[name] = payload
+                known[.comment]?[name] = Self.commentSignature(text: payload.text, deletedAt: payload.deletedAt)
                 saveHeld()
                 continue
             }
@@ -367,36 +472,52 @@ final class CloudSync {
         return ((try? context.fetchCount(FetchDescriptor<MailMessage>(predicate: #Predicate<MailMessage> { $0.uid == uid }))) ?? 0) > 0
     }
 
-    /// Signatures of everything on this device that syncs (cheap: no large content is read).
-    private func localSignatures(_ context: ModelContext) -> [String: String] {
-        var out: [String: String] = [:]
-        for a in (try? context.fetch(FetchDescriptor<MailAccount>())) ?? [] {
-            out[Self.name(.account, a.id)] = Self.hash(Self.encode(Self.accountPayload(a)))
+    /// Copies everything of one kind on this device (no large content is read) and returns the work that turns the
+    /// copies into signatures, which runs anywhere.
+    private func signatureWork(_ kind: Kind, _ context: ModelContext) -> @Sendable () -> [String: String] {
+        func signed<T: Encodable>(_ items: [(String, T)]) -> @Sendable () -> [String: String] {
+            { Dictionary(items.map { ($0.0, Self.hash(Self.encode($0.1))) }, uniquingKeysWith: { a, _ in a }) }
         }
-        out["settings"] = Self.hash(Self.encode(Self.normalized(SettingsStore.shared.data)))
-        for t in (try? context.fetch(FetchDescriptor<TaskItem>())) ?? [] {
-            out[Self.name(.task, t.id)] = Self.hash(Self.encode(Self.taskRecord(t)))
+        switch kind {
+        case .account:
+            let all = (try? context.fetch(FetchDescriptor<MailAccount>())) ?? []
+            return signed(all.map { (Self.name(.account, $0.id), Self.accountPayload($0)) })
+        case .settings:
+            return signed([("settings", Self.normalized(SettingsStore.shared.data))])
+        case .task:
+            let all = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+            return signed(all.map { (Self.name(.task, $0.id), Self.taskRecord($0)) })
+        case .note:
+            let all = (try? context.fetch(FetchDescriptor<Note>())) ?? []
+            let items = all.map { (Self.name(.note, $0.id), Self.noteText($0)) }
+            return { Dictionary(items.map { ($0.0, Self.hash(Data($0.1.utf8))) }, uniquingKeysWith: { a, _ in a }) }
+        case .report:
+            let all = (try? context.fetch(FetchDescriptor<JournalEntry>())) ?? []
+            return signed(all.map { (Self.name(.report, $0.id), Self.journalRecord($0)) })
+        case .timer:
+            return signed(ReportTimers.shared.running.map { (Self.name(.timer, $0.id), $0) })
+        case .comment:
+            let all = (try? context.fetch(FetchDescriptor<MailComment>())) ?? []
+            var items = all.filter { $0.message != nil }.map { (Self.name(.comment, $0.id), $0.text, $0.deletedAt) }
+            let here = Set(items.map(\.0))
+            items += held.filter { !here.contains($0.key) }.map { ($0.key, $0.value.text, $0.value.deletedAt) }
+            return { Dictionary(items.map { ($0.0, Self.commentSignature(text: $0.1, deletedAt: $0.2)) }, uniquingKeysWith: { a, _ in a }) }
+        case .chat:
+            let items = ChatArchive.shared.chats.map { (Self.name(.chat, $0.id), Self.chatText($0)) }
+            return { Dictionary(items.map { ($0.0, Self.hash(Data($0.1.utf8))) }, uniquingKeysWith: { a, _ in a }) }
+        case .memory:
+            return signed([("memory", Self.normalized(MemoryService.shared.state))])
         }
-        for n in (try? context.fetch(FetchDescriptor<Note>())) ?? [] {
-            out[Self.name(.note, n.id)] = Self.noteSignature(n)
+    }
+
+    /// The signature of one record as it is on this device now (nil: it is not here).
+    private func localSignature(_ name: String) -> String? {
+        guard let context, let (kind, id) = Self.parse(name) else { return nil }
+        if kind == .note {
+            guard let id, let n = fetch(Note.self, context, #Predicate<Note> { $0.id == id }) else { return nil }
+            return Self.noteSignature(n)
         }
-        for e in (try? context.fetch(FetchDescriptor<JournalEntry>())) ?? [] {
-            out[Self.name(.report, e.id)] = Self.hash(Self.encode(Self.journalRecord(e)))
-        }
-        for t in ReportTimers.shared.running {
-            out[Self.name(.timer, t.id)] = Self.hash(Self.encode(t))
-        }
-        for c in (try? context.fetch(FetchDescriptor<MailComment>())) ?? [] where c.message != nil {
-            out[Self.name(.comment, c.id)] = Self.commentSignature(text: c.text, deletedAt: c.deletedAt)
-        }
-        for (name, p) in held where out[name] == nil {
-            out[name] = Self.commentSignature(text: p.text, deletedAt: p.deletedAt)
-        }
-        for chat in ChatArchive.shared.chats {
-            out[Self.name(.chat, chat.id)] = Self.hash(Data("\(chat.updated.timeIntervalSinceReferenceDate)|\(chat.entries.count)|\(chat.title)|\(chat.messageUID ?? "")".utf8))
-        }
-        out["memory"] = Self.hash(Self.encode(Self.normalized(MemoryService.shared.state)))
-        return out
+        return localPayload(name)?.sig
     }
 
     /// The content of one record as it is on this device, with its signature.
@@ -443,7 +564,7 @@ final class CloudSync {
             return (Self.encode(p), Self.commentSignature(text: p.text, deletedAt: p.deletedAt))
         case .chat:
             guard let chat = ChatArchive.shared.chats.first(where: { $0.id == id }) else { return nil }
-            return (Self.encode(chat), Self.hash(Data("\(chat.updated.timeIntervalSinceReferenceDate)|\(chat.entries.count)|\(chat.title)|\(chat.messageUID ?? "")".utf8)))
+            return (Self.encode(chat), Self.hash(Data(Self.chatText(chat).utf8)))
         }
     }
 
@@ -512,18 +633,28 @@ final class CloudSync {
     private func apply(_ event: CKSyncEngine.Event.FetchedRecordZoneChanges) {
         guard let context else { return }
         applying = true
+        generation += 1
         var addedAccounts = false
+        var changed = false
         // Accounts and settings first: notes on e-mails and the rest may refer to them.
         func rank(_ record: CKRecord) -> Int {
             guard let kind = Self.parse(record.recordID.recordName)?.0 else { return 99 }
             return Kind.allCases.firstIndex(of: kind) ?? 99
         }
         let records = event.modifications.map(\.record).filter { $0.recordID.zoneID == Self.zoneID }.sorted { rank($0) < rank($1) }
-        let local = localSignatures(context)
         for record in records {
             let name = record.recordID.recordName
             guard let (kind, id) = Self.parse(name), let data = Self.payload(of: record) else { continue }
-            let changedHere = local[name] != nil && local[name] != meta[name]?.sig
+            let local = localPayload(name)
+            if let local, local.data == data {
+                // The same as here (often this device's own change coming back): nothing is written, nothing redrawn.
+                meta[name, default: Meta()].system = Self.encodeSystemFields(record)
+                meta[name]?.sig = local.sig
+                meta[name]?.pendingSince = nil
+                if kind == .comment { meta[name]?.extra = data }
+                continue
+            }
+            let changedHere = local != nil && local?.sig != meta[name]?.sig
             let remoteTime = record.object(forKey: "changedAt") as? Date ?? record.modificationDate ?? .distantPast
             let keepLocal = changedHere && keepsLocal(kind, name: name, data: data, remoteTime: remoteTime, context: context)
             meta[name, default: Meta()].system = Self.encodeSystemFields(record)
@@ -534,25 +665,28 @@ final class CloudSync {
                 continue
             }
             if applyRecord(kind, id: id, name: name, data: data, context: context) == .accountAdded { addedAccounts = true }
+            changed = true
             meta[name]?.pendingSince = nil
             if kind == .comment { meta[name]?.extra = data }
-        }
-        try? context.save()
-        // What this device has now is in step with iCloud.
-        let after = localSignatures(context)
-        for record in records {
-            let name = record.recordID.recordName
-            if meta[name]?.pendingSince == nil, let sig = after[name] { meta[name]?.sig = sig }
+            // What this device has now is in step with iCloud.
+            if let sig = localSignature(name) {
+                meta[name]?.sig = sig
+                known[kind]?[name] = sig
+            }
         }
         for deletion in event.deletions where deletion.recordID.zoneID == Self.zoneID {
             let name = deletion.recordID.recordName
-            if let (kind, id) = Self.parse(name) { removeLocal(kind, id: id, name: name, context: context) }
+            if let (kind, id) = Self.parse(name) {
+                removeLocal(kind, id: id, name: name, context: context)
+                known[kind]?[name] = nil
+                changed = true
+            }
             meta[name] = nil
         }
-        try? context.save()
+        if changed { try? context.save() }
         applying = false
         saveMeta()
-        saveHeld()
+        if changed { saveHeld() }
         if addedAccounts, let mail { Task { await mail.refreshAll() } }
     }
 
@@ -789,11 +923,17 @@ final class CloudSync {
               moreTags: e.moreTagsRaw.isEmpty ? nil : e.moreTags)
     }
 
-    private static func noteSignature(_ n: Note) -> String {
-        hash(Data("\(n.updatedAt.timeIntervalSinceReferenceDate)|\(n.pinned)|\(n.folder)|\(n.deletedAt?.timeIntervalSinceReferenceDate ?? 0)|\(n.title)|\(n.plainText.count)|\(n.locked)|\(n.styleRaw)".utf8))
+    private static func noteText(_ n: Note) -> String {
+        "\(n.updatedAt.timeIntervalSinceReferenceDate)|\(n.pinned)|\(n.folder)|\(n.deletedAt?.timeIntervalSinceReferenceDate ?? 0)|\(n.title)|\(n.plainText.count)|\(n.locked)|\(n.styleRaw)"
     }
 
-    private static func commentSignature(text: String, deletedAt: Date?) -> String {
+    private static func noteSignature(_ n: Note) -> String { hash(Data(noteText(n).utf8)) }
+
+    private static func chatText(_ chat: SavedChat) -> String {
+        "\(chat.updated.timeIntervalSinceReferenceDate)|\(chat.entries.count)|\(chat.title)|\(chat.messageUID ?? "")"
+    }
+
+    nonisolated private static func commentSignature(text: String, deletedAt: Date?) -> String {
         hash(Data("\(text)|\(deletedAt?.timeIntervalSinceReferenceDate ?? 0)".utf8))
     }
 
@@ -810,17 +950,24 @@ final class CloudSync {
         return m
     }
 
-    private static let encoder: JSONEncoder = {
+    nonisolated private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys]
         return e
     }()
     private static let decoder = JSONDecoder()
 
-    private static func encode<T: Encodable>(_ value: T) -> Data { (try? encoder.encode(value)) ?? Data() }
+    nonisolated private static func encode<T: Encodable>(_ value: T) -> Data { (try? encoder.encode(value)) ?? Data() }
 
-    private static func hash(_ data: Data) -> String {
-        SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+    nonisolated private static func hash(_ data: Data) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var out: [UInt8] = []
+        out.reserveCapacity(32)
+        for byte in SHA256.hash(data: data).prefix(16) {
+            out.append(digits[Int(byte >> 4)])
+            out.append(digits[Int(byte & 15)])
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     // MARK: Files
@@ -845,7 +992,10 @@ final class CloudSync {
     }
 
     private func saveState(_ state: CKSyncEngine.State.Serialization) {
-        if let data = try? JSONEncoder().encode(state) { try? data.write(to: Self.stateURL, options: .atomic) }
+        let url = Self.stateURL
+        Self.files.async {
+            if let data = try? JSONEncoder().encode(state) { try? data.write(to: url, options: .atomic) }
+        }
     }
 
     private func loadMeta() {
@@ -856,11 +1006,25 @@ final class CloudSync {
     }
 
     private func saveMeta() {
-        if let data = try? JSONEncoder().encode(meta) { try? data.write(to: Self.metaURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        guard !metaSavePlanned else { return }
+        metaSavePlanned = true
+        // Many small changes come at once: one file for all of them, a moment later.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            MainActor.assumeIsolated {
+                self.metaSavePlanned = false
+                Self.write(self.meta, to: Self.metaURL)
+            }
+        }
     }
 
-    private func saveHeld() {
-        if let data = try? JSONEncoder().encode(held) { try? data.write(to: Self.heldURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    private func saveHeld() { Self.write(held, to: Self.heldURL) }
+
+    private static func write<T: Encodable>(_ value: T, to url: URL) {
+        files.async {
+            if let data = try? JSONEncoder().encode(value) {
+                try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+        }
     }
 }
 
@@ -877,6 +1041,7 @@ extension CloudSync: CKSyncEngineDelegate {
             case .signIn:
                 // Signed in (again): everything on this device goes up after what iCloud has came down.
                 meta = [:]
+                dirty = Set(Kind.allCases)
                 initialFetchDone = false
                 saveMeta()
                 syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
@@ -902,7 +1067,7 @@ extension CloudSync: CKSyncEngineDelegate {
                     meta = [:]
                     saveMeta()
                     syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
-                    scan()
+                    noteLocalChange()
                 } else {
                     // Nameh's data was removed from iCloud (in the Settings app or on another device).
                     UserDefaults.standard.set(false, forKey: Self.enabledKey)
@@ -923,14 +1088,13 @@ extension CloudSync: CKSyncEngineDelegate {
         case .willFetchChanges, .willSendChanges:
             status = .syncing
         case .didFetchChanges:
-            let isInitialFetch = !initialFetchDone
+            // Only after the very first fetch: what is on this device goes up. Doing this after every fetch started
+            // the next one two seconds later, again and again (17.0).
+            let first = !initialFetchDone
             initialFetchDone = true
             lastSync = .now
             settle()
-            // On iPhone and iPad, don't turn a successful fetch into another fetch
-            // two seconds later. syncNow already scans after its own fetch.
-            // Keep the first-fetch scan in case CKSyncEngine bootstraps on its own.
-            if Platform.isMac || isInitialFetch { noteLocalChange() }
+            if first { noteLocalChange() }
         case .didSendChanges:
             lastSync = .now
             settle()
@@ -973,7 +1137,10 @@ extension CloudSync: CKSyncEngineDelegate {
                     _ = applyRecord(kind, id: id, name: name, data: data, context: context)
                     try? context.save()
                     applying = false
-                    meta[name]?.sig = localSignatures(context)[name]
+                    generation += 1
+                    let sig = localSignature(name)
+                    meta[name]?.sig = sig
+                    known[kind]?[name] = sig
                     meta[name]?.pendingSince = nil
                 } else {
                     retry.append(.saveRecord(record.recordID))

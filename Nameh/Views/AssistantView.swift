@@ -73,7 +73,7 @@ final class ChatArchive {
 
     private func persist() {
         if let data = try? JSONEncoder().encode(chats) { try? data.write(to: url, options: .atomic) }
-        CloudSync.shared.noteLocalChange()
+        CloudSync.shared.noteLocalChange([.chat])
     }
 }
 
