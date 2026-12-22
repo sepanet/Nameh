@@ -260,12 +260,14 @@ struct HTMLMessageView: UIViewRepresentable {
           if (tw > 240 && tw < vw * 0.92) { t.style.marginLeft = 'auto'; t.style.marginRight = 'auto'; }
         });
       }
+      // Rounded down, so the last line of a table is not cut off.
+      function down(z){ return Math.floor(z * 1000) / 1000; }
       // The whole page smaller until it fits, never below `least`.
       function shrink(least){
         var b = document.body;
         b.style.zoom = 1;
         var vw = width(), w = needed();
-        if (w > vw + 4) { b.style.zoom = Math.max(least, vw / w).toFixed(3); }
+        if (w > vw) { b.style.zoom = down(Math.max(least, vw / w)); }
       }
 
       // Rows and columns that belong together (prices, bookings), as opposed to tables that only place things.
@@ -354,7 +356,7 @@ struct HTMLMessageView: UIViewRepresentable {
         var b = document.body, vw = width();
         if (!done) {
           b.style.zoom = 1;
-          if (needed() <= vw + 4) return;
+          if (needed() <= vw + 4) { shrink(0.6); return; }
           // On a wide window a slightly too wide e-mail is only made a little smaller, as designed.
           if (vw >= 600 && vw / needed() >= 0.8) { shrink(0.8); return; }
           done = true;
@@ -380,11 +382,11 @@ struct HTMLMessageView: UIViewRepresentable {
             });
             function room(){ return Math.max(200, Math.min(vw, t.parentElement ? t.parentElement.clientWidth : vw)); }
             set(t, 'max-width', 'none');
-            if (t.getBoundingClientRect().width <= room() + 2) return;
+            if (t.getBoundingClientRect().width <= room() + 0.5) return;
             each(cells, function(c){ set(c, 'padding-left', '4px'); set(c, 'padding-right', '4px'); });
             set(t, 'width', 'auto');
             var w = t.getBoundingClientRect().width, r = room();
-            if (w > r + 2) t.style.zoom = Math.max(0.6, r / w).toFixed(3);
+            if (w > r + 0.5) t.style.zoom = down(Math.max(0.6, r / w));
           });
         }
         shrink(0.6);
