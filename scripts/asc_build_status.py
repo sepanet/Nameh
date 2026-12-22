@@ -71,8 +71,11 @@ def wait_for(number, platforms=("IOS", "MAC_OS"), minutes=120):
     return False
 
 
-if len(sys.argv) == 3 and sys.argv[1] == "--wait":
-    sys.exit(0 if wait_for(sys.argv[2]) else 1)
+if len(sys.argv) >= 3 and sys.argv[1] == "--wait":
+    platforms = tuple(sys.argv[3:]) or ("IOS", "MAC_OS")
+    if any(p not in ("IOS", "MAC_OS") for p in platforms):
+        sys.exit("Unknown platform: use IOS or MAC_OS")
+    sys.exit(0 if wait_for(sys.argv[2], platforms=platforms) else 1)
 builds = get("/v1/builds", {"filter[app]": app, "sort": "-uploadedDate", "limit": 6,
                             "include": "buildBetaDetail,preReleaseVersion"})
 inc = {(i["type"], i["id"]): i for i in builds.get("included", [])}

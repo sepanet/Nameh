@@ -1,5 +1,8 @@
 # Changelog
 
+## 17.1
+- iPhone and iPad: stop iCloud from immediately fetching again when a fetch finishes, reducing interruptions while scrolling.
+
 ## 17.0
 - Notes keep still: a paragraph's direction is decided once, as in Word (the first by its first letter, each new one takes the one before it), and never flips while typing; the page is corrected only after a real jump. The title uses the note's font; line spacing is in the formatting bar; on iPhone the hide-keyboard button stays at the end of the bar (none on the Mac).
 - Where you were: back in Notes the open note is open again with the cursor where it was; on the Mac the open e-mail is open again after visiting another module. A note changed on another device is reloaded when nothing was typed here meanwhile. iCloud sends changes at once and fetches every 30 seconds.
