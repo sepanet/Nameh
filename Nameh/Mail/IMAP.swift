@@ -236,13 +236,23 @@ actor IMAPClient {
         try await command("EXPUNGE")
     }
 
+    func create(_ mailbox: String) async throws {
+        try await command("CREATE \(Self.quote(mailbox))")
+        // Other mail programs show only subscribed folders.
+        _ = try? await command("SUBSCRIBE \(Self.quote(mailbox))")
+    }
+
     /// Saves a sent message into the Sent folder (most servers except Gmail don't do it for us).
     func append(_ data: Data, to mailbox: String, flags: String = "\\Seen") async throws {
         tagCounter += 1
         let tag = "N\(tagCounter)"
         try await connection.send("\(tag) APPEND \(Self.quote(mailbox)) (\(flags)) {\(data.count)}\r\n")
-        let continuation = try await connection.readLine()
-        guard continuation.hasPrefix("+") else { throw MailError.server(continuation) }
+        // The server may report other things first (new mail in the open folder) before it asks for the text.
+        while true {
+            let line = try await connection.readLine()
+            if line.hasPrefix("+") { break }
+            guard line.hasPrefix("* ") else { throw MailError.server(line) }
+        }
         try await connection.send(data)
         try await connection.send("\r\n")
         while true {
@@ -374,7 +384,9 @@ actor IMAPProvider: MailProvider {
 
     func mailboxes() async throws -> [RemoteMailbox] {
         let boxes = try await withSession { try await $0.listMailboxes() }
-        sentMailbox = boxes.first { $0.role == .sent }?.id
+        // The same choice as in the folder list. A server with "Sent" and "Sent Messages" can name either one first,
+        // and the copies went into a folder other than the one shown as Sent.
+        sentMailbox = RemoteMailbox.organize(boxes).first { $0.role == .sent }?.id
         return boxes
     }
 
@@ -465,11 +477,17 @@ actor IMAPProvider: MailProvider {
     /// When it fails the e-mail was still sent: `SentCopyError` says so, and only the copy is tried again.
     private func appendToSent(_ raw: Data) async throws {
         let host = account.incomingHost.lowercased()
-        guard !host.contains("gmail") && !host.contains("office365") && !host.contains("outlook") else { return }
+        let storesItself = ["gmail.com", "googlemail.com", "office365.com", "outlook.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+        guard !storesItself else { return }
         var lastError: Error?
         for round in 0..<2 {
             if round > 0 { try? await Task.sleep(for: .seconds(2)) }
-            if sentMailbox == nil { _ = try? await mailboxes() }
+            if sentMailbox == nil, let boxes = try? await mailboxes(), sentMailbox == nil {
+                // No folder for sent mail yet: other mail programs make one with the first e-mail too.
+                let inside = boxes.contains { $0.id.uppercased().hasPrefix("INBOX.") } && !boxes.contains { $0.role != .inbox && !$0.id.uppercased().hasPrefix("INBOX.") }
+                try? await withSession { try await $0.create(inside ? "INBOX.Sent" : "Sent") }
+                _ = try? await mailboxes()
+            }
             guard let sent = sentMailbox else {
                 lastError = MailError.unsupported(String(localized: "No Sent folder was found on the server."))
                 continue

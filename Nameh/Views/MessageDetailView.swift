@@ -55,9 +55,13 @@ struct MessageDetailView: View {
     @State private var showTags = false
     @State private var settingsPage: SettingsPage?
     @AppStorage("readingStyle") private var readingStyleRaw = 0
-    /// "Reload in standard view": loaded again from the server and shown as the sender made it, without the
-    /// reading settings (font, sizes, colours), as Gmail or Outlook show it.
+    /// "Original view": the e-mail as the sender made it, without the reading settings (font, sizes, colours) and
+    /// shrunk as a whole when it is wider than the screen.
     @State private var standardView = false
+    /// The layout of this e-mail was changed to fit the screen.
+    @State private var reflowed = false
+    /// The e-mail's text, worked out off the main thread.
+    @State private var page: PreparedMail?
 
     private var readingStyle: ReadingStyle { ReadingStyle(rawValue: readingStyleRaw) ?? .mine }
     /// The saved reading settings, or the style picked with "Switch reading style".
@@ -80,49 +84,32 @@ struct MessageDetailView: View {
         return .original
     }
 
-    private var detectedLanguage: String? { message.bodyText.dominantLanguageCode }
+    /// The HTML on screen: the sender's, or its translation in the same layout.
+    private var storedHTML: String? { showLayoutTranslation ? (message.translatedHTML ?? message.htmlBody) : message.htmlBody }
+    private var preparedKey: String { PreparedMails.key(message, html: storedHTML, files: mail.attachments[message.uid]) }
+    /// nil for the moment it takes to prepare the e-mail. While its files arrive, the version without them stays.
+    private var ready: PreparedMail? {
+        PreparedMails.cached(preparedKey) ?? (page?.uid == message.uid ? page : nil)
+    }
+
+    private var detectedLanguage: String? { ready?.language }
 
     /// On a Mac the bottom bar and the menu bar carry the actions; a floating bar would only cover the text.
     private var showsFloatingBar: Bool { !Platform.isMac && settings.data.showFloatingToolbar && !floatingActions.isEmpty }
 
+    /// The user lets this e-mail load pictures from the web.
+    private var imagesAllowed: Bool {
+        settings.data.loadRemoteImages || allowImagesOnce
+            || settings.data.trustedImageSenders.contains(message.fromAddress.lowercased())
+    }
+
     /// Remote pictures are off and this e-mail has some.
     private var blocksImages: Bool {
-        guard effectiveMode == .original, let html = message.htmlBody, !settings.data.loadRemoteImages, !allowImagesOnce,
-              !settings.data.trustedImageSenders.contains(message.fromAddress.lowercased()) else { return false }
-        return prepared(html).remoteImages
+        effectiveMode == .original && !imagesAllowed && ready?.remoteImages == true
     }
 
     /// The HTML has pictures (from the web or attached inside the e-mail).
-    private var hasPictures: Bool {
-        guard let html = message.htmlBody else { return false }
-        return prepared(html).pictures
-    }
-
-    /// The e-mail's HTML ready for the web view, and what is in it. Worked out once per e-mail, not on every redraw
-    /// (pictures inside the e-mail are re-encoded and the HTML is searched several times).
-    private struct PreparedHTML {
-        let html: String
-        let hasQuoted: Bool
-        let remoteImages: Bool
-        let pictures: Bool
-    }
-    private static var preparedCache: [String: PreparedHTML] = [:]
-
-    private func prepared(_ stored: String) -> PreparedHTML {
-        let key = "\(message.uid)|\(mail.attachments[message.uid]?.count ?? -1)|\(stored.utf16.count)"
-        if let hit = Self.preparedCache[key] { return hit }
-        let html = HTMLComposer.revealStandaloneCites(withInlinePictures(stored))
-        let result = PreparedHTML(
-            html: html,
-            hasQuoted: HTMLComposer.hasQuotedParts(html),
-            remoteImages: stored.range(of: #"<img[^>]+src\s*=\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil
-                || stored.range(of: #"url\(\s*["']?https?:"#, options: [.regularExpression, .caseInsensitive]) != nil,
-            pictures: stored.range(of: #"<img[^>]+src\s*=\s*["']?(https?:|cid:|data:image)"#,
-                                   options: [.regularExpression, .caseInsensitive]) != nil)
-        if Self.preparedCache.count > 24 { Self.preparedCache.removeAll() }
-        Self.preparedCache[key] = result
-        return result
-    }
+    private var hasPictures: Bool { message.htmlBody != nil && ready?.pictures == true }
 
     /// Reading mode shows only text: a small line offers the original with its pictures.
     private var picturesNote: some View {
@@ -138,19 +125,6 @@ struct MessageDetailView: View {
             .background(theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
-    }
-
-    /// Pictures attached inside the e-mail (cid:) become data: URLs so the web view can show them.
-    private func withInlinePictures(_ html: String) -> String {
-        guard html.range(of: "cid:", options: .caseInsensitive) != nil else { return html }
-        var out = html
-        for a in mail.attachments[message.uid] ?? [] {
-            guard let cid = a.contentID, !cid.isEmpty, a.data.count < 8_000_000 else { continue }
-            let mime = a.mimeType.hasPrefix("image/") ? a.mimeType : "image/png"
-            out = out.replacingOccurrences(of: "cid:" + cid, with: "data:\(mime);base64,\(a.data.base64EncodedString())",
-                                           options: .caseInsensitive)
-        }
-        return out
     }
 
     private var imagesBanner: some View {
@@ -198,13 +172,13 @@ struct MessageDetailView: View {
     var body: some View {
         // The e-mail can be removed while it is open (deleted elsewhere, or on the server).
         if message.isLive {
-            page
+            content
         } else {
             ContentUnavailableView("No message selected", systemImage: "envelope.open")
         }
     }
 
-    private var page: some View {
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }
@@ -299,7 +273,15 @@ struct MessageDetailView: View {
             // A stored text without files is shown as it is: no new download each time the app was restarted.
             if mail.needsDownload(message) { await mail.loadBody(message) }
             // The previous and next e-mails are fetched quietly, so stepping through the list is instant.
-            await mail.prefetch([neighbor(1), neighbor(-1)].compactMap { $0 })
+            let near = [neighbor(1), neighbor(-1)].compactMap { $0 }
+            await mail.prefetch(near)
+            for m in near where m.isLive && m.hasBody {
+                await PreparedMails.prepare(m, html: m.htmlBody, files: mail.attachments[m.uid])
+            }
+        }
+        .task(id: preparedKey) {
+            let made = await PreparedMails.prepare(message, html: storedHTML, files: mail.attachments[message.uid])
+            if let made, !Task.isCancelled { page = made }
         }
         .composer(item: $composing)
         .sheet(isPresented: $showMove) { carried(MoveToFolderSheet(messages: [message]) { go(to: moveTarget) }) }
@@ -354,7 +336,7 @@ struct MessageDetailView: View {
         if aiBlocked { aiBlockedNote }
         if let summary = message.aiSummary { summaryCard(summary) }
         if !message.liveComments.isEmpty { commentsPreview }
-        if let invitation = Invitation.find(in: mail.attachments[message.uid] ?? []) {
+        if let invitation = ready?.invitation {
             InvitationCard(invitation: invitation, message: message)
         }
         if isTranslated { translatedLabel }
@@ -528,18 +510,17 @@ struct MessageDetailView: View {
                              myNames: myNames, reading: reading)
         } else if effectiveMode == .reading {
             if !showTranslation && hasPictures { picturesNote }
-            let content = MailContent(sourceText)
+            let content = MailContent.cached(sourceText)
             ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
-        } else if let stored = showLayoutTranslation ? (message.translatedHTML ?? message.htmlBody) : message.htmlBody {
-            let page = prepared(stored)
-            let html = page.html
-            let allowRemote = !blocksImages
-            let hasQuoted = page.hasQuoted
-            let rtl = showLayoutTranslation ? Self.rtlLanguages.contains(message.translatedLanguage ?? "") : message.bodyText.isRTL
-            HTMLMessageView(html: html, reading: reading, theme: theme,
-                            dominantRTL: rtl, allowRemoteContent: allowRemote,
-                            height: $webHeight, hideQuoted: hasQuoted && !showQuoted) { action, selection in
+        } else if let ready {
+            let rtl = showLayoutTranslation ? Self.rtlLanguages.contains(message.translatedLanguage ?? "") : ready.isRTL
+            if standardView || reflowed { originalViewButton }
+            HTMLMessageView(html: ready.html, reading: reading, theme: theme,
+                            dominantRTL: rtl, allowRemoteContent: imagesAllowed,
+                            height: $webHeight, hideQuoted: ready.hasQuoted && !showQuoted,
+                            layout: standardView ? .original : .reflow,
+                            onReflow: { if reflowed != $0 { reflowed = $0 } }) { action, selection in
                 switch action {
                 case .dictionary: lookup.lookup(selection, context: message.bodyText)
                 case .translate: lookup.translate(selection)
@@ -547,11 +528,25 @@ struct MessageDetailView: View {
                 }
             }
             .frame(height: webHeight)
-            if hasQuoted { quotedToggle(signature: false, quoted: true) }
+            if ready.hasQuoted { quotedToggle(signature: false, quoted: true) }
+        } else {
+            Color.clear.frame(height: 240)
         }
     }
 
-    private var isDefaultView: Bool { bodyMode == nil && readingStyleRaw == 0 && !isTranslated && !showQuoted }
+    /// An e-mail made for a wide screen was laid out anew for this one: one tap shows it as the sender made it.
+    private var originalViewButton: some View {
+        Button { standardView.toggle() } label: {
+            Label(standardView ? "Readable view" : "Original view",
+                  systemImage: standardView ? "text.justify.leading" : "rectangle.arrowtriangle.2.inward")
+                .font(.footnote.weight(.medium))
+        }
+        .buttonStyle(.borderless)
+        .tint(theme.accent)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var isDefaultView: Bool { bodyMode == nil && readingStyleRaw == 0 && !isTranslated && !showQuoted && !standardView }
 
     private var isTranslated: Bool { showTranslation || showLayoutTranslation }
 
@@ -599,7 +594,8 @@ struct MessageDetailView: View {
 
     @ViewBuilder
     private var attachments: some View {
-        if let files = mail.attachments[message.uid], !files.isEmpty {
+        // Pictures that are part of the text are not files the sender attached (answers and forwards still carry them).
+        if let ready, let files = mail.attachments[message.uid].map({ ready.files($0) }), !files.isEmpty {
             AttachmentList(files: files)
         }
     }
@@ -978,6 +974,12 @@ struct MessageDetailView: View {
             Button { perform(.conversation) } label: {
                 Label(bodyMode == .conversation ? "Show all" : "Conversation view", systemImage: "bubble.left.and.bubble.right")
             }
+            if message.htmlBody != nil {
+                Button { standardView.toggle() } label: {
+                    Label(standardView ? "Readable view" : "Original view",
+                          systemImage: standardView ? "text.justify.leading" : "rectangle.arrowtriangle.2.inward")
+                }
+            }
             Button { reloadStandard() } label: {
                 Label("Reload in standard view", systemImage: "arrow.clockwise")
             }
@@ -1050,6 +1052,7 @@ struct MessageDetailView: View {
             withAnimation {
                 bodyMode = nil
                 readingStyleRaw = 0
+                standardView = false
                 showTranslation = false
                 showLayoutTranslation = false
                 showQuoted = false

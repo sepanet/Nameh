@@ -183,6 +183,12 @@ final class MailMessage {
         if let htmlBody { return htmlBody.strippedHTML }
         return preview
     }
+
+    /// The same from the parts of an e-mail that is not stored yet (works off the main thread).
+    nonisolated static func text(plain: String?, html: String?) -> String {
+        if let plain, !plain.trimmed.isEmpty { return plain }
+        return html?.strippedHTML ?? ""
+    }
 }
 
 @Model
@@ -289,7 +295,14 @@ final class Note {
     var displayTitle: String {
         let t = title.trimmed
         if !t.isEmpty { return t }
-        return plainText.trimmed.components(separatedBy: "\n").first.map { String($0.prefix(60)) } ?? ""
+        return plainText.prefix(2000).trimmed.components(separatedBy: "\n").first.map { String($0.prefix(60)).withoutDirectionMarks } ?? ""
+    }
+
+    /// The first words under the title in the list. Never the whole note: a long note joined into one line is more than
+    /// the system's text layout takes on, and it then draws Persian letters one by one from left to right.
+    var previewText: String {
+        plainText.prefix(1500).trimmed.components(separatedBy: "\n").dropFirst(title.trimmed.isEmpty ? 1 : 0)
+            .joined(separator: " ").withoutDirectionMarks.collapsedWhitespace.prefix(240).trimmed
     }
 
     var attributed: NSAttributedString? {

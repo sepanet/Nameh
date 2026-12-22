@@ -44,6 +44,8 @@ enum DemoRun {
     /// Opens the e-mail in userInfo["row"] (counted from the top of the list) or with userInfo["uid"]; without either
     /// the open e-mail closes.
     static let openRow = Notification.Name("nameh.demo.openRow")
+    /// Opens the note in userInfo["row"] of the notes list, as a tap on it does.
+    static let openNote = Notification.Name("nameh.demo.openNote")
     /// When the page of an open e-mail last reported its height (it is on screen then).
     @MainActor static var pageShown: CFTimeInterval = 0
     /// Types userInfo["text"] into the search over everything in the band at the top of the Mac window.
@@ -76,11 +78,59 @@ extension DemoRun {
         }
         context.insert(Note(title: "Ideas for the newsletter", plainText: "A short list of ideas for next month."))
         context.insert(Note(title: "Packing list", plainText: "Passport, charger, umbrella."))
+        // Long notes in Persian, one with an invisible character that forces left to right.
+        context.insert(Note(title: "فهرست کارهای خانه", plainText: longPersian))
+        context.insert(Note(title: "یادداشت سفر", plainText: "\u{202D}چمدان را شب قبل ببندیم و بلیت‌ها را چاپ کنیم. " + longPersian))
         let day = Calendar.current.startOfDay(for: .now)
         context.insert(JournalEntry(start: day.addingTimeInterval(9 * 3600), end: day.addingTimeInterval(10.5 * 3600), title: "Planning meeting"))
         context.insert(JournalEntry(start: day.addingTimeInterval(11 * 3600), end: day.addingTimeInterval(12 * 3600), title: "E-mails"))
         if many { DemoSamples.fill(context) }
         try? context.save()
+    }
+
+    static let longPersian = (1...160).map { "\($0). وقتی وارد خانه می‌شویم چراغ‌ها را روشن کنیم و گلدان‌های کنار پنجره را آب بدهیم." }
+        .joined(separator: "\n")
+
+    /// Opens a note, goes back with the navigation bar's own back action, and opens another one.
+    @MainActor static func walkNotes(_ prefix: String) async {
+        func open(_ row: Int) { NotificationCenter.default.post(name: openNote, object: nil, userInfo: ["row": row]) }
+        CommandCenter.shared.send(.goNotes)
+        await step(prefix + "a-notes", wait: 2)
+        for (round, row) in [0, 1, 0].enumerated() {
+            open(row)
+            try? await Task.sleep(for: .seconds(1.5))
+            let shown = navigationDepth()
+            if round == 1 { await step(prefix + "b-note-open", wait: 0.5) }
+            goBack()
+            try? await Task.sleep(for: .seconds(1.5))
+            print("DEMO notes round \(round + 1): \(shown > 1 ? "opened" : "DID NOT OPEN"), back: \(navigationDepth() == 1 ? "ok" : "STILL OPEN")")
+        }
+        await step(prefix + "c-notes-after", wait: 0.5)
+    }
+
+    /// The deepest navigation stack on screen.
+    @MainActor private static func navigation() -> UINavigationController? {
+        var best: UINavigationController?
+        func walk(_ c: UIViewController) {
+            if let n = c as? UINavigationController, n.viewIfLoaded?.window != nil,
+               n.viewControllers.count >= (best?.viewControllers.count ?? 0) { best = n }
+            c.children.forEach(walk)
+        }
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .compactMap(\.rootViewController).forEach(walk)
+        return best
+    }
+    @MainActor private static func navigationDepth() -> Int { navigation()?.viewControllers.count ?? 0 }
+    @MainActor private static func goBack() { navigation()?.popViewController(animated: true) }
+
+    /// The same Persian text as a list row would show it: whole (thousands of letters in one line) and cut short.
+    @MainActor static func textSamples() {
+        let whole = longPersian.replacingOccurrences(of: "\n", with: " ")
+        for (name, text) in [("text-whole", whole), ("text-cut", String(whole.prefix(240)))] {
+            let renderer = ImageRenderer(content: BidiText(text).lineLimit(2).frame(width: 420).padding().background(Color.white))
+            renderer.scale = 2
+            try? renderer.uiImage?.pngData()?.write(to: folder.appendingPathComponent(name + ".png"))
+        }
     }
 
     /// Accounts on this host talk to `DemoMailProvider` instead of a real server.
@@ -369,7 +419,8 @@ extension DemoRun {
         }
         UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goNotes)
-        await step("33-notes", wait: 2)
+        textSamples()
+        await walkNotes("33")
         // 16.0: the help of a part of the app, Settings › Calendar, and the mail list's Favourites.
         NotificationRouter.shared.helpModule = .notes
         await step("34-help-notes", wait: 2)
@@ -398,6 +449,9 @@ extension DemoRun {
         await step("p00-mail", wait: 4)
         await DemoSpeed.measure(mail: mail)
         await DemoSamples.show()
+        await walkNotes("p00n-")
+        CommandCenter.shared.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
         let onboarding = Onboarding.shared
         let settings = SettingsStore.shared
         onboarding.demoPhase = .terms

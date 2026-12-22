@@ -89,8 +89,11 @@ struct NotesScreen: View {
     @Environment(SettingsStore.self) private var settings
     @State private var search = ""
     @State private var searchActive = false
-    @State private var opened: Note?
-    /// The note open when the module was left (the Mac shows one module at a time; More on iPhone too).
+    /// The open note, as the path of the navigation: "back" empties it, so the list and the screen always agree.
+    /// It starts with the note that was open when the module was left (the Mac shows one module at a time; More on
+    /// iPhone too). Until 17.1 the note was opened again whenever the list appeared, which is also the moment of going
+    /// back: the app then believed that a note was open, and tapping notes did nothing.
+    @State private var path: [UUID] = NotesScreen.lastOpened.map { [$0] } ?? []
     @MainActor static var lastOpened: UUID?
     @State private var showTrash = false
     @State private var showAI = false
@@ -114,7 +117,7 @@ struct NotesScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if !settings.data.noteFolders.isEmpty || !active.isEmpty {
                     folderChips
@@ -122,7 +125,7 @@ struct NotesScreen: View {
                         .listRowBackground(Color.clear)
                 }
                 ForEach(shown) { note in
-                    Button { opened = note } label: { row(note) }
+                    Button { open(note) } label: { row(note) }
                         .listRowBackground(theme.surface)
                         .contextMenu {
                             Button { note.pinned.toggle(); try? context.save() } label: {
@@ -215,34 +218,48 @@ struct NotesScreen: View {
                     .environment(\.theme, theme)
             }
             .onAppear(perform: purgeTrash)
-            .navigationDestination(item: $opened) { note in
-                NoteEditorView(note: note,
-                               neighbor: { step in neighbor(of: note, step: step) },
-                               onNavigate: { opened = $0 },
-                               onClose: { opened = nil })
-                    .id(note.id)
+            .navigationDestination(for: UUID.self) { id in
+                if let note = stored(id) {
+                    NoteEditorView(note: note,
+                                   neighbor: { step in neighbor(of: note, step: step) },
+                                   onNavigate: { open($0) },
+                                   onClose: { path = [] })
+                        .id(id)
+                } else {
+                    // Deleted in the meantime (here or on another device).
+                    Color.clear.onAppear { path = [] }
+                }
             }
             .onChange(of: NotificationRouter.shared.noteID, initial: true) { _, id in
                 // A link to a note (from a report entry) opens it.
                 guard let id else { return }
                 NotificationRouter.shared.noteID = nil
-                if let note = notes.first(where: { $0.id == id && $0.deletedAt == nil }) { opened = note }
+                if let note = stored(id), note.deletedAt == nil { open(note) }
             }
-            .onChange(of: opened) { _, new in Self.lastOpened = new?.id }
-            .onAppear {
-                // Back from another module: the note that was open opens again.
-                guard opened == nil, let id = Self.lastOpened,
-                      let note = notes.first(where: { $0.id == id && $0.deletedAt == nil }) else { return }
-                opened = note
-            }
-            .onChange(of: opened) { old, _ in
+            .onChange(of: path) { old, new in
+                Self.lastOpened = new.last
                 // A note left empty is not kept.
-                if let old, !old.locked, old.plainText.trimmed.isEmpty, old.title.trimmed.isEmpty, old.content == nil || old.plainText.isEmpty {
-                    context.delete(old)
+                guard let id = old.last, id != new.last, let left = stored(id) else { return }
+                if !left.locked, left.plainText.trimmed.isEmpty, left.title.trimmed.isEmpty {
+                    context.delete(left)
                     try? context.save()
                 }
             }
+            #if NAMEH_DEMO
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.openNote)) { n in
+                if let row = n.userInfo?["row"] as? Int, let note = shown.dropFirst(row).first { open(note) }
+            }
+            .onChange(of: path, initial: true) { _, new in print("DEMO notes: \(new.isEmpty ? "list" : "note open")") }
+            #endif
         }
+    }
+
+    private func open(_ note: Note) { path = [note.id] }
+
+    /// The note with this id; asked from the store too, because the list hears of a new note a moment later.
+    private func stored(_ id: UUID) -> Note? {
+        if let note = notes.first(where: { $0.id == id }) { return note.isLive ? note : nil }
+        return try? context.fetch(FetchDescriptor<Note>(predicate: #Predicate { $0.id == id })).first
     }
 
     private func row(_ note: Note) -> some View {
@@ -260,8 +277,7 @@ struct NotesScreen: View {
                     Label(note.folder, systemImage: "folder").font(.caption2).foregroundStyle(theme.accent).lineLimit(1)
                 }
             }
-            let body = note.plainText.trimmed.components(separatedBy: "\n").dropFirst(note.title.trimmed.isEmpty ? 1 : 0)
-                .joined(separator: " ").trimmed
+            let body = note.previewText
             if note.locked {
                 Text("Locked").appFont(.subheadline).foregroundStyle(theme.secondaryText)
             } else if !body.isEmpty {
@@ -352,7 +368,7 @@ struct NotesScreen: View {
         note.folder = folder
         context.insert(note)
         try? context.save()
-        opened = note
+        open(note)
     }
 
     /// Notes deleted longer ago than the chosen number of days are removed for good.

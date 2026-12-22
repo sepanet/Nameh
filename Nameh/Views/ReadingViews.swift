@@ -178,6 +178,9 @@ struct HTMLMessageView: UIViewRepresentable {
     let allowRemoteContent: Bool
     @Binding var height: CGFloat
     var hideQuoted = false
+    var layout = Layout.reflow
+    /// Whether the layout was changed to fit the screen (the original view is then worth offering).
+    var onReflow: ((Bool) -> Void)? = nil
     var onAction: (SelectionAction, String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -225,37 +228,221 @@ struct HTMLMessageView: UIViewRepresentable {
     })();
     """
 
-    /// Like Gmail: an e-mail laid out wider than the screen (a fixed 600–800 px newsletter on an iPhone) is shrunk
-    /// as a whole until it fits, instead of being cut off at the side; one narrower than the window (a newsletter
-    /// on a big Mac window) sits in the middle instead of at one side.
+    /// How an e-mail that is laid out wider than the screen is shown.
+    enum Layout: String {
+        /// Its fixed widths are dropped and its columns go below each other, so the text keeps the reader's size.
+        case reflow
+        /// As the sender made it, the whole page smaller until it fits.
+        case original = "fit"
+    }
+
+    /// Fits an e-mail to the screen without anything to push sideways (that gesture opens the next e-mail).
+    /// Most newsletters are made 600 to 800 px wide. Shrunk to a phone their text is half its size, whatever the
+    /// reader chose. So: fixed widths go, columns are stacked, tables of data stay tables with tighter cells, and only
+    /// what still does not fit is made smaller, within a limit. The original view shrinks the page as a whole.
     static let fitScript = """
     (function(){
-      function fit(){
-        var b = document.body; if (!b) return;
-        b.style.zoom = 1;
-        var vw = document.documentElement.clientWidth;
-        var w = Math.max(document.documentElement.scrollWidth, b.scrollWidth);
-        if (w > vw + 4) { b.style.zoom = Math.max(0.3, vw / w).toFixed(3); }
-        var tables = document.querySelectorAll('body > table, body > div > table, body > center > table, body > div > div > table');
-        for (var i = 0; i < tables.length; i++) {
-          var t = tables[i], tw = t.getBoundingClientRect().width;
+      var root = document.documentElement, mode = root.getAttribute('data-nameh') || 'fit';
+      var done = false, read = false;
+      function width(){ return root.clientWidth; }
+      function needed(){ var b = document.body; return Math.max(root.scrollWidth, b ? b.scrollWidth : 0); }
+      function px(v){ var m = /^\\s*(\\d+(?:\\.\\d+)?)(px)?\\s*$/i.exec(v || ''); return m ? parseFloat(m[1]) : 0; }
+      function set(e, name, value){ e.style.setProperty(name, value, 'important'); }
+      function each(list, f){ Array.prototype.forEach.call(list, f); }
+      function textLength(e){ return (e.textContent || '').replace(/[\\s\\u200B-\\u200F\\u00A0]+/g, ' ').trim().length; }
+      function shown(e){ return e.offsetWidth > 0 || e.offsetHeight > 0; }
+
+      // Narrow e-mails (a newsletter on a big window) sit in the middle.
+      function centre(){
+        var vw = width();
+        each(document.querySelectorAll('body > table, body > div > table, body > center > table, body > div > div > table'), function(t){
+          var tw = t.getBoundingClientRect().width;
           if (tw > 240 && tw < vw * 0.92) { t.style.marginLeft = 'auto'; t.style.marginRight = 'auto'; }
+        });
+      }
+      // The whole page smaller until it fits, never below `least`.
+      function shrink(least){
+        var b = document.body;
+        b.style.zoom = 1;
+        var vw = width(), w = needed();
+        if (w > vw + 4) { b.style.zoom = Math.max(least, vw / w).toFixed(3); }
+      }
+
+      // Rows and columns that belong together (prices, bookings), as opposed to tables that only place things.
+      function isData(t){
+        if (t.querySelector('table, img[width], center')) return false;
+        var rows = Array.prototype.filter.call(t.rows, function(r){ return shown(r); });
+        if (rows.length < 2) return false;
+        var many = rows.filter(function(r){ return r.cells.length > 1; });
+        if (many.length < 2 || many.length < rows.length / 2) return false;
+        if (t.querySelector('th') || px(t.getAttribute('border')) > 0) return true;
+        var long = 0, cells = 0;
+        many.forEach(function(r){ each(r.cells, function(c){ cells++; if (textLength(c) > 60) long++; }); });
+        return long <= cells * 0.15;
+      }
+
+      // Columns one below the other.
+      function stack(t){
+        var parts = [t];
+        each(t.tBodies, function(x){ parts.push(x); });
+        if (t.tHead) parts.push(t.tHead);
+        if (t.tFoot) parts.push(t.tFoot);
+        each(t.rows, function(r){
+          parts.push(r);
+          each(r.cells, function(c){
+            // Empty cells were only gaps between the columns.
+            if (textLength(c) === 0 && !c.querySelector('img, table, a, hr') ) { if (r.cells.length > 1) set(c, 'display', 'none'); return; }
+            parts.push(c);
+          });
+        });
+        parts.forEach(function(p){
+          set(p, 'display', 'block'); set(p, 'width', 'auto'); set(p, 'max-width', '100%'); set(p, 'min-width', '0');
+          set(p, 'height', 'auto'); set(p, 'box-sizing', 'border-box');
+        });
+      }
+
+      // Fixed widths go away where they are wider than the screen; the text keeps its size.
+      function loosen(vw){
+        each(document.body.querySelectorAll('*'), function(e){
+          var t = e.tagName, s = e.style;
+          if (t === 'IMG' || t === 'VIDEO') {
+            if (px(e.getAttribute('width')) > vw || px(s.width) > vw) { set(e, 'width', 'auto'); }
+            set(e, 'min-width', '0');
+            return;
+          }
+          var c = getComputedStyle(e);
+          if (c.display === 'none' || c.display === 'inline') {
+            if (c.whiteSpace === 'nowrap' && textLength(e) > 24) set(e, 'white-space', 'normal');
+            return;
+          }
+          if (px(c.minWidth) > vw * 0.5) set(e, 'min-width', '0');
+          var fixed = px(e.getAttribute('width')) || px(s.width) || (t !== 'TD' && t !== 'TH' ? px(c.width) : 0);
+          if (fixed > vw - 8) {
+            set(e, 'width', t === 'TABLE' ? '100%' : 'auto');
+            set(e, 'max-width', '100%');
+            set(e, 'box-sizing', 'border-box');
+          }
+          if (c.whiteSpace === 'nowrap' && textLength(e) > 24) set(e, 'white-space', 'normal');
+          // Side space made for a wide page.
+          var room = vw < 500 ? 12 : 24;
+          if (parseFloat(c.paddingLeft) > room) set(e, 'padding-left', room + 'px');
+          if (parseFloat(c.paddingRight) > room) set(e, 'padding-right', room + 'px');
+          if (parseFloat(c.marginLeft) > room) set(e, 'margin-left', '0');
+          if (parseFloat(c.marginRight) > room) set(e, 'margin-right', '0');
+          if (parseFloat(c.textIndent) > vw / 2) set(e, 'text-indent', '0');
+        });
+      }
+
+      function crowded(t, vw){
+        // Two or more columns of real text beside each other need about 230 points each.
+        var bad = false;
+        each(t.rows, function(r){
+          if (bad || !shown(r)) return;
+          var texts = 0, narrow = 0, sum = 0;
+          each(r.cells, function(c){
+            sum += px(c.getAttribute('width')) || px(c.style.width);
+            var n = textLength(c), w = c.getBoundingClientRect().width;
+            if (n > 24 || c.querySelector('table')) { texts++; if (w < 230 && n > 24) narrow++; }
+          });
+          if (texts > 1 && (narrow > 0 || sum > vw)) bad = true;
+          if (texts > 0 && r.cells.length > 1 && r.getBoundingClientRect().width > vw + 4) bad = true;
+        });
+        return bad;
+      }
+
+      function reflow(){
+        var b = document.body, vw = width();
+        if (!done) {
+          b.style.zoom = 1;
+          if (needed() <= vw + 4) return;
+          // On a wide window a slightly too wide e-mail is only made a little smaller, as designed.
+          if (vw >= 600 && vw / needed() >= 0.8) { shrink(0.8); return; }
+          done = true;
+          root.setAttribute('data-nameh-reflowed', '');
+          loosen(vw);
+          var tables = Array.prototype.slice.call(b.querySelectorAll('table'));
+          var data = tables.filter(isData);
+          tables.forEach(function(t){ if (data.indexOf(t) < 0 && crowded(t, vw)) stack(t); });
+          // What still does not fit: layout tables are stacked anyway, tables of data get tighter, then smaller.
+          if (needed() > vw + 4) {
+            tables.forEach(function(t){
+              if (data.indexOf(t) < 0 && t.getBoundingClientRect().right > vw + 4) stack(t);
+            });
+          }
+          data.forEach(function(t){
+            var cells = t.querySelectorAll('td, th');
+            // Words and prices stay whole; longer texts wrap between words.
+            each(cells, function(c){
+              var short = textLength(c) <= 9;
+              set(c, 'overflow-wrap', 'break-word'); set(c, 'word-break', 'normal');
+              set(c, 'white-space', short ? 'nowrap' : 'normal'); set(c, 'width', 'auto');
+              each(c.children, function(x){ if (!short) set(x, 'white-space', 'normal'); });
+            });
+            function room(){ return Math.max(200, Math.min(vw, t.parentElement ? t.parentElement.clientWidth : vw)); }
+            set(t, 'max-width', 'none');
+            if (t.getBoundingClientRect().width <= room() + 2) return;
+            each(cells, function(c){ set(c, 'padding-left', '4px'); set(c, 'padding-right', '4px'); });
+            set(t, 'width', 'auto');
+            var w = t.getBoundingClientRect().width, r = room();
+            if (w > r + 2) t.style.zoom = Math.max(0.6, r / w).toFixed(3);
+          });
         }
+        shrink(0.6);
+      }
+      // Lines set tighter than the text needs (a fixed line height made for small print) follow the reading settings.
+      function lines(){
+        var c = getComputedStyle(document.body), ratio = parseFloat(c.lineHeight) / parseFloat(c.fontSize);
+        if (!(ratio > 1)) return;
+        each(document.body.querySelectorAll('*'), function(e){
+          var own = false;
+          for (var n = e.firstChild; n; n = n.nextSibling) { if (n.nodeType === 3 && n.data.trim()) { own = true; break; } }
+          if (!own) return;
+          var x = getComputedStyle(e), h = parseFloat(x.lineHeight), f = parseFloat(x.fontSize);
+          if (h > 0 && f > 0 && h < f * Math.min(ratio, 1.3) - 0.5) set(e, 'line-height', String(ratio));
+        });
+      }
+      // Invisible 1-pixel pictures stretched to make space keep the height the sender gave them.
+      function spacers(){
+        each(document.images, function(i){
+          if (i.complete && i.naturalWidth > 0 && i.naturalWidth <= 4 && i.naturalHeight <= 4) {
+            set(i, 'height', (px(i.getAttribute('height')) || px(i.style.height) || 1) + 'px');
+          }
+        });
+      }
+
+      function fit(){
+        // Not on screen yet: the resize that follows starts it again.
+        if (!document.body || width() < 100) return;
+        spacers();
+        if (mode === 'reflow') { if (!read) { read = true; lines(); } reflow(); } else { shrink(0.3); }
+        centre();
       }
       try {
         fit();
         window.addEventListener('load', fit);
-        var last = document.documentElement.clientWidth;
+        var last = width();
         window.addEventListener('resize', function(){
-          var now = document.documentElement.clientWidth;
+          var now = width();
           if (Math.abs(now - last) > 2) { last = now; fit(); }
         });
-        Array.prototype.forEach.call(document.images, function(img){ if (!img.complete) img.addEventListener('load', fit); });
+        each(document.images, function(img){ if (!img.complete) img.addEventListener('load', fit); });
       } catch (e) {}
     })();
     """
 
     func makeUIView(context: Context) -> LookupWebView {
+        let web = MailWebViews.take()
+        let content = web.configuration.userContentController
+        content.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "height")
+        if !Platform.isMac {
+            content.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "word")
+        }
+        web.navigationDelegate = context.coordinator
+        return web
+    }
+
+    /// A web view with the app's scripts, ready for any e-mail.
+    static func makeWebView() -> LookupWebView {
         let config = WKWebViewConfiguration()
         config.dataDetectorTypes = [.link, .phoneNumber, .calendarEvent, .address]
         // E-mail JavaScript never runs; our measuring script lives in a separate content world.
@@ -264,7 +451,12 @@ struct HTMLMessageView: UIViewRepresentable {
         if Platform.isMac { config.preferences.minimumFontSize = 12 }
         let measure = """
         (function(){
-          function post(){ window.webkit.messageHandlers.height.postMessage(Math.ceil(document.documentElement.scrollHeight)); }
+          function post(){
+            var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.height;
+            if (!h || document.documentElement.clientWidth < 100) return;
+            h.postMessage({height: Math.ceil(document.documentElement.scrollHeight),
+                           reflowed: document.documentElement.hasAttribute('data-nameh-reflowed')});
+          }
           new ResizeObserver(post).observe(document.body);
           window.addEventListener('load', post);
           post();
@@ -276,12 +468,10 @@ struct HTMLMessageView: UIViewRepresentable {
             WKUserScript(source: Self.fitScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(
             WKUserScript(source: measure, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        config.userContentController.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "height")
         if !Platform.isMac {
             // iPhone and iPad: one word selected (by holding or by tapping twice) gets the app's menu as well.
             config.userContentController.addUserScript(
                 WKUserScript(source: LookupWebView.wordScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-            config.userContentController.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "word")
         }
 
         let web = LookupWebView(frame: .zero, configuration: config)
@@ -290,7 +480,6 @@ struct HTMLMessageView: UIViewRepresentable {
         web.scrollView.backgroundColor = .clear
         web.scrollView.isScrollEnabled = false
         web.scrollView.bounces = false
-        web.navigationDelegate = context.coordinator
         return web
     }
 
@@ -300,23 +489,29 @@ struct HTMLMessageView: UIViewRepresentable {
         web.onAction = onAction
         // Most redraws change nothing here: skip building and hashing the whole page.
         let inputs = Inputs(html: html, reading: reading, theme: theme, dominantRTL: dominantRTL,
-                            allowRemoteContent: allowRemoteContent, hideQuoted: hideQuoted)
+                            allowRemoteContent: allowRemoteContent, hideQuoted: hideQuoted, layout: layout)
         if c.lastInputs == inputs { return }
         c.lastInputs = inputs
-        let document = HTMLComposer.document(html, reading: reading, theme: theme, dominantRTL: dominantRTL,
-                                             hideQuoted: hideQuoted)
-        var hasher = Hasher()
-        hasher.combine(document)
-        hasher.combine(allowRemoteContent)
-        let key = hasher.finalize()
-        guard context.coordinator.loadedKey != key else { return }
-        context.coordinator.loadedKey = key
-        let allowRemote = allowRemoteContent
+        c.turn += 1
+        let (turn, size) = (c.turn, HTMLComposer.baseSize(reading))
         Task { @MainActor in
+            // The page is put together off the main thread: with pictures inside it can be several megabytes.
+            let (document, key) = await Task.detached(priority: .userInitiated) {
+                let document = HTMLComposer.document(inputs.html, reading: inputs.reading, theme: inputs.theme, size: size,
+                                                     dominantRTL: inputs.dominantRTL, hideQuoted: inputs.hideQuoted,
+                                                     layout: inputs.layout.rawValue)
+                var hasher = Hasher()
+                hasher.combine(document)
+                hasher.combine(inputs.allowRemoteContent)
+                return (document, hasher.finalize())
+            }.value
+            guard c.turn == turn, c.loadedKey != key else { return }
+            let rules = inputs.allowRemoteContent ? nil : await RemoteContentBlocker.ruleList()
+            // A newer version of the page was asked for in the meantime.
+            guard c.turn == turn else { return }
+            c.loadedKey = key
             web.configuration.userContentController.removeAllContentRuleLists()
-            if !allowRemote, let rules = await RemoteContentBlocker.ruleList() {
-                web.configuration.userContentController.add(rules)
-            }
+            if let rules { web.configuration.userContentController.add(rules) }
             web.loadHTMLString(document, baseURL: Bundle.main.resourceURL)
         }
     }
@@ -332,12 +527,15 @@ struct HTMLMessageView: UIViewRepresentable {
         let dominantRTL: Bool
         let allowRemoteContent: Bool
         let hideQuoted: Bool
+        let layout: Layout
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: HTMLMessageView
         var loadedKey: Int?
         var lastInputs: Inputs?
+        /// Counts the versions of the page asked for; only the latest one is loaded.
+        var turn = 0
         init(_ parent: HTMLMessageView) { self.parent = parent }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -346,7 +544,8 @@ struct HTMLMessageView: UIViewRepresentable {
                 web.selectedWord(body)
                 return
             }
-            guard let value = (message.body as? NSNumber)?.doubleValue else { return }
+            guard let info = message.body as? [String: Any], let value = (info["height"] as? NSNumber)?.doubleValue else { return }
+            let reflowed = (info["reflowed"] as? NSNumber)?.boolValue ?? false
             #if NAMEH_DEMO
             DemoRun.pageShown = CACurrentMediaTime()
             #endif
@@ -354,6 +553,7 @@ struct HTMLMessageView: UIViewRepresentable {
             if abs(height - parent.height) > 1 {
                 DispatchQueue.main.async { self.parent.height = height }
             }
+            if let onReflow = parent.onReflow { DispatchQueue.main.async { onReflow(reflowed) } }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -364,6 +564,35 @@ struct HTMLMessageView: UIViewRepresentable {
             } else {
                 decisionHandler(.allow)
             }
+        }
+    }
+}
+
+/// Keeps one web view ready: making the first one starts a process of its own, which was most of the wait when
+/// opening an e-mail.
+@MainActor
+enum MailWebViews {
+    private static var spare: LookupWebView?
+    private static var planned = false
+
+    static func take() -> LookupWebView {
+        let web = spare ?? HTMLMessageView.makeWebView()
+        spare = nil
+        prepareSoon()
+        return web
+    }
+
+    /// Makes the next one a moment later, when the e-mail that was just opened is on screen.
+    static func prepareSoon() {
+        guard spare == nil, !planned else { return }
+        planned = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            planned = false
+            guard spare == nil else { return }
+            let web = HTMLMessageView.makeWebView()
+            web.loadHTMLString("<!doctype html><html><body></body></html>", baseURL: Bundle.main.resourceURL)
+            spare = web
         }
     }
 }

@@ -11,6 +11,11 @@ struct MailRootView: View {
     @State private var search = ""
     /// Picking several e-mails (like Gmail): the list's top bar shows the count and the actions instead.
     @State private var selecting = false
+    @State private var advanced = MailFilter()
+    /// The list reads this many of the newest e-mails; near its end it reads further ones. A folder with years of
+    /// mail opens and refreshes as fast as a small one this way.
+    @State private var listLimit = Self.listPage
+    static let listPage = 250
     @State private var composing: ComposeContext?
     /// iPhone: the drawer with the folders.
     @State private var showFolders = false
@@ -18,6 +23,11 @@ struct MailRootView: View {
     private var isPhone: Bool { !Platform.isMac && UIDevice.current.userInterfaceIdiom == .phone }
     @Environment(\.theme) private var theme
     @AppStorage("search.history") private var historyRaw = ""
+
+    /// A search or a filter looks at every e-mail on the device.
+    private var readLimit: Int? {
+        search.trimmed.isEmpty && !advanced.isActive && SettingsStore.shared.data.listFilter == .all ? listLimit : nil
+    }
 
     /// The last ten searches, newest first.
     private var history: [String] {
@@ -38,7 +48,8 @@ struct MailRootView: View {
                 .macColumnWidth(min: 200, ideal: 240, max: 340)
         } content: {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search,
-                            selecting: $selecting, setSearch: { search = $0 })
+                            selecting: $selecting, advanced: $advanced, limit: readLimit,
+                            readMore: { listLimit += Self.listPage }, setSearch: { search = $0 })
                 // iPhone and iPad: the system's search field. The Mac draws its own field in the list (the system's
                 // dimmed the list whenever it took focus, also while scrolling).
                 .modifier(SystemMailSearch(search: $search, history: Binding(get: { history }, set: { history = $0 })))
@@ -134,7 +145,10 @@ struct MailRootView: View {
                 }
             }
         }
-        .onChange(of: mail.selection) { if showFolders { withAnimation(.snappy) { showFolders = false } } }
+        .onChange(of: mail.selection) {
+            listLimit = Self.listPage
+            if showFolders { withAnimation(.snappy) { showFolders = false } }
+        }
         // Mac: ↑ and ↓ move through the list (a text field being typed in keeps its own arrows).
         .background {
             if Platform.isMac {
@@ -252,6 +266,8 @@ struct MailRootView: View {
         }
         // A search or sender filter would hide it.
         if !search.isEmpty { search = "" }
+        // An old one is further down than the list reads at first.
+        if found.date < .now.addingTimeInterval(-14 * 86_400) { listLimit = max(listLimit, 20_000) }
         // Wait for the tab switch and the list to settle, then open it.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
@@ -569,20 +585,29 @@ struct MessageListView: View {
     @State private var senderSearching = false
     @State private var picked: Set<MailMessage> = []
     @State private var moving: [MailMessage]?
-    @State private var advanced = MailFilter()
+    @Binding var advanced: MailFilter
+    /// How many e-mails the list has read at most (nil: all), and the call for more.
+    let limit: Int?
+    var readMore: () -> Void
+    /// What the list shows, worked out again only when the e-mails, the folder or the view options change.
+    @State private var cache = MailListCache()
     @State private var showFilter = false
     @FocusState private var searchFocused: Bool
     @Environment(\.openMailFolders) private var openFolders
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var filterLoading = false
     /// The wizard for the first account, from the empty list.
     @State private var addingAccount = false
 
     init(selection: MailboxSelection, selectedMessage: Binding<MailMessage?>, search: String,
-         selecting: Binding<Bool>, setSearch: @escaping (String) -> Void) {
+         selecting: Binding<Bool>, advanced: Binding<MailFilter>, limit: Int?, readMore: @escaping () -> Void,
+         setSearch: @escaping (String) -> Void) {
         self.selection = selection
         self._selectedMessage = selectedMessage
         self.search = search
         self._selecting = selecting
+        self._advanced = advanced
+        self.readMore = readMore
         self.setSearch = setSearch
         let sender = Self.senderToken(search)
         self.sender = sender
@@ -597,6 +622,9 @@ struct MessageListView: View {
             predicate = #Predicate { $0.mailboxRole == "inbox" }
         case .flagged:
             predicate = #Predicate { $0.isFlagged == true }
+        case .mailbox(let accountID, _, .sent):
+            // Also what lies in a second folder for sent mail (see `RemoteMailbox.alsoSent`).
+            predicate = #Predicate { $0.accountID == accountID && $0.mailboxRole == "sent" }
         case .mailbox(let accountID, let id, _):
             predicate = #Predicate { $0.accountID == accountID && $0.mailbox == id }
         case .tag:
@@ -604,6 +632,9 @@ struct MessageListView: View {
             predicate = #Predicate { !$0.tags.isEmpty }
         }
         }
+        var read = limit
+        if case .tag = selection { read = nil }
+        self.limit = read
         // The list needs only these: the bodies (often large HTML) load when an e-mail is opened,
         // so refreshing the list stays fast however much mail is stored. To and Cc come along (they are small):
         // the Mac shows them as soon as an e-mail opens, and lists of text are not read in later on their own.
@@ -612,6 +643,7 @@ struct MessageListView: View {
                                         \.toAddresses, \.ccAddresses,
                                         \.subject, \.preview, \.hasAttachments, \.date, \.isRead, \.isFlagged, \.tags,
                                         \.translatedText, \.messageIDHeader]
+        if let read { descriptor.fetchLimit = read }
         _messages = Query(descriptor)
     }
 
@@ -669,6 +701,7 @@ struct MessageListView: View {
             }
         }
         base = base.filter(\.isLive)
+        if sender == nil, case .mailbox(_, _, .sent) = selection { base = Self.oneCopyEach(base) }
         let undoable = mail.hiddenUIDs
         if !undoable.isEmpty { base = base.filter { !undoable.contains($0.uid) } }
         if sender == nil, case .tag(let id) = selection {
@@ -781,7 +814,8 @@ struct MessageListView: View {
 
     struct Conversation: Identifiable {
         var messages: [MailMessage]          // newest first
-        var id: String { messages[0].uid }
+        /// The uid of the newest e-mail (kept as a value: it must not be read from an e-mail that was removed).
+        var id: String
         var latest: MailMessage { messages[0] }
     }
 
@@ -791,69 +825,81 @@ struct MessageListView: View {
         var threads: [Conversation]
     }
 
-    private var groups: [MessageGroup] {
-        let view = self.view
-        var threads: [Conversation] = []
-        if view.listConversations {
-            threads = Self.conversations(visible, own: Set(accounts.map { $0.email.lowercased() }))
-        } else {
-            threads = visible.map { Conversation(messages: [$0]) }
+    /// One row of the list. The list is flat and every row is one view of the same shape: only then SwiftUI
+    /// builds just the rows on screen. (Rows nested in disclosure groups and conditions were all built, thousands
+    /// of them, at every change.)
+    struct ListRow: Identifiable {
+        enum Content {
+            case title(String, first: Bool)
+            case conversation(Conversation, open: Bool)
+            case message(MailMessage, inThread: Bool)
+            case older
         }
+        let id: String
+        let content: Content
 
-        switch view.listGroupBy {
-        case .none:
-            return [MessageGroup(id: "all", title: "", threads: threads)]
-        case .sender:
-            var order: [String] = []
-            var map: [String: [Conversation]] = [:]
-            for t in threads {
-                let key = t.latest.counterpartDisplay
-                if map[key] == nil { order.append(key) }
-                map[key, default: []].append(t)
-            }
-            return order.map { MessageGroup(id: "s:" + $0, title: $0, threads: map[$0] ?? []) }
-        case .date:
-            var order: [String] = []
-            var map: [String: [Conversation]] = [:]
-            var buckets = DateBuckets(calendar: settings.calendar, locale: settings.locale)
-            for t in threads {
-                let key = buckets.title(for: t.latest.date)
-                if map[key] == nil { order.append(key) }
-                map[key, default: []].append(t)
-            }
-            return order.map { MessageGroup(id: "d:" + $0, title: $0, threads: map[$0] ?? []) }
+        /// The e-mail a tap on the row opens.
+        var message: MailMessage? {
+            if case .message(let m, _) = content { return m }
+            return nil
+        }
+        var isTitle: Bool {
+            if case .title = content { return true }
+            return false
+        }
+        var isOlder: Bool {
+            if case .older = content { return true }
+            return false
         }
     }
 
-    /// Conversations like other mail apps make them: an e-mail without Re:/AW:/Fwd: starts its own conversation,
-    /// even when its subject was used before (a routine e-mail with the same subject every month is not a conversation).
-    /// An answer or forward joins the latest earlier conversation with the same subject that it really belongs to:
-    /// someone in it wrote or received it (the user's own addresses do not count) and it is at most 60 days older.
-    static func conversations(_ list: [MailMessage], own: Set<String>) -> [Conversation] {
-        var threads: [Conversation] = []
-        // Per account and subject: the conversations so far, with who is in them and when the last e-mail came.
-        var open: [String: [(index: Int, people: Set<String>, last: Date)]] = [:]
-        for m in list.reversed() {   // oldest first
-            let base = cachedThreadKey(m.subject)
-            var people = Set(([m.fromAddress] + m.toAddresses + m.ccAddresses).map { $0.lowercased() })
-            people.subtract(own)
-            guard !base.isEmpty else { threads.append(Conversation(messages: [m])); continue }
-            let key = "\(m.accountID)|" + base
-            if cachedIsAnswer(m.subject), let candidates = open[key],
-               let pick = candidates.lastIndex(where: { c in
-                   m.date.timeIntervalSince(c.last) < 60 * 86400 && (!c.people.isDisjoint(with: people) || people.isEmpty || c.people.isEmpty)
-               }) {
-                let c = candidates[pick]
-                threads[c.index].messages.append(m)
-                open[key]?[pick] = (c.index, c.people.union(people), max(c.last, m.date))
-            } else {
-                open[key, default: []].append((threads.count, people, m.date))
-                threads.append(Conversation(messages: [m]))
-            }
+    /// What the list shows. Works out filter, conversations and groups when something about them changed, and
+    /// otherwise returns what it has: most redraws (a selection, a download, "read") change none of it.
+    private var content: MailListCache {
+        let view = self.view
+        // With a search, a filter or a tag, what is shown depends on texts and marks that change in place.
+        var tagged = false
+        if case .tag = selection { tagged = true }
+        let changing = tagged || !searchWords.isEmpty || advanced.isActive || view.listFilter != .all
+
+        var h = Hasher()
+        h.combine(selection)
+        h.combine(sender)
+        h.combine(view.listConversations)
+        h.combine(view.listGroupBy)
+        h.combine(view.hiddenAccounts)
+        h.combine(view.hiddenMailboxes)
+        h.combine(mail.hiddenUIDs)
+        h.combine(settings.locale.identifier)
+        h.combine(settings.calendar.identifier)
+        h.combine(settings.calendar.startOfDay(for: .now))
+        let own = accounts.map { $0.email.lowercased() }
+        h.combine(own)
+        let base = changing ? visible : messages
+        h.combine(base.count)
+        for m in base {
+            h.combine(ObjectIdentifier(m))
+            h.combine(m.isLive)
         }
-        // Newest first, inside each conversation and in the list.
-        for i in threads.indices { threads[i].messages.reverse() }
-        return threads.sorted { $0.latest.date > $1.latest.date }
+        let key = h.finalize()
+        if cache.key != key {
+            cache.key = key
+            cache.shown = changing ? base : visible
+            cache.group(own: Set(own), conversations: view.listConversations, by: view.listGroupBy,
+                        calendar: settings.calendar, locale: settings.locale)
+        }
+
+        var r = Hasher()
+        r.combine(key)
+        r.combine(openThreads)
+        let older = !messages.isEmpty && search.isEmpty && (mail.canLoadOlder(selection) || messages.count == limit)
+        r.combine(older)
+        let rowsKey = r.finalize()
+        if cache.rowsKey != rowsKey {
+            cache.rowsKey = rowsKey
+            cache.flatten(open: openThreads, older: older)
+        }
+        return cache
     }
 
     private static var answerSubjects: [String: Bool] = [:]
@@ -924,63 +970,113 @@ struct MessageListView: View {
 
     // MARK: Body
 
-    @ViewBuilder
-    private func listContent(_ groups: [MessageGroup]) -> some View {
-            ForEach(groups) { group in
-                // The title of a group (Today, Yesterday, a sender) is an ordinary row with a thin line, not a section
-                // header: headers that stick to the top got a blurred backing that covered the e-mails under it.
-                if !group.title.isEmpty {
-                    GroupTitleRow(title: group.title, first: group.id == groups.first?.id)
-                        .id("group|" + group.id)
-                }
-                ForEach(group.threads) { thread in
-                    if thread.messages.count > 1 {
-                        // The group's own row names only the sender; every e-mail of it (the newest too) is listed
-                        // inside, each with its subject, so the count matches what opens.
-                        DisclosureGroup(isExpanded: expansion(of: thread)) {
-                            ForEach(thread.messages) { row($0, inThread: true) }
-                        } label: {
-                            threadHeader(thread)
-                        }
-                        .listRowBackground(theme.surface)
-                    } else {
-                        row(thread.latest)
-                    }
-                }
-            }
-            if !messages.isEmpty, search.isEmpty, mail.canLoadOlder(selection) {
-                HStack {
-                    Spacer()
-                    if mail.loadingOlder {
-                        ProgressView()
-                    } else {
-                        Button { Task { await mail.loadOlder(selection) } } label: {
-                            Label("Load older messages", systemImage: "arrow.down.circle")
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Spacer()
-                }
-                .padding(.vertical, 10)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                // Loads automatically when scrolled into view.
-                .onAppear { Task { await mail.loadOlder(selection) } }
+    /// What one row shows. Always one view (the stack), whatever is in it: see `ListRow`.
+    private func rowView(_ row: ListRow, colors: [UUID: Color]) -> some View {
+        let message = row.message
+        // An e-mail removed a moment ago must not be read any more.
+        let live = message?.isLive == true
+        let isPicked = selecting && message.map { picked.contains($0) } == true
+        let isOpen = !selecting && live && selectedMessage == message
+        return ZStack(alignment: .leading) {
+            switch row.content {
+            case .title(let title, let first):
+                GroupTitleRow(title: title, first: first)
+            case .conversation(let thread, let open):
+                if thread.messages.allSatisfy(\.isLive) { threadHeader(thread, open: open, colors: colors) }
+            case .message(let message, let inThread):
+                messageRow(message, inThread: inThread, picked: isPicked, color: live ? colors[message.accountID] : nil)
+            case .older:
+                olderRow
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // While picking, a tap picks the e-mail instead of opening it.
+        .selectionDisabled(selecting || message == nil)
+        .listRowInsets(row.isTitle ? EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16) : nil)
+        .listRowBackground(row.isOlder ? Color.clear
+                           : isPicked ? theme.accent.opacity(0.18)
+                           : isOpen ? theme.accent.opacity(0.14) : theme.surface)
+        .listRowSeparator(row.isTitle || row.isOlder ? .hidden : .automatic)
+        .listRowSeparatorTint(theme.separator)
+        .swipeActions(edge: .leading) {
+            if let message, live, !selecting {
+                Button { mail.setRead(message, !message.isRead) } label: {
+                    message.isRead
+                        ? Label("Unread", systemImage: "envelope.badge")
+                        : Label("Read", systemImage: "envelope.open")
+                }
+                .tint(theme.accent)
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            if let message, live, !selecting {
+                Button(role: .destructive) {
+                    if selectedMessage == message { selectedMessage = nil }
+                    mail.delete(message)
+                } label: { Label("Delete", systemImage: "trash") }
+                Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
+                    .tint(.indigo)
+                Button { mail.toggleFlag(message) } label: { Label("Flag", systemImage: "flag") }
+                    .tint(.orange)
+            }
+        }
+        .onAppear { if row.isOlder || row.id == cache.aheadID { showOlder() } }
+    }
+
+    private var olderRow: some View {
+        HStack {
+            Spacer()
+            if mail.loadingOlder {
+                ProgressView()
+            } else {
+                Button { showOlder() } label: {
+                    Label("Load older messages", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(.borderless)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 10)
+    }
+
+    /// Near the end of the list: more from the device while there are some, then from the server.
+    /// It starts a screen or two before the end, so the list goes on without a stop.
+    private func showOlder() {
+        guard search.isEmpty else { return }
+        if let limit, messages.count >= limit { readMore(); return }
+        guard mail.canLoadOlder(selection) else { return }
+        Task { await mail.loadOlder(selection) }
+    }
+
+    /// The list selects rows by id (an e-mail's uid); the rest of the app works with the e-mail itself.
+    private var openRow: Binding<String?> {
+        Binding {
+            guard let m = selectedMessage, m.isLive else { return nil }
+            return m.uid
+        } set: { id in
+            guard let id else {
+                if selectedMessage != nil { selectedMessage = nil }
+                return
+            }
+            guard let m = cache.rows.first(where: { $0.id == id })?.message, m.isLive, m != selectedMessage else { return }
+            selectedMessage = m
+        }
+    }
 
     var body: some View {
-        // Filtering and grouping run once per redraw (they touch every e-mail in the folder).
-        let groups = self.groups
-        let isEmpty = groups.allSatisfy { $0.threads.isEmpty }
+        let content = self.content
+        let groups = content.groups
+        let isEmpty = content.shown.isEmpty
+        let colors = accounts.count > 1 ? accountColors : [:]
         ScrollViewReader { proxy in
-            List(selection: $selectedMessage) { listContent(groups) }
+            List(selection: openRow) {
+                ForEach(content.rows) { row in rowView(row, colors: colors) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: Self.reveal)) { note in
-                guard let uid = note.userInfo?["uid"] as? String,
-                      let thread = groups.flatMap(\.threads).first(where: { $0.messages.contains { $0.uid == uid } }) else { return }
+                guard let uid = note.userInfo?["uid"] as? String, let thread = cache.thread(of: uid) else { return }
                 // Inside a conversation: it opens, so the e-mail can be seen.
                 if thread.messages.count > 1 { openThreads.insert(thread.id) }
-                withAnimation { proxy.scrollTo(thread.id, anchor: .center) }
+                withAnimation { proxy.scrollTo(uid, anchor: .center) }
             }
             #if NAMEH_DEMO
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectFirst)) { _ in
@@ -1004,7 +1100,7 @@ struct MessageListView: View {
             }
             .onChange(of: selectedMessage) { _, new in print("DEMO selected: \(new?.subject ?? "-")") }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.scrollList)) { _ in
-                if let last = groups.last?.threads.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                if let last = content.rows.last(where: { $0.message != nil }) { proxy.scrollTo(last.id, anchor: .bottom) }
             }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectSome)) { note in
                 let list = groups.flatMap(\.threads).map(\.latest)
@@ -1159,9 +1255,14 @@ struct MessageListView: View {
         }
         .refreshable { await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
+        // The first e-mail opens as fast as the next ones.
+        .task { MailWebViews.prepareSoon() }
         // The order on screen, for "previous / next e-mail" in the message view.
-        .onChange(of: groups.flatMap { $0.threads.flatMap { $0.messages.map(\.uid) } }, initial: true) { _, order in
-            mail.listOrder = order
+        .onChange(of: content.key, initial: true) { mail.listOrder = cache.order }
+        // Going from e-mail to e-mail near the end of the list reads further ones, so "next" does not stop there.
+        .onChange(of: selectedMessage) { _, new in
+            guard let new, new.isLive, let i = cache.order.lastIndex(of: new.uid), i > cache.order.count - 20 else { return }
+            showOlder()
         }
         .sheet(isPresented: $addingAccount) {
             AccountSetupView().environment(\.theme, theme).appObjects()
@@ -1264,6 +1365,7 @@ struct MessageListView: View {
 
     /// Under the top bar while picking: select all (or none) and how many are picked.
     private var selectAllBar: some View {
+        let visible = content.shown
         let all = !visible.isEmpty && picked.count >= visible.count
         return HStack(spacing: 10) {
             Button {
@@ -1456,7 +1558,9 @@ struct MessageListView: View {
     }
 
     /// The row of a conversation: who wrote it and how many e-mails it holds; a tap opens or closes it.
-    private func threadHeader(_ thread: Conversation) -> some View {
+    /// It names only the sender; every e-mail of it (the newest too) is listed below it, each with its subject,
+    /// so the count matches what opens.
+    private func threadHeader(_ thread: Conversation, open: Bool, colors: [UUID: Color]) -> some View {
         let latest = thread.latest
         var seen = Set<String>()
         let names = thread.messages.map(\.counterpartDisplay).filter { seen.insert($0).inserted }
@@ -1496,17 +1600,20 @@ struct MessageListView: View {
                 .background(theme.accent.opacity(0.15), in: Capsule())
                 .foregroundStyle(theme.accent)
                 .accessibilityLabel(Text("\(thread.messages.count) messages"))
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(theme.accent)
+                .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
         }
         .foregroundStyle(theme.text)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.snappy(duration: 0.25)) { expansion(of: thread).wrappedValue.toggle() } }
         .overlay(alignment: .leading) {
-            if accounts.count > 1, let color = accountColors[latest.accountID] {
+            if let color = colors[latest.accountID] {
                 Capsule().fill(color).frame(width: 3).padding(.vertical, 4).offset(x: -10)
             }
         }
-        .selectionDisabled()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -1517,51 +1624,21 @@ struct MessageListView: View {
         openWindow(id: MessageWindow.sceneID, value: message.uid)
     }
 
-    private func row(_ message: MailMessage, threadCount: Int = 1, inThread: Bool = false, members: [MailMessage]? = nil) -> some View {
-        let group = members ?? [message]
-        let isPicked = selecting && picked.contains(message)
-        return MessageRow(message: message,
-                   accountColor: accounts.count > 1 ? accountColors[message.accountID] : nil,
-                   threadCount: threadCount, previewLines: view.listPreviewLines, compact: inThread,
-                   selecting: selecting, picked: isPicked,
-                   onAvatar: { if selecting { toggle(group) } else { startSelecting(message); picked.formUnion(group) } },
-                   menu: selecting ? nil : AnyView(menuItems(message)))
-            .tag(message)
-            // While picking, a tap picks the e-mail instead of opening it.
-            .selectionDisabled(selecting)
-            .modifier(TapWhen(active: selecting) { toggle(group) })
-            .listRowBackground(isPicked ? theme.accent.opacity(0.18)
-                               : (!selecting && selectedMessage.map { s in group.contains(s) } == true
-                                  ? theme.accent.opacity(0.14) : theme.surface))
-            .listRowSeparatorTint(theme.separator)
+    private func messageRow(_ message: MailMessage, inThread: Bool, picked: Bool, color: Color?) -> some View {
+        MessageRow(message: message, accountColor: color, previewLines: view.listPreviewLines, compact: inThread,
+                   selecting: selecting, picked: picked,
+                   onAvatar: { if selecting { toggle([message]) } else { startSelecting(message) } },
+                   menu: selecting ? nil : { AnyView(LazyMenu { menuItems(message) }) })
+            // The e-mails of an open conversation are set in from its row.
+            .padding(.leading, inThread ? 18 : 0)
+            .modifier(TapWhen(active: selecting) { toggle([message]) })
             // Mac: a double click opens the e-mail in a window of its own; one click shows it beside the list.
             .background { if Platform.isMac && !selecting { DoubleClickCatcher { openInWindow(message) } } }
-            .swipeActions(edge: .leading) {
-                if !selecting {
-                    Button { mail.setRead(message, !message.isRead) } label: {
-                        message.isRead
-                            ? Label("Unread", systemImage: "envelope.badge")
-                            : Label("Read", systemImage: "envelope.open")
-                    }
-                    .tint(theme.accent)
-                }
-            }
-            .swipeActions(edge: .trailing) {
-                if !selecting {
-                    Button(role: .destructive) {
-                        if selectedMessage == message { selectedMessage = nil }
-                        mail.delete(message)
-                    } label: { Label("Delete", systemImage: "trash") }
-                    Button { mail.archive(message) } label: { Label("Archive", systemImage: "archivebox") }
-                        .tint(.indigo)
-                    Button { mail.toggleFlag(message) } label: { Label("Flag", systemImage: "flag") }
-                        .tint(.orange)
-                }
-            }
     }
 
     /// The e-mail's context menu (on its text; holding the avatar starts the selection instead).
     @ViewBuilder private func menuItems(_ message: MailMessage) -> some View {
+            if message.isLive {
                 if Platform.isMac {
                     Button { openInWindow(message) } label: { Label("Open in new window", systemImage: "arrow.up.forward.square") }
                     Divider()
@@ -1595,6 +1672,154 @@ struct MessageListView: View {
                 Button { startSelecting(message) } label: {
                     Label("Select", systemImage: "checkmark.circle")
                 }
+            }
+    }
+}
+
+/// Builds the items of a menu when it opens, not with every row of the list.
+private struct LazyMenu<Items: View>: View {
+    @ViewBuilder let items: () -> Items
+    var body: some View { items() }
+}
+
+/// The list's e-mails, worked out into conversations, groups and rows, and kept until something about them changes.
+@MainActor
+final class MailListCache {
+    typealias Conversation = MessageListView.Conversation
+    typealias MessageGroup = MessageListView.MessageGroup
+    typealias ListRow = MessageListView.ListRow
+
+    var key = 0
+    var rowsKey = 0
+    /// The e-mails that pass the search and the filter, newest first.
+    var shown: [MailMessage] = []
+    private(set) var groups: [MessageGroup] = []
+    private(set) var rows: [ListRow] = []
+    /// The uids in the order of the list, for the previous and the next e-mail.
+    private(set) var order: [String] = []
+    /// When this row comes into view, the next e-mails are read.
+    private(set) var aheadID = ""
+
+    /// What grouping needs to know about an e-mail. It never changes, so it is worked out once per e-mail.
+    private struct Facts {
+        let uid: String
+        let date: Date
+        let account: UUID
+        let threadKey: String
+        let isAnswer: Bool
+        let people: Set<String>
+    }
+    /// By the e-mail object; the objects stay alive in `shown`.
+    private var known: [ObjectIdentifier: Facts] = [:]
+
+    private func facts(of m: MailMessage) -> Facts {
+        if let old = known[ObjectIdentifier(m)] { return old }
+        let subject = m.subject
+        var people: Set<String> = [m.fromAddress.lowercased()]
+        for address in m.toAddresses { people.insert(address.lowercased()) }
+        for address in m.ccAddresses { people.insert(address.lowercased()) }
+        return Facts(uid: m.uid, date: m.date, account: m.accountID, threadKey: MessageListView.cachedThreadKey(subject),
+                     isAnswer: MessageListView.cachedIsAnswer(subject), people: people)
+    }
+
+    func thread(of uid: String) -> Conversation? {
+        guard let m = shown.first(where: { $0.isLive && $0.uid == uid }) else { return nil }
+        for group in groups {
+            if let thread = group.threads.first(where: { $0.messages.contains(m) }) { return thread }
+        }
+        return nil
+    }
+
+    func group(own: Set<String>, conversations: Bool, by grouping: ListGrouping, calendar: Calendar, locale: Locale) {
+        var next: [ObjectIdentifier: Facts] = [:]
+        next.reserveCapacity(shown.count)
+        for m in shown { next[ObjectIdentifier(m)] = facts(of: m) }
+        known = next
+
+        let threads = conversations ? self.conversations(own: own)
+            : shown.map { Conversation(messages: [$0], id: next[ObjectIdentifier($0)]?.uid ?? "") }
+        switch grouping {
+        case .none:
+            groups = [MessageGroup(id: "all", title: "", threads: threads)]
+        case .sender:
+            groups = Self.grouped(threads, prefix: "s:") { $0.latest.counterpartDisplay }
+        case .date:
+            var buckets = MessageListView.DateBuckets(calendar: calendar, locale: locale)
+            groups = Self.grouped(threads, prefix: "d:") { buckets.title(for: next[ObjectIdentifier($0.latest)]?.date ?? .now) }
+        }
+        order = groups.flatMap { $0.threads.flatMap { $0.messages.compactMap { next[ObjectIdentifier($0)]?.uid } } }
+    }
+
+    private static func grouped(_ threads: [Conversation], prefix: String, title: (Conversation) -> String) -> [MessageGroup] {
+        var order: [String] = []
+        var map: [String: [Conversation]] = [:]
+        for t in threads {
+            let key = title(t)
+            if map[key] == nil { order.append(key) }
+            map[key, default: []].append(t)
+        }
+        return order.map { MessageGroup(id: prefix + $0, title: $0, threads: map[$0] ?? []) }
+    }
+
+    /// Conversations like other mail apps make them: an e-mail without Re:/AW:/Fwd: starts its own conversation,
+    /// even when its subject was used before (a routine e-mail with the same subject every month is not a conversation).
+    /// An answer or forward joins the latest earlier conversation with the same subject that it really belongs to:
+    /// someone in it wrote or received it (the user's own addresses do not count) and it is at most 60 days older.
+    private func conversations(own: Set<String>) -> [Conversation] {
+        struct Thread { var messages: [MailMessage]; var last: Date }
+        var threads: [Thread] = []
+        // Per account and subject: the conversations so far, with who is in them and when the last e-mail came.
+        var open: [String: [(index: Int, people: Set<String>, last: Date)]] = [:]
+        for m in shown.reversed() {   // oldest first
+            guard let f = known[ObjectIdentifier(m)] else { continue }
+            guard !f.threadKey.isEmpty else { threads.append(Thread(messages: [m], last: f.date)); continue }
+            let people = f.people.subtracting(own)
+            let key = "\(f.account)|" + f.threadKey
+            if f.isAnswer, let candidates = open[key],
+               let pick = candidates.lastIndex(where: { c in
+                   f.date.timeIntervalSince(c.last) < 60 * 86400 && (!c.people.isDisjoint(with: people) || people.isEmpty || c.people.isEmpty)
+               }) {
+                let c = candidates[pick]
+                threads[c.index].messages.append(m)
+                threads[c.index].last = max(threads[c.index].last, f.date)
+                open[key]?[pick] = (c.index, c.people.union(people), max(c.last, f.date))
+            } else {
+                open[key, default: []].append((threads.count, people, f.date))
+                threads.append(Thread(messages: [m], last: f.date))
+            }
+        }
+        // Newest first, inside each conversation and in the list.
+        return threads.sorted { $0.last > $1.last }.map { t in
+            let newestFirst = Array(t.messages.reversed())
+            return Conversation(messages: newestFirst, id: known[ObjectIdentifier(newestFirst[0])]?.uid ?? "")
+        }
+    }
+
+    /// The groups as one flat list of rows.
+    func flatten(open: Set<String>, older: Bool) {
+        var out: [ListRow] = []
+        out.reserveCapacity(shown.count + groups.count + 1)
+        for (i, group) in groups.enumerated() {
+            // The title of a group (Today, Yesterday, a sender) is an ordinary row with a thin line, not a section
+            // header: headers that stick to the top got a blurred backing that covered the e-mails under it.
+            if !group.title.isEmpty { out.append(ListRow(id: "group|" + group.id, content: .title(group.title, first: i == 0))) }
+            for thread in group.threads {
+                guard thread.messages.count > 1 else {
+                    out.append(ListRow(id: thread.id, content: .message(thread.latest, inThread: false)))
+                    continue
+                }
+                let isOpen = open.contains(thread.id)
+                out.append(ListRow(id: "thread|" + thread.id, content: .conversation(thread, open: isOpen)))
+                guard isOpen else { continue }
+                for m in thread.messages {
+                    guard let uid = known[ObjectIdentifier(m)]?.uid else { continue }
+                    out.append(ListRow(id: uid, content: .message(m, inThread: true)))
+                }
+            }
+        }
+        aheadID = out.count > 40 ? out[out.count - 30].id : ""
+        if older { out.append(ListRow(id: "older", content: .older)) }
+        rows = out
     }
 }
 
@@ -1653,7 +1878,7 @@ struct MessageRow: View {
     /// A tap or a hold on the avatar: starts the selection, or picks and unpicks while selecting.
     var onAvatar: (() -> Void)? = nil
     /// The context menu, on the text only, so holding the avatar can start the selection.
-    var menu: AnyView? = nil
+    var menu: (() -> AnyView)? = nil
     @Environment(\.theme) private var theme
     @Environment(SettingsStore.self) private var settings
 
@@ -1784,10 +2009,10 @@ struct MessageRow: View {
 
 /// A context menu only when there is one (none while e-mails are being picked).
 private struct OptionalContextMenu: ViewModifier {
-    let menu: AnyView?
+    let menu: (() -> AnyView)?
     func body(content: Content) -> some View {
         if let menu {
-            content.contextMenu { menu }
+            content.contextMenu { menu() }
         } else {
             content
         }
@@ -1919,10 +2144,6 @@ struct GroupTitleRow: View {
         .padding(.top, first ? 2 : 10)
         .padding(.bottom, 0)
         .accessibilityAddTraits(.isHeader)
-        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-        .listRowBackground(theme.surface)
-        .listRowSeparator(.hidden)
-        .selectionDisabled()
     }
 }
 

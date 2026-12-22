@@ -240,8 +240,24 @@ final class MailStore {
         guard case .mailbox(let accountID, let id, _) = selection,
               let box = mailboxes[accountID]?.first(where: { $0.id == id }),
               let provider = provider(for: accountID) else { return }
-        do { try await sync(accountID: accountID, mailbox: box, provider: provider) }
+        do { for folder in folders(of: box, accountID: accountID) { try await sync(accountID: accountID, mailbox: folder, provider: provider) } }
         catch { errors[accountID] = error.localizedDescription }
+    }
+
+    /// The server folders behind a folder of the list: Sent also stands for a second folder of sent mail.
+    private func folders(of box: RemoteMailbox, accountID: UUID) -> [RemoteMailbox] {
+        box.role == .sent ? [box] + (mailboxes[accountID] ?? []).filter(\.alsoSent) : [box]
+    }
+
+    /// Shows an e-mail in Sent right after it went out, not only when Sent is opened the next time.
+    private func refreshSent(accountID: UUID) {
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard let provider = provider(for: accountID) else { return }
+            if mailboxes[accountID]?.contains(where: { $0.role == .sent }) != true { await refreshFolders(accountID: accountID) }
+            guard let box = mailboxes[accountID]?.first(where: { $0.role == .sent }) else { return }
+            try? await sync(accountID: accountID, mailbox: box, provider: provider)
+        }
     }
 
     func refreshFolders(accountID: UUID) async {
@@ -255,40 +271,55 @@ final class MailStore {
         defer { syncing.remove(accountID) }
         do {
             let boxes = RemoteMailbox.organize(try await provider.mailboxes())
-            mailboxes[accountID] = boxes
+            // Every write here redraws the folder list and the e-mail list, so only news is written.
+            if mailboxes[accountID] != boxes { mailboxes[accountID] = boxes }
             var targets = boxes.filter { $0.role == .inbox }
             if case .mailbox(let a, let id, _) = selection, a == accountID,
                let box = boxes.first(where: { $0.id == id }), box.role != .inbox {
-                targets.append(box)
+                targets += folders(of: box, accountID: accountID)
             }
             for box in targets { try await sync(accountID: accountID, mailbox: box, provider: provider) }
-            errors[accountID] = nil
-            signInProblems[accountID] = nil
+            if errors[accountID] != nil { errors[accountID] = nil }
+            if signInProblems[accountID] != nil { signInProblems[accountID] = nil }
         } catch {
             errors[accountID] = error.localizedDescription
             if MailError.isSignIn(error) { signInProblems[accountID] = error.localizedDescription }
         }
     }
 
+    /// What the sync and the list need of an e-mail; the texts (often large HTML) stay in the store.
+    private static let listProperties: [PartialKeyPath<MailMessage>] = [
+        \.uid, \.accountID, \.remoteID, \.mailbox, \.mailboxRole, \.fromAddress, \.fromName, \.toAddresses, \.ccAddresses,
+        \.subject, \.preview, \.hasAttachments, \.date, \.isRead, \.isFlagged, \.tags, \.translatedText, \.messageIDHeader,
+    ]
+
     private func sync(accountID: UUID, mailbox: RemoteMailbox, provider: any MailProvider) async throws {
         let remote = try await provider.messages(in: mailbox.id, limit: pageSize)
         guard let context else { return }
         let prefix = "\(accountID.uuidString)|\(mailbox.id)|"
         let uids = remote.map { prefix + $0.remoteID }
-        let existing = try context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { uids.contains($0.uid) }))
+        var known = FetchDescriptor<MailMessage>(predicate: #Predicate { uids.contains($0.uid) })
+        known.propertiesToFetch = Self.listProperties
+        let existing = try context.fetch(known)
         var byUID = Dictionary(existing.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
         var inserted: [MailMessage] = []
+        var changed = false
 
+        let role = mailbox.messageRole.rawValue
         for (r, uid) in zip(remote, uids) {
             if let m = byUID[uid] {
-                m.isRead = r.isRead
-                m.isFlagged = r.isFlagged
-                if let k = r.keywords, !pendingTags.contains(m.uid) { m.tags = k }
-                if r.hasAttachments { m.hasAttachments = true }
-                if !m.hasBody, !r.preview.isEmpty { m.preview = r.preview }
+                if m.mailboxRole != role { m.mailboxRole = role; changed = true }
+                // Writing a value redraws the row and marks the e-mail as changed even when it is the same value,
+                // so only differences are written. Most syncs then change nothing at all.
+                if m.isRead != r.isRead { m.isRead = r.isRead; changed = true }
+                if m.isFlagged != r.isFlagged { m.isFlagged = r.isFlagged; changed = true }
+                if let k = r.keywords, !pendingTags.contains(uid), m.tags != k { m.tags = k; changed = true }
+                // Once the e-mail is here, its content decides (pictures inside the text are no attachments).
+                if r.hasAttachments, !m.hasAttachments, !m.hasBody { m.hasAttachments = true; changed = true }
+                if !r.preview.isEmpty, m.preview != r.preview, !m.hasBody { m.preview = r.preview; changed = true }
             } else {
                 let m = MailMessage(uid: uid, accountID: accountID, remoteID: r.remoteID, mailbox: mailbox.id,
-                                    mailboxRole: mailbox.role.rawValue, fromAddress: r.fromAddress, fromName: r.fromName,
+                                    mailboxRole: role, fromAddress: r.fromAddress, fromName: r.fromName,
                                     toAddresses: r.to, ccAddresses: r.cc, subject: r.subject, preview: r.preview,
                                     date: r.date, isRead: r.isRead, isFlagged: r.isFlagged, messageIDHeader: r.messageID)
                 m.hasAttachments = r.hasAttachments
@@ -303,13 +334,15 @@ final class MailStore {
         let keep = Set(uids)
         let oldest = remote.map(\.date).min() ?? .distantPast
         let boxID = mailbox.id
-        let local = try context.fetch(FetchDescriptor<MailMessage>(
-            predicate: #Predicate { $0.accountID == accountID && $0.mailbox == boxID }))
-        for m in local where !keep.contains(m.uid) && m.date >= oldest {
+        var window = FetchDescriptor<MailMessage>(
+            predicate: #Predicate { $0.accountID == accountID && $0.mailbox == boxID && $0.date >= oldest })
+        window.propertiesToFetch = Self.listProperties
+        for m in try context.fetch(window) where !keep.contains(m.uid) {
             m.resolveFaults()
             context.delete(m)
+            changed = true
         }
-        try context.save()
+        if changed || !inserted.isEmpty { try context.save() }
 
         if mailbox.role == .inbox {
             NotificationService.shared.newMessages(inserted, account: account(accountID))
@@ -336,7 +369,8 @@ final class MailStore {
         case .flagged, .tag:
             return []
         case .mailbox(let accountID, let id, _):
-            return mailboxes[accountID]?.first { $0.id == id }.map { [(accountID, $0)] } ?? []
+            guard let box = mailboxes[accountID]?.first(where: { $0.id == id }) else { return [] }
+            return folders(of: box, accountID: accountID).map { (accountID, $0) }
         }
     }
 
@@ -354,11 +388,14 @@ final class MailStore {
             let key = "\(accountID)|\(box.id)"
             guard !exhausted.contains(key), let provider = provider(for: accountID) else { continue }
             let boxID = box.id
-            let local = (try? context.fetch(FetchDescriptor<MailMessage>(
-                predicate: #Predicate { $0.accountID == accountID && $0.mailbox == boxID },
-                sortBy: [SortDescriptor(\.date)]))) ?? []
+            let inBox = #Predicate<MailMessage> { $0.accountID == accountID && $0.mailbox == boxID }
+            let count = (try? context.fetchCount(FetchDescriptor<MailMessage>(predicate: inBox))) ?? 0
+            var first = FetchDescriptor<MailMessage>(predicate: inBox, sortBy: [SortDescriptor(\.date)])
+            first.fetchLimit = 1
+            first.propertiesToFetch = Self.listProperties
+            let oldest = (try? context.fetch(first))?.first?.date
             do {
-                let remote = try await provider.messages(in: box.id, limit: pageSize, offset: local.count, before: local.first?.date)
+                let remote = try await provider.messages(in: box.id, limit: pageSize, offset: count, before: oldest)
                 let added = insert(remote, accountID: accountID)
                 if remote.count < pageSize || added == 0 { exhausted.insert(key) }
             } catch {
@@ -408,7 +445,7 @@ final class MailStore {
         guard let context, !remote.isEmpty else { return 0 }
         let uids = remote.map { "\(accountID.uuidString)|\($0.mailbox)|\($0.remoteID)" }
         let existing = Set(((try? context.fetch(FetchDescriptor<MailMessage>(predicate: #Predicate { uids.contains($0.uid) }))) ?? []).map(\.uid))
-        let roles = Dictionary((mailboxes[accountID] ?? []).map { ($0.id, $0.role) }, uniquingKeysWith: { a, _ in a })
+        let roles = Dictionary((mailboxes[accountID] ?? []).map { ($0.id, $0.messageRole) }, uniquingKeysWith: { a, _ in a })
         var added = 0
         for (r, uid) in zip(remote, uids) where !existing.contains(uid) {
             let m = MailMessage(uid: uid, accountID: accountID, remoteID: r.remoteID, mailbox: r.mailbox,
@@ -425,45 +462,78 @@ final class MailStore {
 
     /// Whether opening the e-mail has to download it: no stored text yet, or files that are not in memory.
     func needsDownload(_ m: MailMessage) -> Bool {
-        !m.hasBody || (m.hasAttachments && attachments[m.uid] == nil)
+        if !m.hasBody { return true }
+        guard attachments[m.uid] == nil else { return false }
+        // Also for pictures inside the text, which do not count as attachments.
+        return m.hasAttachments || m.htmlBody?.range(of: "cid:", options: .caseInsensitive) != nil
     }
 
     /// Quietly downloads e-mails that are likely to be opened next (small ones only; files come when opened).
     func prefetch(_ messages: [MailMessage]) async {
-        var loaded = false
+        var ready: [(MailMessage, Download)] = []
         for m in messages where m.isLive && !m.hasBody && !m.hasAttachments && !prefetching.contains(m.uid) {
-            prefetching.insert(m.uid)
-            await loadBody(m, quiet: true)
-            prefetching.remove(m.uid)
-            loaded = true
+            let uid = m.uid
+            prefetching.insert(uid)
+            if let got = await download(m, quiet: true) { ready.append((m, got)) }
+            prefetching.remove(uid)
         }
-        // One save for the whole batch, so the list updates once.
-        if loaded { try? context?.save() }
+        // Written and saved together, so the list updates once for the whole batch.
+        guard !ready.isEmpty else { return }
+        for (m, got) in ready { store(got, in: m, quiet: true) }
+        try? context?.save()
     }
 
     /// Downloads an e-mail. `quiet` (prefetch, background reading): files and headers are kept only when there are any,
     /// nothing is saved yet and errors are not shown, so open screens are not redrawn for it.
     func loadBody(_ m: MailMessage, quiet: Bool = false) async {
-        guard m.isLive, let provider = provider(for: m.accountID) else { return }
-        let accountID = m.accountID
+        guard let got = await download(m, quiet: quiet) else { return }
+        store(got, in: m, quiet: quiet)
+        if !quiet { try? context?.save() }
+    }
+
+    /// The e-mail from the server. Its files are written and its preview text is made off the main thread:
+    /// for a long HTML e-mail or a large file that takes long enough to stop a scrolling list.
+    private func download(_ m: MailMessage, quiet: Bool) async -> Download? {
+        guard m.isLive, let provider = provider(for: m.accountID) else { return nil }
+        let (accountID, uid, needsPreview) = (m.accountID, m.uid, m.preview.isEmpty)
         do {
-            var body = try await provider.body(of: m.remoteID, in: m.mailbox)
-            // A sync may have removed the e-mail while its body was loading.
-            guard m.isLive else { return }
-            // Unchanged text is not written again, so an open e-mail does not reload its page.
-            if m.plainBody != body.plain { m.plainBody = body.plain }
-            if m.htmlBody != body.html { m.htmlBody = body.html }
-            if let raw = body.raw { m.rawSource = raw }
-            if !body.attachments.isEmpty { m.hasAttachments = true }
-            if m.preview.isEmpty { m.preview = String(m.bodyText.collapsedWhitespace.prefix(220)) }
-            body.attachments = body.attachments.map { Self.writeTemporary($0, uid: m.uid) }
-            if !quiet || !body.attachments.isEmpty { attachments[m.uid] = body.attachments }
-            if !quiet || body.signature != nil || body.encrypted {
-                technical[m.uid] = MessageTechnical(headerText: body.headerText, signature: body.signature, encrypted: body.encrypted)
-            }
-            if !quiet { try? context?.save() }
+            let fetched = try await provider.body(of: m.remoteID, in: m.mailbox)
+            return await Task.detached(priority: .userInitiated) {
+                var body = fetched
+                body.attachments = body.attachments.map { Self.writeTemporary($0, uid: uid) }
+                let preview = needsPreview ? String(MailMessage.text(plain: body.plain, html: body.html).collapsedWhitespace.prefix(220)) : ""
+                let shown = PreparedMail.shownInText(body.html)
+                return Download(body: body, preview: preview,
+                                hasFiles: body.attachments.contains { !PreparedMail.isShown($0, in: shown) })
+            }.value
         } catch {
             if !quiet { errors[accountID] = error.localizedDescription }
+            return nil
+        }
+    }
+
+    private struct Download: Sendable {
+        var body: MessageBody
+        var preview: String
+        /// It has files besides the pictures its text shows.
+        var hasFiles: Bool
+    }
+
+    private func store(_ got: Download, in m: MailMessage, quiet: Bool) {
+        let (body, preview, hasFiles) = (got.body, got.preview, got.hasFiles)
+        // A sync may have removed the e-mail while its body was loading.
+        guard m.isLive else { return }
+        let uid = m.uid
+        // Unchanged text is not written again, so an open e-mail does not reload its page.
+        if m.plainBody != body.plain { m.plainBody = body.plain }
+        if m.htmlBody != body.html { m.htmlBody = body.html }
+        if let raw = body.raw { m.rawSource = raw }
+        // Pictures that are part of the text do not make it an e-mail with attachments.
+        if !body.attachments.isEmpty, m.hasAttachments != hasFiles { m.hasAttachments = hasFiles }
+        if m.preview.isEmpty, !preview.isEmpty { m.preview = preview }
+        if !quiet || !body.attachments.isEmpty { attachments[uid] = body.attachments }
+        if !quiet || body.signature != nil || body.encrypted {
+            technical[uid] = MessageTechnical(headerText: body.headerText, signature: body.signature, encrypted: body.encrypted)
         }
     }
 
@@ -483,7 +553,7 @@ final class MailStore {
         }
     }
 
-    private static func writeTemporary(_ attachment: MailAttachment, uid: String) -> MailAttachment {
+    private nonisolated static func writeTemporary(_ attachment: MailAttachment, uid: String) -> MailAttachment {
         var a = attachment
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("attachments", isDirectory: true)
@@ -727,12 +797,14 @@ final class MailStore {
     func send(_ message: OutgoingMessage, accountID: UUID) async throws {
         guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
         try await provider.send(message)
+        refreshSent(accountID: accountID)
     }
 
     /// Puts the copy of an e-mail that already went out into Sent (see `SentCopyError`).
     func saveSentCopy(_ message: OutgoingMessage, accountID: UUID) async throws {
         guard let provider = provider(for: accountID) else { throw MailError.missingCredentials }
         try await provider.saveSentCopy(message)
+        refreshSent(accountID: accountID)
     }
 
     /// Account and Message-ID of the drafts being uploaded right now.

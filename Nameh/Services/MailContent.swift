@@ -21,6 +21,16 @@ struct MailContent {
         main = Self.joined(body) ?? text.trimmed
     }
 
+    @MainActor private static var last: (text: String, content: MailContent)?
+
+    /// The same text is asked for on every redraw of an open e-mail; finding quotes and signatures takes many searches.
+    @MainActor static func cached(_ text: String) -> MailContent {
+        if let last, last.text == text { return last.content }
+        let content = MailContent(text)
+        last = (text, content)
+        return content
+    }
+
     var hasExtras: Bool { signature != nil || quoted != nil }
     var full: String { [main, signature, quoted].compactMap { $0 }.joined(separator: "\n\n") }
 

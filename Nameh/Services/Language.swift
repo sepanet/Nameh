@@ -255,15 +255,12 @@ enum HTMLComposer {
         "weitergeleitete nachricht", "message transféré", "mensaje reenviado", "from:", "von:", "de:", "sent:", "gesendet:",
         "envoyé :", "enviado:", "-----",
     ]
-    private static var citeCache: (key: Int, value: String)?
 
     /// Ticket systems and notification mails put the real message in a `<blockquote type="cite">` right after
     /// "Information:" or similar. A quote that no "… wrote:" line introduces is content, not history:
     /// it is relabelled so hiding earlier messages leaves it visible.
     static func revealStandaloneCites(_ html: String) -> String {
         guard html.range(of: "cite", options: .caseInsensitive) != nil else { return html }
-        let key = html.hashValue
-        if let cached = citeCache, cached.key == key { return cached.value }
         guard let tagPattern = try? NSRegularExpression(
             pattern: #"<blockquote\b[^>]*\btype\s*=\s*["']?cite["']?[^>]*>"#, options: [.caseInsensitive]),
               let typePattern = try? NSRegularExpression(pattern: #"\btype\s*=\s*["']?cite["']?"#, options: [.caseInsensitive]),
@@ -290,7 +287,6 @@ enum HTMLComposer {
                                                                  withTemplate: "data-cite=\"content\"")
             if let r = Range(match.range, in: result) { result.replaceSubrange(r, with: relabelled) }
         }
-        citeCache = (key, result)
         return result
     }
 
@@ -300,9 +296,9 @@ enum HTMLComposer {
         return base * r.textScale
     }
 
-    static func document(_ html: String, reading r: ReadingSettings, theme: Theme, dominantRTL: Bool,
-                         hideQuoted: Bool = false) -> String {
-        let size = baseSize(r)
+    /// `size`: from `baseSize`, which has to be asked on the main thread. `layout`: see `HTMLMessageView.fitScript`.
+    static func document(_ html: String, reading r: ReadingSettings, theme: Theme, size: CGFloat, dominantRTL: Bool,
+                         hideQuoted: Bool = false, layout: String) -> String {
         let fontFaces = ReadingFont.allCases.compactMap { font -> String? in
             guard let file = font.fileName else { return nil }
             let family = font.cssFamily.components(separatedBy: ",").first ?? ""
@@ -319,7 +315,7 @@ enum HTMLComposer {
 
         return """
         <!doctype html>
-        <html dir="auto">
+        <html dir="auto" data-nameh="\(layout)">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">

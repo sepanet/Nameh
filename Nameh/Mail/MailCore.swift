@@ -232,6 +232,12 @@ struct RemoteMailbox: Identifiable, Hashable, Sendable {
     var delimiter: String? = nil
     /// True when the server itself marked the role (IMAP SPECIAL-USE, Gmail/Graph system folders).
     var roleFromServer = false
+    /// A second folder for sent mail besides the account's "Sent" (many Linux servers have "Sent" and "Sent Messages",
+    /// and mail programs differ in which one they use). It stays an ordinary folder, and Sent shows its e-mails too.
+    var alsoSent = false
+
+    /// The role its e-mails are stored with.
+    var messageRole: MailboxRole { alsoSent ? .sent : role }
 
     var path: [String] {
         let sep = delimiter ?? "/"
@@ -252,7 +258,12 @@ struct RemoteMailbox: Identifiable, Hashable, Sendable {
             return (x.roleFromServer ? 0 : 1, x.depth, x.name.count) < (y.roleFromServer ? 0 : 1, y.depth, y.name.count)
         }
         for i in ranked where result[i].role != .other {
-            if keeper[result[i].role] == nil { keeper[result[i].role] = i } else { result[i].role = .other }
+            if keeper[result[i].role] == nil {
+                keeper[result[i].role] = i
+            } else {
+                result[i].alsoSent = result[i].role == .sent
+                result[i].role = .other
+            }
         }
         // Rank of each top-level folder: its role order, plain folders after the special ones.
         var rootRank: [String: Int] = [:]

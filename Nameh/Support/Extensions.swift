@@ -71,6 +71,16 @@ extension String {
     /// Wraps the string in Unicode LTR isolates so e-mail addresses never get scrambled inside RTL text.
     var isolatedLTR: String { "\u{2066}" + self + "\u{2069}" }
 
+    /// Without the invisible characters that force a direction (pasted from other apps): the text decides by itself.
+    var withoutDirectionMarks: String {
+        guard unicodeScalars.contains(where: { Self.isDirectionControl($0) }) else { return self }
+        return String(String.UnicodeScalarView(unicodeScalars.filter { !Self.isDirectionControl($0) }))
+    }
+
+    private static func isDirectionControl(_ s: Unicode.Scalar) -> Bool {
+        (0x202A...0x202E).contains(s.value) || (0x2066...0x2069).contains(s.value)
+    }
+
     var dominantLanguageCode: String? {
         let sample = String(prefix(3000))
         // Persian and Arabic share a script and the system recognizer often confuses them,
