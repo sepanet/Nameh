@@ -50,11 +50,14 @@ struct PreparedMail: Sendable {
         let source = stored ?? ""
         let found = references(source)
         // Pictures attached inside the e-mail (cid:) become data: URLs so the web view can show them.
+        // Longer names first: "cid:image1" is also the beginning of "cid:image10".
         var html = source
-        for (written, id) in found {
+        var placed = Set<String>()
+        for (written, id) in found.sorted(by: { $0.written.count > $1.written.count }) {
             guard let a = files.first(where: { $0.contentID?.lowercased() == id }), a.data.count < 8_000_000 else { continue }
             let mime = a.mimeType.hasPrefix("image/") ? a.mimeType : "image/png"
             html = html.replacingOccurrences(of: written, with: "data:\(mime);base64,\(a.data.base64EncodedString())")
+            placed.insert(id)
         }
         html = HTMLComposer.revealStandaloneCites(html)
         func has(_ pattern: String) -> Bool { source.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
@@ -65,7 +68,7 @@ struct PreparedMail: Sendable {
             remoteImages: has(#"<img[^>]+src\s*=\s*["']?https?:"#) || has(#"url\(\s*["']?https?:"#) || has(#"background\s*=\s*["']?https?:"#),
             pictures: has(#"<img[^>]+src\s*=\s*["']?(https?:|cid:|data:image)"#),
             isRTL: plain.isRTL, language: plain.dominantLanguageCode,
-            shownInText: Set(found.map(\.id)), invitation: Invitation.find(in: files))
+            shownInText: placed, invitation: Invitation.find(in: files))
     }
 }
 
