@@ -37,15 +37,15 @@ jobs:
           echo "version $old -> $now"
           if [ -n "$now" ] && [ "$now" != "$old" ]; then echo "release=true" >> "$GITHUB_OUTPUT"; else echo "release=false" >> "$GITHUB_OUTPUT"; fi
 
-  # One build for iPhone/iPad and one for the Mac (Mac Catalyst), one after the other
-  # (both sign with the same account; a failing Mac upload never stops the iPhone one).
+  # One build for iPhone/iPad and one for the Mac (Mac Catalyst), at the same time (they used to run one after the
+  # other; Apple's signing service copes, and each keeps retrying a short 401). A failing Mac upload never stops the
+  # iPhone one.
   upload:
     needs: check
     if: needs.check.outputs.release == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     strategy:
-      max-parallel: 1
       fail-fast: false
       matrix:
         include:
