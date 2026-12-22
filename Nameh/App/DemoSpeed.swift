@@ -35,7 +35,8 @@ enum DemoSamples {
                                 messageIDHeader: "<many\(i)@example.org>")
             m.hasAttachments = (i % 7 == 0 && fixed == nil) || fixed?.name == "inline-picture"
             m.plainBody = nil
-            m.htmlBody = fixed?.html ?? newsletter(i, width: 600)
+            // The last special one is not downloaded yet: its text and its picture come when it is opened.
+            m.htmlBody = fixed?.name == "inline-picture" ? nil : fixed?.html ?? newsletter(i, width: 600)
             context.insert(m)
             if i % 500 == 499 { try? context.save() }
         }

@@ -89,6 +89,8 @@ final class MailStore {
     @ObservationIgnored private var providers: [UUID: any MailProvider] = [:]
     @ObservationIgnored private var pendingTags: Set<String> = []
     @ObservationIgnored private var prefetching: Set<String> = []
+    /// Downloads under way, by e-mail.
+    @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
 
     // MARK: Undo
     /// The bar at the bottom of the screen ("Deleted · Undo", "Sending… · Undo").
@@ -460,6 +462,9 @@ final class MailStore {
         return added
     }
 
+    /// An e-mail is being downloaded right now.
+    var isDownloading: Bool { !loading.isEmpty }
+
     /// Whether opening the e-mail has to download it: no stored text yet, or files that are not in memory.
     func needsDownload(_ m: MailMessage) -> Bool {
         if !m.hasBody { return true }
@@ -485,21 +490,28 @@ final class MailStore {
 
     /// Downloads an e-mail. `quiet` (prefetch, background reading): files and headers are kept only when there are any,
     /// nothing is saved yet and errors are not shown, so open screens are not redrawn for it.
+    /// The download goes on when the caller is cancelled: on the iPhone the page's own task is cancelled while the page
+    /// slides in and does not start again, which left e-mails without their text or pictures.
     func loadBody(_ m: MailMessage, quiet: Bool = false) async {
-        #if NAMEH_DEMO
-        let name = m.remoteID
-        #endif
-        guard let got = await download(m, quiet: quiet) else {
-            #if NAMEH_DEMO
-            print("DEMO download \(name): nothing (cancelled: \(Task.isCancelled)) \(errors)")
-            #endif
-            return
+        guard m.isLive else { return }
+        let uid = m.uid
+        if let running = loading[uid] {
+            await running.value
+            // A quiet download keeps less; it is enough when it brought the text and the files.
+            if quiet || attachments[uid] != nil { return }
         }
-        store(got, in: m, quiet: quiet)
-        #if NAMEH_DEMO
-        print("DEMO download \(name): \(got.body.attachments.count) files, kept \(attachments[m.uid]?.count ?? -1)")
-        #endif
-        if !quiet { try? context?.save() }
+        let task = Task {
+            if let got = await download(m, quiet: quiet) {
+                store(got, in: m, quiet: quiet)
+                if !quiet { try? context?.save() }
+                #if NAMEH_DEMO
+                print("DEMO download \(uid.suffix(6)): \(got.body.attachments.count) files")
+                #endif
+            }
+            loading[uid] = nil
+        }
+        loading[uid] = task
+        await task.value
     }
 
     /// The e-mail from the server. Its files are written and its preview text is made off the main thread:
@@ -517,6 +529,8 @@ final class MailStore {
                 return Download(body: body, preview: preview,
                                 hasFiles: body.attachments.contains { !PreparedMail.isShown($0, in: shown) })
             }.value
+        } catch is CancellationError {
+            return nil
         } catch {
             if !quiet { errors[accountID] = error.localizedDescription }
             return nil

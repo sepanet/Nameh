@@ -60,6 +60,8 @@ struct MessageDetailView: View {
     @State private var standardView = false
     /// The layout of this e-mail was changed to fit the screen.
     @State private var reflowed = false
+    /// The e-mail opened last, in the main window and in each e-mail window.
+    @MainActor private static var latest: [String: String] = [:]
     /// The e-mail's text, worked out off the main thread.
     @State private var page: PreparedMail?
 
@@ -265,29 +267,38 @@ struct MessageDetailView: View {
         .toolbar(sizeClass == .compact && !settings.data.tabBarInMessage ? .hidden : .automatic, for: .tabBar)
         .task(id: message.uid) {
             // Marked as read once the opening animation is over, so the list does not change in the middle of it.
-            let opened = message
+            let (opened, uid) = (message, message.uid)
+            Self.latest[scope] = uid
             Task {
                 try? await Task.sleep(for: .milliseconds(400))
-                mail.setRead(opened, true)
+                if opened.isLive { mail.setRead(opened, true) }
             }
-            // A stored text without files is shown as it is: no new download each time the app was restarted.
-            #if NAMEH_DEMO
-            print("DEMO opened \(message.remoteID): download \(mail.needsDownload(message)), files \(mail.attachments[message.uid]?.count ?? -1)")
-            #endif
-            if mail.needsDownload(message) { await mail.loadBody(message) }
-            // The previous and next e-mails are fetched quietly, so stepping through the list is instant.
-            let near = [neighbor(1), neighbor(-1)].compactMap { $0 }
-            await mail.prefetch(near)
-            for m in near where m.isLive && m.hasBody {
-                await PreparedMails.prepare(m, html: m.htmlBody, files: mail.attachments[m.uid])
+            // In a task of its own: on the iPhone this one is cancelled while the page slides in.
+            Task {
+                // A stored text without files is shown as it is: no new download each time the app was restarted.
+                if mail.needsDownload(opened) {
+                    // Going quickly through the list: only the e-mail one stops at is fetched, not all on the way.
+                    if mail.isDownloading {
+                        try? await Task.sleep(for: .milliseconds(150))
+                        guard Self.latest[scope] == uid else { return }
+                    }
+                    await mail.loadBody(opened)
+                }
+                // The previous and next e-mails are fetched quietly, so stepping through the list is instant.
+                // Not when another e-mail was opened in the meantime, or this one was deleted.
+                guard Self.latest[scope] == uid, opened.isLive else { return }
+                let near = [neighbor(1), neighbor(-1)].compactMap { $0 }
+                await mail.prefetch(near)
+                for m in near where m.isLive && m.hasBody {
+                    await PreparedMails.prepare(m, html: m.htmlBody, files: mail.attachments[m.uid])
+                }
             }
         }
-        .task(id: preparedKey) {
-            let made = await PreparedMails.prepare(message, html: storedHTML, files: mail.attachments[message.uid])
-            if let made, !Task.isCancelled { page = made }
-            #if NAMEH_DEMO
-            print("DEMO page \(message.remoteID): files \(mail.attachments[message.uid]?.count ?? -1), in the text \(made?.shownInText.count ?? -1), cancelled \(Task.isCancelled)")
-            #endif
+        // Not a task of the view: that one can be cancelled while the page slides in, and the text would never appear.
+        .onChange(of: preparedKey, initial: true) {
+            Task {
+                if let made = await PreparedMails.prepare(message, html: storedHTML, files: mail.attachments[message.uid]) { page = made }
+            }
         }
         .composer(item: $composing)
         .sheet(isPresented: $showMove) { carried(MoveToFolderSheet(messages: [message]) { go(to: moveTarget) }) }
