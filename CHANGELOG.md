@@ -1,5 +1,19 @@
 # Changelog
 
+## 18.0
+- Mail: a double tap on Mail (Mac: a double click) goes through all inboxes, each account that is shown, and the new view Recent e-mails. It no longer opens the folders; the menu button does. The chosen view stays after the app was closed, and small beside the folder's name stands whose list it is.
+- Recent e-mails (new): everything from today and, from the last ten days, what is still unread, flagged or tagged. How many days and which conditions count is set in Settings › Mail list › Recent e-mails (also attachments, notes and which accounts).
+- Unsubscribe: beside the sender when an e-mail offers it. Nameh asks the sender's server, sends the e-mail the list expects, or opens the sender's page, and always asks first.
+- E-mail view: the page behind the subject is tinted and the e-mail lies on it as a white card. The reading styles (Comfortable, Focus, Large print …) change in place instead of loading the e-mail again. Messages on the iPhone appear above the buttons at the bottom.
+- Translation: the e-mail itself is translated first and shown while the earlier messages follow; several parts are asked for at the same time, with an AI, Azure and the other services.
+- Reports: Point in time is a switch in each of the three entry views (Simple, Medium, Detailed); it removes the duration. Points are not counted as time; the statistics show how often and at what time.
+- Calendar: the first day of the week can be chosen (Settings › Calendar and, on iPhone and iPad, the menu of the calendar). Automatic follows the language: Saturday in Persian.
+- Language: after choosing another language every text of the app follows at once, without a restart (menus and questions that come from the system itself follow at the next start). The screens in the language before are closed for good; until now they could stay open under the new ones and also react to commands, and the tour's ring could stand around the wrong button.
+- Read aloud: Azure works with the region in any spelling ("West Europe" made the app stop before) and says what is wrong with a key or region; the free Edge voice connects the way Microsoft expects now, and sentences without sound are skipped.
+- Durations, percentages and file sizes are written in the language of the app (Persian: words instead of "h" and "m").
+- The tour shows how to switch inboxes, that every item has a menu (hold it, or right-click on the Mac), and the ways to enter a report; Help describes everything new.
+- Removed: Point in time as an entry view of its own, and the folders opening after a double tap on Mail.
+
 ## 17.2
 - Speed: the mail list scrolls much more smoothly, also in folders with thousands of e-mails and while new mail arrives, and an e-mail opens much faster. Its text is worked out in the background, and the e-mails before and after it are made ready in advance.
 - iCloud: changes from your other devices are fetched every three minutes, in the background. Before, each fetch started the next one about two seconds later, which made the app stop for a moment again and again.
