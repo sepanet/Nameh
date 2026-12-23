@@ -1,0 +1,263 @@
+2026-12-23 04:12:37.081 Nameh[13739:40123] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-23 04:13:37.970 Nameh[13739:40123] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-23 04:13:46.194 Nameh[13739:40123] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+DEMO safe area top 0.0
+DEMO window top 0.0
+DEMO dblclick recogniser on UpdateCoalescingCollectionView
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO step 01-mail
+DEMO alive at 01-mail: MailRootView 1, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO download NBOX|1: 1 files
+DEMO step 02-message
+DEMO alive at 02-message: MailRootView 1, RootView 1
+DEMO step 03-details
+DEMO alive at 03-details: MailRootView 1, RootView 1
+DEMO selected: Your invoice for December
+DEMO step 03b-details-second
+DEMO alive at 03b-details-second: MailRootView 1, RootView 1
+DEMO step 03c-technical
+DEMO alive at 03c-technical: MailRootView 1, RootView 1
+DEMO step 03d-technical-after-sync
+DEMO alive at 03d-technical-after-sync: MailRootView 1, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO selected: Your invoice for December
+DEMO step 03e-technical-headers
+DEMO alive at 03e-technical-headers: MailRootView 1, RootView 1
+DEMO technical details: no crash
+DEMO step 04-scrolled
+DEMO alive at 04-scrolled: MailRootView 1, RootView 1
+DEMO dblclick touch type 3 taps 1 at 339,1869 t 565.461
+DEMO selected: Quarterly numbers
+DEMO single click: made, no new window
+DEMO step 04b-click
+DEMO alive at 04b-click: MailRootView 1, RootView 1
+DEMO dblclick touch type 3 taps 1 at 339,1869 t 572.565
+DEMO dblclick touch type 3 taps 2 at 339,1869 t 572.714
+DEMO dblclick open, row found: true
+DEMO dblclick recogniser fired
+DEMO safe area top 0.0
+DEMO safe area top 41.0
+DEMO message window max size before (920.0, 861.0)
+DEMO window top 41.0
+DEMO safe area top 107.0
+DEMO window top 107.0
+DEMO double click: made, a window opened
+DEMO message window max size (1.7976931348623157e+308, 1.7976931348623157e+308) frame (1050.0, 31.0, 860.0, 780.0)
+DEMO step 04c-double-click
+DEMO alive at 04c-double-click: MailRootView 1, RootView 1
+DEMO message window widen 860.0 -> 1110.0 OK
+DEMO safe area top 0.0
+DEMO safe area top 41.0
+DEMO message window max size before (920.0, 861.0)
+DEMO window top 41.0
+DEMO safe area top 107.0
+DEMO window top 107.0
+DEMO message window max size (1.7976931348623157e+308, 1.7976931348623157e+308) frame (1050.0, 31.0, 860.0, 780.0)
+DEMO step 05-window
+DEMO alive at 05-window: MailRootView 1, RootView 1
+DEMO message window widen 860.0 -> 1110.0 OK
+DEMO step 05b-window-flagged
+DEMO alive at 05b-window-flagged: MailRootView 1, RootView 1
+DEMO step 05c-window-technical
+DEMO alive at 05c-window-technical: MailRootView 1, RootView 1
+DEMO technical details in the e-mail window: no crash
+DEMO step 06-calendar
+DEMO alive at 06-calendar: MailRootView 1, RootView 1
+DEMO step 07-tasks
+DEMO alive at 07-tasks: MailRootView 1, RootView 1
+DEMO notes: list
+DEMO step 08-notes
+DEMO alive at 08-notes: MailRootView 1, RootView 1
+Charts: Falling back to a fixed dimension size for a mark. Consider adding unit to the data or specifying an exact dimension size.
+Charts: Custom UnitPoint values are not supported in AxisValueLabel's anchor property. Please use leading, topLeading, center, etc.
+DEMO step 09-reports
+DEMO alive at 09-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 10-assistant
+DEMO alive at 10-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 11-settings
+DEMO alive at 11-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 11b-rail-settings
+DEMO alive at 11b-rail-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Quarterly numbers
+DEMO step 12-mail
+DEMO alive at 12-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 13-rail-right
+DEMO alive at 13-rail-right: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 13b-search
+DEMO alive at 13b-search: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Quarterly numbers
+DEMO window top 41.0
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 13c-mail-fa
+DEMO alive at 13c-mail-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 13d-reports-fa
+DEMO alive at 13d-reports-fa: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 132026-12-23 04:18:12.588 Nameh[13739:40123] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+e-mail-fa-graphite
+DEMO alive at 13e-mail-fa-graphite: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Agenda for Monday's planning meeting
+DEMO window top 41.0
+DEMO step 14-terms
+DEMO alive at 14-terms: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 14b-icloud
+DEMO alive at 14b-icloud: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 15-account
+DEMO alive at 15-account: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 16-tour-start
+DEMO alive at 16-tour-start: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 17-tour-mail
+DEMO alive at 17-tour-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 17b-tour-reports
+DEMO alive at 17b-tour-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 18-tour-assistant
+DEMO alive at 18-tour-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 19-tour-settings
+DEMO alive at 19-tour-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 19a-tour-menus
+DEMO alive at 19a-tour-menus: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Agenda for Monday's planning meeting
+DEMO window top 41.0
+DEMO step 19b-tour-mail-fa
+DEMO alive at 19b-tour-mail-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 19c-terms-fa
+DEMO alive at 19c-terms-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 19d-icloud-fa
+DEMO alive at 19d-icloud-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Agenda for Monday's planning meeting
+DEMO window top 41.0
+DEMO step 20-ai-setup
+DEMO alive at 20-ai-setup: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 21-ai-guide
+DEMO alive at 21-ai-guide: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 22-help
+DEMO alive at 22-help: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 23-icloud
+DEMO alive at 23-icloud: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 24-backup
+DEMO alive at 24-backup: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 25-language-dates
+DEMO alive at 25-language-dates: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 26-mail-rose
+DEMO alive at 26-mail-rose: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 27-mail-orchid
+DEMO alive at 27-mail-orchid: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 28-outbox-row
+DEMO alive at 28-outbox-row: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 29-outbox
+DEMO alive at 29-outbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 30-contacts
+DEMO alive at 30-contacts: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 31-settings-contacts
+DEMO alive at 31-settings-contacts: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 32-settings-notes
+DEMO alive at 32-settings-notes: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO step 33a-notes
+DEMO alive at 33a-notes: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO notes: list
+DEMO notes: list
+DEMO notes round 1: opened, back: ok
+DEMO notes: note open
+DEMO step 33b-note-open
+DEMO alive at 33b-note-open: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO notes: list
+DEMO notes round 2: opened, back: ok
+DEMO notes: note open
+DEMO notes: list
+DEMO notes: list
+DEMO notes round 3: opened, back: ok
+DEMO step 33c-notes-after
+DEMO alive at 33c-notes-after: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 34-help-notes
+DEMO alive at 34-help-notes: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 35-settings-calendar
+DEMO alive at 35-settings-calendar: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 36-mail-favourites
+DEMO alive at 36-mail-favourites: MailRootView 2, ReportsScre2026-12-23 04:19:09.389 Nameh[13739:40123] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+en 0, RootView 1
+DEMO inbox stops: 4
+DEMO step 37a-inbox
+DEMO alive at 37a-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox a: Optional(Nameh.MailboxSelection.allInboxes)
+DEMO step 37b-inbox
+DEMO alive at 37b-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox b: Optional(Nameh.MailboxSelection.mailbox(account: 6D3C1F00-0000-4000-8000-00000000DE70, id: "INBOX", role: Nameh.MailboxRole.inbox))
+DEMO step 37c-inbox
+DEMO alive at 37c-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox c: Optional(Nameh.MailboxSelection.mailbox(account: 734CA8E5-E4A7-4AD0-B4CA-A41E7072D2CB, id: "INBOX", role: Nameh.MailboxRole.inbox))
+DEMO step 37d-inbox
+DEMO alive at 37d-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox d: Optional(Nameh.MailboxSelection.recent)
+DEMO selected: Agenda for Monday's planning meeting
+DEMO download NBOX|1: 1 files
+DEMO step 37e-reader
+DEMO alive at 37e-reader: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 37f-reading-style
+DEMO alive at 37f-reading-style: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: -
+DEMO on screen before: UIHostingController<Modified y=0
+DEMO new entry sheet: true
+DEMO on screen after: UIHostingController<Modified y=0 > PresentationHostingControlle y=0
+DEMO step 38-entry-simple
+DEMO alive at 38-entry-simple: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-simple-point
+DEMO alive at 38-entry-simple-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-medium
+DEMO alive at 38-entry-medium: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-medium-point
+DEMO alive at 38-entry-medium-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-detailed
+DEMO alive at 38-entry-detailed: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-detailed-point
+DEMO alive at 38-entry-detailed-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO new entry sheet: false
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO language fa: فهرست ایمیل‌ها | همهٔ صندوق‌های ورودی | ساده | en_US, week starts on 7, ۲ ساعت،‏ ۳۰ دقیقه, ۱۲۰ kB, ۴۲٪
+DEMO step 39-fa-mail
+DEMO alive at 39-fa-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 39-fa-calendar
+DEMO alive at 39-fa-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 39-fa-reports
+DEMO alive at 39-fa-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 39-fa-settings
+DEMO alive at 39-fa-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO language de: E-Mail-Liste | Alle Eingänge | Einfach | en_US, week starts on 2, 2h 30min, 120 kB, 42 %
+DEMO step 39-de-mail
+DEMO alive at 39-de-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 39-de-calendar
+DEMO alive at 39-de-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 39-de-reports
+DEMO alive at 39-de-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 39-de-settings
+DEMO alive at 39-de-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO language system: Mail list | All Inboxes | Simple | en_US, week starts on 1, 2h 30m, 120 kB, 42%
+DEMO step 39-system-mail
+DEMO alive at 39-system-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 39-system-calendar
+DEMO alive at 39-system-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 39-system-reports
+DEMO alive at 39-system-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 39-system-settings
+DEMO alive at 39-system-settings: MailRootView 1, ReportsScreen 0, RootView 1
