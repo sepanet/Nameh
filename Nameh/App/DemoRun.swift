@@ -689,6 +689,9 @@ struct DemoMailProvider: MailProvider {
         To: me@example.com, team@example.org
         Subject: \(DemoRun.subjects[i])
         Message-ID: <demo\(i)@example.org>
+        List-Unsubscribe: <mailto:leave@example.org?subject=unsubscribe>,
+         <https://example.org/unsubscribe?id=\(i)>
+        List-Unsubscribe-Post: List-Unsubscribe=One-Click
         Content-Type: text/plain; charset=utf-8
         """
     }

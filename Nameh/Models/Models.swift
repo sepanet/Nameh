@@ -145,6 +145,8 @@ final class MailMessage {
     /// The HTML e-mail translated in its own layout (same language as `translatedText`).
     var translatedHTML: String? = nil
     var aiSummary: String?
+    /// How to leave the mailing list, from the headers (see `Unsubscribe`). Empty: no list. nil: the headers are not known.
+    var unsubscribe: String? = nil
     /// Tags as the server stores them (keywords, label or category names).
     var tags: [String] = []
     @Relationship(deleteRule: .cascade, inverse: \MailComment.message) var comments: [MailComment] = []

@@ -157,6 +157,8 @@ extension RemoteMailbox {
 
 struct ToastModifier: ViewModifier {
     @Binding var message: String?
+    /// How far above the bottom: more than the height of the buttons there.
+    var bottom: CGFloat = 24
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
@@ -166,7 +168,9 @@ struct ToastModifier: ViewModifier {
                     .font(.callout.weight(.medium))
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, 24)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, bottom)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: message) {
                         try? await Task.sleep(for: .seconds(2.5))
@@ -179,7 +183,9 @@ struct ToastModifier: ViewModifier {
 }
 
 extension View {
-    func toast(_ message: Binding<String?>) -> some View { modifier(ToastModifier(message: message)) }
+    func toast(_ message: Binding<String?>, bottom: CGFloat = 24) -> some View {
+        modifier(ToastModifier(message: message, bottom: bottom))
+    }
 }
 
 // MARK: - Tags

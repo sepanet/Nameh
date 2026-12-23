@@ -16,6 +16,8 @@ struct PreparedMail: Sendable {
     /// Content-IDs of the pictures the text shows. These parts belong to the text and are not listed as files.
     let shownInText: Set<String>
     let invitation: Invitation?
+    /// The "Unsubscribe" link of its text, if it has one.
+    let unsubscribe: URL?
 
     /// The files of the e-mail without the pictures its text shows.
     func files(_ all: [MailAttachment]) -> [MailAttachment] {
@@ -68,7 +70,7 @@ struct PreparedMail: Sendable {
             remoteImages: has(#"<img[^>]+src\s*=\s*["']?https?:"#) || has(#"url\(\s*["']?https?:"#) || has(#"background\s*=\s*["']?https?:"#),
             pictures: has(#"<img[^>]+src\s*=\s*["']?(https?:|cid:|data:image)"#),
             isRTL: plain.isRTL, language: plain.dominantLanguageCode,
-            shownInText: placed, invitation: Invitation.find(in: files))
+            shownInText: placed, invitation: Invitation.find(in: files), unsubscribe: Unsubscribe.link(in: source))
     }
 }
 

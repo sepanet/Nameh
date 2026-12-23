@@ -56,6 +56,9 @@ struct MessageDetailView: View {
     /// The AI may not read this account's e-mails: show a short note with a link to its settings.
     @State private var aiBlocked = false
     @State private var toast: String?
+    @State private var askUnsubscribe = false
+    /// E-mails whose list was left just now.
+    @State private var unsubscribed: Set<String> = []
     @State private var composing: ComposeContext?
     @State private var showComments = false
     @State private var showDetails = false
@@ -201,7 +204,11 @@ struct MessageDetailView: View {
                 PullToCloseMarker(space: "detailScroll", enabled: settings.data.pullDownToClose && !Platform.isMac) { onClose() }
                 if Platform.isMac, let inbox = restoreTarget { restoreBanner(inbox) }
                 if Platform.isMac {
+                    // The header in the same tint as behind the subject on the iPhone, from edge to edge.
                     macHeader
+                        .padding(.horizontal, 32).padding(.top, 16)
+                        .background(theme.readerPage)
+                        .padding(.horizontal, -32).padding(.top, -12)
                     messageParts
                 } else {
                     // Like Gmail: the subject above, the e-mail itself in a rounded card with a thin margin.
@@ -254,7 +261,8 @@ struct MessageDetailView: View {
                 DraggableDock(storageKey: "messageDock") { floatingBar }
             }
         }
-        .background(theme.readingBackground.ignoresSafeArea())
+        // Behind the subject and around the card a little different from the card itself.
+        .background((Platform.isMac ? theme.readingBackground : theme.readerPage).ignoresSafeArea())
         .foregroundStyle(theme.text)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -302,6 +310,8 @@ struct MessageDetailView: View {
                 // The previous and next e-mails are fetched quietly, so stepping through the list is instant.
                 // Not when another e-mail was opened in the meantime, or this one was deleted.
                 guard Self.latest[scope] == uid, opened.isLive else { return }
+                await mail.loadUnsubscribe(opened)
+                guard opened.isLive else { return }
                 let near = [neighbor(1), neighbor(-1)].compactMap { $0 }
                 await mail.prefetch(near)
                 for m in near where m.isLive && m.hasBody {
@@ -345,7 +355,7 @@ struct MessageDetailView: View {
                 errorText = error.localizedDescription
             }
         }
-        .toast($toast)
+        .toast($toast, bottom: Platform.isMac ? 24 : barHeight + 20)
         #if NAMEH_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoRun.expandDetails)) { _ in showDetails = true }
         .onReceive(NotificationCenter.default.publisher(for: DemoRun.showTechnical)) { note in
@@ -406,10 +416,13 @@ struct MessageDetailView: View {
                             .textSelection(.enabled)
                     }
                     Spacer()
-                    Text(settings.format(message.date, date: .abbreviated, time: .shortened))
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryText)
-                        .multilineTextAlignment(.trailing)
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text(settings.format(message.date, date: .abbreviated, time: .shortened))
+                            .font(.footnote)
+                            .foregroundStyle(theme.secondaryText)
+                            .multilineTextAlignment(.trailing)
+                        unsubscribeLink
+                    }
                 }
 
                 HStack(alignment: .top, spacing: 8) {
@@ -443,6 +456,76 @@ struct MessageDetailView: View {
             .environment(settings)
             .environment(calendar)
             .environment(lookup)
+    }
+
+    // MARK: Unsubscribe
+
+    /// The way out of the sender's list, when the e-mail offers one. Not in Junk: an answer only tells a stranger that
+    /// the address is read.
+    private var unsubscribe: Unsubscribe? {
+        guard !message.isOutgoing, message.mailboxRole != MailboxRole.junk.rawValue else { return nil }
+        if let stored = message.unsubscribe, let list = Unsubscribe(stored: stored) { return list }
+        return ready?.unsubscribe.map { Unsubscribe(way: .page($0), page: $0) }
+    }
+
+    @ViewBuilder
+    private var unsubscribeLink: some View {
+        if let list = unsubscribe {
+            if unsubscribed.contains(message.uid) {
+                Label("Unsubscribed", systemImage: "checkmark")
+                    .font(.footnote).foregroundStyle(theme.secondaryText)
+            } else {
+                Button { askUnsubscribe = true } label: {
+                    Text("Unsubscribe").font(.footnote.weight(.medium)).foregroundStyle(theme.accent)
+                }
+                .buttonStyle(.plain)
+                .lineLimit(1)
+                .fixedSize()
+                .confirmationDialog(Text("Unsubscribe from “\(message.senderDisplay)”?"), isPresented: $askUnsubscribe,
+                                    titleVisibility: .visible) {
+                    Button("Unsubscribe") { leaveList(list) }
+                } message: {
+                    switch list.way {
+                    case .oneClick: Text("Nameh asks the sender's server (\(list.target)) to take you off the list.")
+                    case .mail: Text("Nameh sends a short e-mail to \(list.target) from this account.")
+                    case .page: Text("The sender's page (\(list.target)) opens in the browser. Finish there.")
+                    }
+                }
+            }
+        }
+    }
+
+    private func leaveList(_ list: Unsubscribe) {
+        let (uid, accountID) = (message.uid, message.accountID)
+        func open(_ page: URL?) {
+            guard let page else { toast = String(localized: "The sender did not accept the request."); return }
+            UIApplication.shared.open(page)
+        }
+        switch list.way {
+        case .page(let page): open(page)
+        case .oneClick(let url):
+            Task {
+                if await Unsubscribe.post(to: url) {
+                    unsubscribed.insert(uid)
+                    toast = String(localized: "You are off the list. It can take a few days until no more e-mails come.")
+                } else {
+                    // Some servers only have the page.
+                    open(list.page)
+                }
+            }
+        case .mail(let to, let subject, let body):
+            guard let account = mail.accounts().first(where: { $0.id == accountID }) else { return }
+            let out = OutgoingMessage(from: account.email, fromName: account.displayName, to: [to], subject: subject, body: body)
+            Task {
+                do {
+                    try await mail.send(out, accountID: accountID)
+                    unsubscribed.insert(uid)
+                    toast = String(localized: "You are off the list. It can take a few days until no more e-mails come.")
+                } catch {
+                    errorText = error.localizedDescription
+                }
+            }
+        }
     }
 
     /// Signature state and the button for the technical details, small and out of the way.
@@ -710,6 +793,8 @@ struct MessageDetailView: View {
         .background(theme.secondaryText.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    private var barHeight: CGFloat { settings.data.detailStyle == .both ? 54 : 50 }
+
     private var bottomBar: some View {
         HStack(spacing: 0) {
             if [MailboxRole.trash.rawValue, MailboxRole.junk.rawValue].contains(message.mailboxRole),
@@ -733,7 +818,7 @@ struct MessageDetailView: View {
         .labelStyle(.detailStacked)
         .font(.title3)
         .tint(theme.accent)
-        .frame(height: settings.data.detailStyle == .both ? 54 : 50)
+        .frame(height: barHeight)
         .padding(.horizontal, 8)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
@@ -807,6 +892,7 @@ struct MessageDetailView: View {
                                 }
                             }
                         Spacer(minLength: 8)
+                        unsubscribeLink
                         Text(settings.format(message.date, date: .abbreviated, time: .shortened))
                             .font(.footnote)
                             .foregroundStyle(theme.secondaryText)
@@ -820,7 +906,7 @@ struct MessageDetailView: View {
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
-            Divider().overlay(theme.separator)
+            Divider().overlay(theme.separator).padding(.horizontal, -32)
         }
     }
 

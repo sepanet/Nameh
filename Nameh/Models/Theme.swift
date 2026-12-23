@@ -21,6 +21,14 @@ struct Theme: Codable, Identifiable, Hashable {
     var separator: Color { Color(hex: separatorHex) }
     var readingBackground: Color { Color(hex: readingBackgroundHex) }
 
+    /// Behind the open e-mail, whose own card has `readingBackground`: always a little different from it.
+    var readerPage: Color {
+        func same(_ a: String, _ b: String) -> Bool { a.caseInsensitiveCompare(b) == .orderedSame }
+        if !same(backgroundHex, readingBackgroundHex) { return background }
+        if !same(surfaceHex, readingBackgroundHex) { return surface }
+        return Color(white: isDark ? 0.11 : 0.94)
+    }
+
     func copy(named newName: String) -> Theme {
         var t = self
         t.id = UUID().uuidString

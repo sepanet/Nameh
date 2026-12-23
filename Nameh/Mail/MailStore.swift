@@ -608,7 +608,8 @@ final class MailStore {
                 let preview = needsPreview ? String(MailMessage.text(plain: body.plain, html: body.html).collapsedWhitespace.prefix(220)) : ""
                 let shown = PreparedMail.shownInText(body.html)
                 return Download(body: body, preview: preview,
-                                hasFiles: body.attachments.contains { !PreparedMail.isShown($0, in: shown) })
+                                hasFiles: body.attachments.contains { !PreparedMail.isShown($0, in: shown) },
+                                unsubscribe: body.headerText.map(Unsubscribe.stored(fromHeaders:)))
             }.value
         } catch is CancellationError {
             return nil
@@ -623,6 +624,8 @@ final class MailStore {
         var preview: String
         /// It has files besides the pictures its text shows.
         var hasFiles: Bool
+        /// How to leave its mailing list; nil when the headers did not come along.
+        var unsubscribe: String?
     }
 
     private func store(_ got: Download, in m: MailMessage, quiet: Bool) {
@@ -637,6 +640,7 @@ final class MailStore {
         // Pictures that are part of the text do not make it an e-mail with attachments.
         if !body.attachments.isEmpty, m.hasAttachments != hasFiles { m.hasAttachments = hasFiles }
         if m.preview.isEmpty, !preview.isEmpty { m.preview = preview }
+        if let list = got.unsubscribe, m.unsubscribe != list { m.unsubscribe = list }
         if !quiet || !body.attachments.isEmpty { attachments[uid] = body.attachments }
         if !quiet || body.signature != nil || body.encrypted {
             technical[uid] = MessageTechnical(headerText: body.headerText, signature: body.signature, encrypted: body.encrypted)
@@ -657,6 +661,17 @@ final class MailStore {
         } catch {
             errors[m.accountID] = error.localizedDescription
         }
+    }
+
+    /// Asks for the headers once when the text came without them (Outlook, JMAP), to know whether the e-mail belongs to
+    /// a list. Other servers send them with the text; nothing is downloaded again for this.
+    func loadUnsubscribe(_ m: MailMessage) async {
+        guard m.isLive, m.unsubscribe == nil, !m.isOutgoing, let provider = provider(for: m.accountID),
+              let text = try? await provider.headerText(of: m.remoteID, in: m.mailbox), m.isLive else { return }
+        m.unsubscribe = Unsubscribe.stored(fromHeaders: text)
+        var info = technical[m.uid] ?? MessageTechnical()
+        info.headerText = text
+        technical[m.uid] = info
     }
 
     private nonisolated static func writeTemporary(_ attachment: MailAttachment, uid: String) -> MailAttachment {
