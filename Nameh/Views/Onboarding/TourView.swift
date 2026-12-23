@@ -107,11 +107,7 @@ struct TourOverlay: View {
             if !Task.isCancelled { tabFrames = TabBarLocator.frames(count: tabBar.count + (hasMore ? 1 : 0)) }
         }
         .onAppear {
-            if DemoRun.oldSwap {
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
-            } else {
-                pulse = true
-            }
+            pulse = true
         }
     }
 

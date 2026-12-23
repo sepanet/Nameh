@@ -190,8 +190,8 @@ jobs:
           PID=$!
           for i in $(seq 1 150); do sleep 1; kill -0 $PID 2>/dev/null || break; done
           kill $PID 2>/dev/null || true
-          for WAY in "-NamehDemoStress -NamehDemoOldSwap" -NamehDemoStress -NamehDemoTour; do
-            LOG="language$(echo "$WAY" | tr -d ' ').log"
+          for WAY in -NamehDemoStress -NamehDemoTour; do
+            LOG="language$WAY.log"
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
             sleep 2
             rm -f /tmp/namehdemo/stage

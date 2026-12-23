@@ -180,9 +180,8 @@ struct LanguageDirectionModifier: ViewModifier {
         let key = language == .system ? AppStrings.systemLanguage : language.rawValue
         content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
             .id(key)
-            .transition(DemoRun.oldSwap ? .opacity : .identity)
+            .transition(.identity)
             .transaction(value: key) { t in
-                guard !DemoRun.oldSwap else { return }
                 t.animation = nil
                 t.disablesAnimations = true
             }

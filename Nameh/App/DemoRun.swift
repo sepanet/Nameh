@@ -19,8 +19,6 @@ enum DemoRun {
     static let languageOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoLanguage")
     /// With `languageOnly`: many changes in a row, each together with another change on the screen.
     static let languageStress = ProcessInfo.processInfo.arguments.contains("-NamehDemoStress")
-    /// The way before 18.0, to compare.
-    static let oldSwap = ProcessInfo.processInfo.arguments.contains("-NamehDemoOldSwap")
     /// With `languageOnly`: the language changes in the middle of the tour, as in the whole walk.
     static let languageInTour = ProcessInfo.processInfo.arguments.contains("-NamehDemoTour")
     #else
@@ -29,7 +27,6 @@ enum DemoRun {
     static let phone = false
     static let many = false
     static let languageOnly = false
-    static let oldSwap = false
     #endif
 
     /// The walk runs once, even if the root view starts its task again.
@@ -210,7 +207,6 @@ extension DemoRun {
     @MainActor private static func stressLanguage() async {
         let settings = SettingsStore.shared
         let onboarding = Onboarding.shared
-        let way = oldSwap ? "old" : "new"
         // E-mails opened before, as in the whole walk.
         CommandCenter.shared.send(.goMail)
         try? await Task.sleep(for: .seconds(1))
@@ -225,7 +221,7 @@ extension DemoRun {
             try? await Task.sleep(for: .seconds(2.5))
             all += 1
             if DemoProbe.count("RootView") != 1 { bad += 1 }
-            print("DEMO swap \(way) \(name): \(DemoProbe.text)")
+            print("DEMO swap \(name): \(DemoProbe.text)")
         }
         for round in 1...3 {
             onboarding.demoPhase = .tour
@@ -252,12 +248,12 @@ extension DemoRun {
             settings.data.appLanguage = .system
             await check("\(round) twice in a row")
         }
-        print("DEMO swap \(way) result: \(bad) of \(all) left old screens alive")
+        print("DEMO swap result: \(bad) of \(all) left old screens alive")
         CommandCenter.shared.send(.goReports)
         try? await Task.sleep(for: .seconds(1.5))
         NotificationRouter.shared.newReport = true
         try? await Task.sleep(for: .seconds(1.5))
-        await step("swap-\(way)-entry", wait: 0.5)
+        await step("swap-entry", wait: 0.5)
     }
 
     /// The sheets on screen, from the bottom to the top.
