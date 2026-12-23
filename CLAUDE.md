@@ -52,6 +52,8 @@ nothing but Foundation. The e-mail page's scripts can be tried in Chromium, bett
   pushes screenshots to `macui-shots` (Mac) and `macui-shots-phone` (iPhone). Look at them before a release; add a step
   to `DemoRun.swift` for a new screen. Demo data only. `-f only=phone` or `-f only=ui` runs one half and spares the
   queue. Each run overwrites the screenshots of the one before.
+- `voice.yml` – `gh workflow run voice.yml --ref main` compiles `EdgeTTS.swift` and asks Microsoft's free voice for a few
+  sentences. It tells whether that service still answers; it is not made for other apps and changes without notice.
 - The phone half also measures speed: `DEMO speed …` lines in the job log (scrolling, a sync while scrolling, opening
   e-mails). Compare them before and after a change to the mail list or the reader. Checks that print a result, such as
   `DEMO notes round`, count more than a screenshot.
@@ -76,6 +78,13 @@ nothing but Foundation. The e-mail page's scripts can be tried in Chromium, bett
 - A sync writes only what differs: every SwiftData write redraws the views that watch it.
 - iCloud is fetched every three minutes (`pollSeconds`), never more often, and a fetch must not start the next one.
 
+## The mail list's view (requested by the owner)
+- Two taps on Mail go through all inboxes, each account that is shown, and Recent e-mails (`MailStore.nextInbox`). They
+  never open the folders; the menu button does.
+- The view stays as it was left, also after a restart (`MailStore.selection` is remembered). Code that only shows a
+  message or folder in passing uses `visit(_:)`, which is not remembered.
+- Beside the folder's name stands, small, whose list it is.
+
 ## Reading an e-mail on the iPhone (requested by the owner)
 - Wide e-mails are laid out again for the screen (`fitScript`) and keep the reader's text size. Shrinking is the last
   resort. "Original view" shows the sender's layout.
@@ -84,7 +93,9 @@ nothing but Foundation. The e-mail page's scripts can be tried in Chromium, bett
 
 ## Rules for every feature
 - **Strings:** English keys, translations appended to `Nameh/Resources/{fa,de,fr,es}.lproj/Localizable.strings`
-  (de uses "du", es "tú", fr "vous"; "AI" stays "AI" in fa, is "KI" in de, "IA" in fr and es).
+  (de uses "du", es "tú", fr "vous"; "AI" stays "AI" in fa, is "KI" in de, "IA" in fr and es). A text made in code is
+  `String(app: "…")` (`Support/AppStrings.swift`), never `String(localized:)`: that one stays in the language the app was
+  started in when the user picks another. Dates are formatted with the locale of the settings (`settings.locale`).
 - **Language-neutral:** no fixed Persian (or any one language) in the UI, previews or samples; follow the app language.
 - **Text direction:** use `String.isRTL` / `htmlDirection` (decided from the whole paragraph), never the first letter
   alone. In notes a paragraph's direction is set once and does not change while typing.

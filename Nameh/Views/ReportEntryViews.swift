@@ -395,6 +395,13 @@ struct ReportEntrySheet: View {
                 if category == nil, let guess = ReportTiming.guessCategory(title, in: Array(recent)) { category = guess }
                 if !prefilled { titleFocused = true }
             }
+            #if NAMEH_DEMO
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.pointInTime)) { note in
+                guard let on = note.userInfo?["on"] as? Bool else { dismiss(); return }
+                titleFocused = false
+                setPoint(on)
+            }
+            #endif
         }
     }
 

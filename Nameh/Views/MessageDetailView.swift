@@ -507,7 +507,7 @@ struct MessageDetailView: View {
             Task {
                 if await Unsubscribe.post(to: url) {
                     unsubscribed.insert(uid)
-                    toast = String(app: "You are off the list. It can take a few days until no more e-mails come.")
+                    toast = String(app: "Your request to unsubscribe was sent. It can take a few days until no more e-mails come.")
                 } else {
                     // Some servers only have the page.
                     open(list.page)
@@ -520,7 +520,7 @@ struct MessageDetailView: View {
                 do {
                     try await mail.send(out, accountID: accountID)
                     unsubscribed.insert(uid)
-                    toast = String(app: "You are off the list. It can take a few days until no more e-mails come.")
+                    toast = String(app: "Your request to unsubscribe was sent. It can take a few days until no more e-mails come.")
                 } catch {
                     errorText = error.localizedDescription
                 }

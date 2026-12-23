@@ -74,7 +74,7 @@ final class MailStore {
     }
 
     /// The views a double tap on Mail goes through: all inboxes, each account that is shown, Recent e-mails.
-    private func inboxStops() -> [MailboxSelection] {
+    func inboxStops() -> [MailboxSelection] {
         let shown = accounts().filter { !SettingsStore.shared.isHidden(account: $0.id) }
         // With one account its inbox is what "All Inboxes" shows already.
         let own = shown.count < 2 ? [] : shown.compactMap { account in
@@ -101,6 +101,13 @@ final class MailStore {
         mail.selection = at.map { stops[($0 + 1) % stops.count] } ?? .allInboxes
         UISelectionFeedbackGenerator().selectionChanged()
     }
+
+    #if NAMEH_DEMO
+    func addDemoAccount(_ account: MailAccount) {
+        context?.insert(account)
+        try? context?.save()
+    }
+    #endif
 
     @ObservationIgnored private static var lastTap = Date.distantPast
 

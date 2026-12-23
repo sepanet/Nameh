@@ -12,6 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Compile
-        run: swiftc -swift-version 5 Nameh/Services/EdgeTTS.swift scripts/edge-voice-check/main.swift -o edge-voice-check
+        run: swiftc -swift-version 5 Nameh/Support/AppStrings.swift Nameh/Services/EdgeTTS.swift scripts/edge-voice-check/main.swift -o edge-voice-check
       - name: Speak
         run: ./edge-voice-check

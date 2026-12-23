@@ -50,6 +50,8 @@ enum DemoRun {
     @MainActor static var pageShown: CFTimeInterval = 0
     /// An e-mail was opened from the list.
     @MainActor static var selected = false
+    /// Switches "Point in time" in the new-entry sheet (userInfo["on"]); without it the sheet closes.
+    static let pointInTime = Notification.Name("nameh.demo.pointInTime")
     /// Types userInfo["text"] into the search over everything in the band at the top of the Mac window.
     static let searchText = Notification.Name("nameh.demo.searchText")
 }
@@ -108,6 +110,69 @@ extension DemoRun {
             print("DEMO notes round \(round + 1): \(shown > 1 ? "opened" : "DID NOT OPEN"), back: \(navigationDepth() == 1 ? "ok" : "STILL OPEN")")
         }
         await step(prefix + "c-notes-after", wait: 0.5)
+    }
+
+    /// The list of all inboxes, of one account and "Recent e-mails" in turn, as a double tap on Mail shows them;
+    /// then the first e-mail with its Unsubscribe link and the message about the reading style.
+    @MainActor static func walkInboxes(_ prefix: String, mail: MailStore) async {
+        CommandCenter.shared.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        // A second account, so there is more than one inbox to go through.
+        mail.addDemoAccount(MailAccount(id: UUID(), displayName: "Work", email: "work@example.com", kind: .imap,
+                                        incomingHost: host, incomingPort: 993, outgoingHost: host, outgoingPort: 465))
+        await mail.refreshAll()
+        print("DEMO inbox stops: \(mail.inboxStops().count)")
+        for part in ["a", "b", "c", "d"] {
+            await step("\(prefix)\(part)-inbox", wait: 1.5)
+            print("DEMO inbox \(part): \(String(describing: mail.selection))")
+            MailStore.nextInbox()
+        }
+        NotificationCenter.default.post(name: selectFirst, object: nil)
+        await step(prefix + "e-reader", wait: 2)
+        CommandCenter.shared.send(.action(.readingStyle), scope: "main")
+        await step(prefix + "f-reading-style", wait: 0.4)
+        for _ in 1..<ReadingStyle.allCases.count {
+            CommandCenter.shared.send(.action(.readingStyle), scope: "main")
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        NotificationCenter.default.post(name: openRow, object: nil)
+        try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// A new report entry in its three views, each as a span and as a point in time.
+    @MainActor static func walkReportEntry(_ prefix: String) async {
+        let key = "reports.entryMode"
+        let before = UserDefaults.standard.integer(forKey: key)
+        CommandCenter.shared.send(.goReports)
+        try? await Task.sleep(for: .seconds(1))
+        UserDefaults.standard.set(ReportEntryMode.simple.rawValue, forKey: key)
+        CommandCenter.shared.send(.newReport)
+        for mode in ReportEntryMode.allCases {
+            UserDefaults.standard.set(mode.rawValue, forKey: key)
+            await step("\(prefix)-entry-\(mode)", wait: 2)
+            NotificationCenter.default.post(name: pointInTime, object: nil, userInfo: ["on": true])
+            await step("\(prefix)-entry-\(mode)-point", wait: 1)
+            NotificationCenter.default.post(name: pointInTime, object: nil, userInfo: ["on": false])
+        }
+        UserDefaults.standard.set(before, forKey: key)
+        NotificationCenter.default.post(name: pointInTime, object: nil)
+        try? await Task.sleep(for: .seconds(1.5))
+    }
+
+    /// Other languages while the app runs: every text has to follow at once.
+    @MainActor static func walkLanguage(_ prefix: String) async {
+        let settings = SettingsStore.shared
+        for language in [AppLanguage.fa, .de, .system] {
+            settings.data.appLanguage = language
+            let sample = [String(app: "Mail list"), String(app: "All Inboxes"), String(app: "Simple"), Locale.current.identifier]
+            print("DEMO language \(language): \(sample.joined(separator: " | ")), week starts on \(settings.calendar.firstWeekday)")
+            for (name, command) in [("mail", AppCommand.goMail), ("calendar", .goCalendar), ("reports", .goReports), ("settings", .goSettings)] {
+                CommandCenter.shared.send(command)
+                await step("\(prefix)-\(language)-\(name)", wait: 1.5)
+            }
+        }
+        CommandCenter.shared.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
     }
 
     /// The deepest navigation stack on screen.
@@ -329,7 +394,7 @@ extension DemoRun {
         onboarding.demoPhase = .account
         await step("15-account")
         onboarding.demoPhase = .tour
-        for (name, index) in [("16-tour-start", 0), ("17-tour-mail", 1), ("18-tour-assistant", 6), ("19-tour-settings", 7)] {
+        for (name, index) in [("16-tour-start", 0), ("17-tour-mail", 1), ("17b-tour-reports", 5), ("18-tour-assistant", 6), ("19-tour-settings", 7), ("19a-tour-menus", 8)] {
             onboarding.tourStep = index
             await step(name)
         }
@@ -436,6 +501,9 @@ extension DemoRun {
         UserDefaults.standard.set(SettingsTopic.general.rawValue, forKey: MacSettingsScreen.pageKey)
         center.send(.goMail)
         await step("36-mail-favourites", wait: 2)
+        await walkInboxes("37", mail: mail)
+        await walkReportEntry("38")
+        await walkLanguage("39")
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
@@ -464,7 +532,8 @@ extension DemoRun {
         await step("p02-account")
         onboarding.demoPhase = .tour
         for (name, index) in [("p03-tour-start", 0), ("p04-tour-mail", 1), ("p05-tour-calendar", 2), ("p06-tour-notes", 4),
-                              ("p07-tour-assistant", 6), ("p08-tour-settings", 7), ("p09-tour-end", 8)] {
+                              ("p06b-tour-reports", 5),
+                              ("p07-tour-assistant", 6), ("p08-tour-settings", 7), ("p08b-tour-menus", 8), ("p09-tour-end", 9)] {
             onboarding.tourStep = index
             await step(name)
             if index == 1 {
@@ -504,6 +573,12 @@ extension DemoRun {
         await step("p17-sender", wait: 4)
         NotificationCenter.default.post(name: selectSome, object: nil, userInfo: ["all": true])
         await step("p18-sender-select-all")
+        NotificationCenter.default.post(name: selectSome, object: nil, userInfo: ["none": true])
+        NotificationCenter.default.post(name: senderSearch, object: nil, userInfo: ["address": ""])
+        try? await Task.sleep(for: .seconds(2))
+        await walkInboxes("p19", mail: mail)
+        await walkReportEntry("p20")
+        await walkLanguage("p21")
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)

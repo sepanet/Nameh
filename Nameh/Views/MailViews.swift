@@ -189,7 +189,8 @@ struct MailRootView: View {
         #if NAMEH_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoRun.senderSearch)) { note in
             selecting = false
-            search = "from:" + (note.userInfo?["address"] as? String ?? "")
+            let address = note.userInfo?["address"] as? String ?? ""
+            search = address.isEmpty ? "" : "from:" + address
         }
         #endif
         .onChange(of: NotificationRouter.shared.messageUID, initial: true) { _, _ in openRoutedMessage() }
@@ -1188,6 +1189,7 @@ struct MessageListView: View {
                 if let last = content.rows.last(where: { $0.message != nil }) { proxy.scrollTo(last.id, anchor: .bottom) }
             }
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.selectSome)) { note in
+                if note.userInfo?["none"] as? Bool == true { selecting = false; return }
                 let list = groups.flatMap(\.threads).map(\.latest)
                 guard let first = list.first else { return }
                 startSelecting(first)
