@@ -41,11 +41,16 @@ extension SettingsStore {
     func durationText(minutes: Double) -> String {
         let f = DateComponentsFormatter()
         f.allowedUnits = minutes >= 60 ? [.hour, .minute] : [.minute]
-        f.unitsStyle = .abbreviated
+        // The shortest units of Persian are the Latin letters "h" and "m": the words instead.
+        f.unitsStyle = locale.language.languageCode == .persian ? .short : .abbreviated
         var cal = calendar
         cal.locale = locale
         f.calendar = cal
         return f.string(from: max(0, minutes) * 60) ?? "\(Int(minutes))m"
+    }
+
+    func percentText(_ part: Double) -> String {
+        part.formatted(.percent.precision(.fractionLength(0)).locale(locale))
     }
 }
 
@@ -640,7 +645,10 @@ struct ReportsScreen: View {
                 .frame(width: 110, height: 110)
                 .overlay {
                     VStack(spacing: 0) {
+                        // Inside the ring there is room for about 60 points.
                         Text(verbatim: settings.durationText(minutes: stats.total)).font(.caption.weight(.bold))
+                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                            .frame(maxWidth: 62)
                         Text("logged").font(.system(size: 9)).foregroundStyle(theme.secondaryText)
                     }
                 }
@@ -650,7 +658,7 @@ struct ReportsScreen: View {
                             Circle().fill(Color(hex: slice.category.colorHex)).frame(width: 9, height: 9)
                             Text(verbatim: slice.category.name).font(.footnote).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text(verbatim: "\(settings.durationText(minutes: slice.minutes)) · \(Int((slice.minutes / max(stats.total, 1) * 100).rounded()))%")
+                            Text(verbatim: "\(settings.durationText(minutes: slice.minutes)) · \(settings.percentText(slice.minutes / max(stats.total, 1)))")
                                 .font(.caption).foregroundStyle(theme.secondaryText)
                         }
                     }

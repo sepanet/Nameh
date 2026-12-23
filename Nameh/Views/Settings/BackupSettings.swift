@@ -249,7 +249,7 @@ private struct BackupRow: View {
                     place
                     if entry.automatic { Text(verbatim: "·"); Text("Automatic") }
                     if let size = entry.size, size > 0 {
-                        Text(verbatim: "· " + ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+                        Text(verbatim: "· " + SettingsStore.shared.sizeText(Int(size)))
                     }
                 }
                 .font(.caption)

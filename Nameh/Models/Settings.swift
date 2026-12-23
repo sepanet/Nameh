@@ -797,6 +797,9 @@ final class SettingsStore {
 
     var calendar: Calendar { localeAndCalendar().calendar }
 
+    /// The size of a file in the app's language ("120 KB").
+    func sizeText(_ bytes: Int) -> String { Int64(bytes).formatted(.byteCount(style: .file).locale(locale)) }
+
     /// Building a Locale is slow and every date in every list needs one: it is built once per language and calendar.
     @ObservationIgnored private var cachedLocale: (key: String, locale: Locale, calendar: Calendar)?
     private let localeLock = NSLock()

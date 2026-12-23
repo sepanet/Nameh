@@ -626,7 +626,7 @@ struct ComposeView: View {
                         Image(systemName: "doc").foregroundStyle(theme.accent)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(verbatim: file.filename).font(.caption).lineLimit(1)
-                            Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
+                            Text(verbatim: SettingsStore.shared.sizeText(file.data.count))
                                 .font(.caption2).foregroundStyle(theme.secondaryText)
                         }
                         Button { attachments.removeAll { $0.id == file.id } } label: {

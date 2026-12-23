@@ -1034,7 +1034,7 @@ struct NotePropertiesView: View {
                     LabeledContent("Words", value: words.formatted(.number.locale(settings.locale)))
                     LabeledContent("Characters", value: note.plainText.count.formatted(.number.locale(settings.locale)))
                     if let size = note.content?.count {
-                        LabeledContent("Size", value: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                        LabeledContent("Size", value: SettingsStore.shared.sizeText(Int(size)))
                     }
                 }
                 .listRowBackground(theme.surface)

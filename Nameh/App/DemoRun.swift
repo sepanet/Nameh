@@ -146,7 +146,7 @@ extension DemoRun {
         CommandCenter.shared.send(.goReports)
         try? await Task.sleep(for: .seconds(1))
         UserDefaults.standard.set(ReportEntryMode.simple.rawValue, forKey: key)
-        CommandCenter.shared.send(.newReport)
+        NotificationRouter.shared.newReport = true
         for mode in ReportEntryMode.allCases {
             UserDefaults.standard.set(mode.rawValue, forKey: key)
             await step("\(prefix)-entry-\(mode)", wait: 2)
@@ -164,8 +164,10 @@ extension DemoRun {
         let settings = SettingsStore.shared
         for language in [AppLanguage.fa, .de, .system] {
             settings.data.appLanguage = language
+            // The screens are built anew; an order sent in the same moment would go to the old ones.
+            try? await Task.sleep(for: .seconds(1))
             let sample = [String(app: "Mail list"), String(app: "All Inboxes"), String(app: "Simple"), Locale.current.identifier]
-            print("DEMO language \(language): \(sample.joined(separator: " | ")), week starts on \(settings.calendar.firstWeekday)")
+            print("DEMO language \(language): \(sample.joined(separator: " | ")), week starts on \(settings.calendar.firstWeekday), \(settings.durationText(minutes: 150)), \(settings.sizeText(120_000)), \(settings.percentText(0.42))")
             for (name, command) in [("mail", AppCommand.goMail), ("calendar", .goCalendar), ("reports", .goReports), ("settings", .goSettings)] {
                 CommandCenter.shared.send(command)
                 await step("\(prefix)-\(language)-\(name)", wait: 1.5)

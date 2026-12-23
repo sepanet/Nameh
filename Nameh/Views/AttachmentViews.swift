@@ -72,7 +72,7 @@ private struct AttachmentCard: View {
     }
 
     private var size: String {
-        ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file)
+        SettingsStore.shared.sizeText(file.data.count)
     }
 
     var body: some View {
