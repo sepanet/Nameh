@@ -180,6 +180,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl list devices | grep "$UDID"
       - name: Change the language while the app runs
+        if: inputs.only == 'language'
         run: |
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/Nameh.app)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
@@ -189,7 +190,7 @@ jobs:
           PID=$!
           for i in $(seq 1 90); do sleep 1; kill -0 $PID 2>/dev/null || break; done
           kill $PID 2>/dev/null || true
-          for WAY in -NamehDemoRoot -NamehDemoTabs; do
+          for WAY in -NamehDemoTour -NamehDemoPlain; do
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
             sleep 2
             rm -f /tmp/namehdemo/stage

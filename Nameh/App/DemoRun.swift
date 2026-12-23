@@ -17,14 +17,14 @@ enum DemoRun {
     static let many = ProcessInfo.processInfo.arguments.contains("-NamehDemoMany")
     /// iPhone simulator: only the change of language while the app runs.
     static let languageOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoLanguage")
-    static let languageWay = ProcessInfo.processInfo.arguments.contains("-NamehDemoTabs") ? "tabs" : "root"
+    /// With `languageOnly`: the language changes in the middle of the tour, as in the whole walk.
+    static let languageInTour = ProcessInfo.processInfo.arguments.contains("-NamehDemoTour")
     #else
     static let isOn = false
     static let preparing = false
     static let phone = false
     static let many = false
     static let languageOnly = false
-    static let languageWay = "root"
     #endif
 
     /// The walk runs once, even if the root view starts its task again.
@@ -155,23 +155,43 @@ extension DemoRun {
             CommandCenter.shared.send(command)
             try? await Task.sleep(for: .seconds(1.2))
         }
-        print("DEMO way \(languageWay), alive at first: \(DemoProbe.text)")
-        for language in [AppLanguage.fa, .de, .fa, .system] {
-            settings.data.appLanguage = language
-            try? await Task.sleep(for: .seconds(3))
-            print("DEMO \(languageWay) \(language) alive: \(DemoProbe.text)")
-            CommandCenter.shared.send(.goReports)
-            try? await Task.sleep(for: .seconds(1.5))
-            NotificationRouter.shared.newReport = true
-            try? await Task.sleep(for: .seconds(1.5))
-            print("DEMO \(languageWay) \(language) sheet: \(presented())")
-            await step("\(languageWay)-\(language)-entry", wait: 0.5)
-            NotificationCenter.default.post(name: pointInTime, object: nil)
-            try? await Task.sleep(for: .seconds(1))
+        if languageInTour {
+            await walkReportEntry("tour-0")
+            let onboarding = Onboarding.shared
+            onboarding.demoPhase = .tour
+            for index in [0, 1, 5, 6, 7, 9] {
+                onboarding.tourStep = index
+                await step("tour-1-step\(index)", wait: 1.5)
+            }
+            settings.data.appLanguage = .fa
+            onboarding.tourStep = 1
+            await step("tour-2-fa-mail")
+            onboarding.tourStep = 6
+            await step("tour-3-fa-assistant")
+            onboarding.tourStep = nil
+            onboarding.demoPhase = .terms
+            await step("tour-4-fa-terms", wait: 1.5)
+            settings.data.appLanguage = .system
+            onboarding.demoPhase = nil
+            await step("tour-5-after", wait: 1.5)
             CommandCenter.shared.send(.goMail)
-            await step("\(languageWay)-\(language)-mail", wait: 1.5)
-            CommandCenter.shared.send(.goSettings)
-            await step("\(languageWay)-\(language)-settings", wait: 1.5)
+            await step("tour-6-mail", wait: 1.5)
+            await walkReportEntry("tour-7")
+        } else {
+            for language in [AppLanguage.fa, .de, .system] {
+                settings.data.appLanguage = language
+                try? await Task.sleep(for: .seconds(3))
+                CommandCenter.shared.send(.goReports)
+                try? await Task.sleep(for: .seconds(1.5))
+                NotificationRouter.shared.newReport = true
+                try? await Task.sleep(for: .seconds(1.5))
+                print("DEMO \(language) sheet: \(presented())")
+                await step("plain-\(language)-entry", wait: 0.5)
+                NotificationCenter.default.post(name: pointInTime, object: nil)
+                try? await Task.sleep(for: .seconds(1))
+                CommandCenter.shared.send(.goSettings)
+                await step("plain-\(language)-settings", wait: 1.5)
+            }
         }
         settings.data.appLanguage = .system
         stage("done")
@@ -649,6 +669,7 @@ extension DemoRun {
     static func step(_ name: String, wait: Double = 3) async {
         try? await Task.sleep(for: .seconds(wait))
         print("DEMO step \(name)")
+        print("DEMO alive at \(name): \(DemoProbe.text)")
         stage(name)
         snapshot(name)
         if phone {

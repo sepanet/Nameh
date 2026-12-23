@@ -176,11 +176,7 @@ struct LanguageDirectionModifier: ViewModifier {
         // In another language the screen is built anew: views that make their texts in code would keep the old ones, and
         // lists drawn by UIKit the old mirroring. The module on screen stays (`RootView.keptModule`).
         content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-            .id(DemoRun.languageWay == "tabs" ? "" : Self.key(language))
-    }
-
-    static func key(_ language: AppLanguage) -> String {
-        language == .system ? AppStrings.systemLanguage : language.rawValue
+            .id(language == .system ? AppStrings.systemLanguage : language.rawValue)
     }
 }
 
@@ -458,13 +454,11 @@ struct RootView: View {
             TabView(selection: phoneSelection) {
                 ForEach(tabs.bar) { item in
                     PhoneModuleView(tab: item)
-                        .id(DemoRun.languageWay == "tabs" ? LanguageDirectionModifier.key(settings.data.appLanguage) : "")
                         .tag(item)
                         .tabItem { Label(item.title, systemImage: item.icon) }
                 }
                 if !tabs.more.isEmpty {
                     MoreTabView(items: tabs.more, current: $moreCurrent)
-                        .id(DemoRun.languageWay == "tabs" ? LanguageDirectionModifier.key(settings.data.appLanguage) : "")
                         .tag(PhoneTab.more)
                         .tabItem {
                             Label(moreCurrent?.title ?? PhoneTab.more.title, systemImage: moreCurrent?.icon ?? PhoneTab.more.icon)
