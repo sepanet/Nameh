@@ -165,7 +165,7 @@ struct NotesScreen: View {
                 }
             }
             .searchableWithCancel(text: $search, isPresented: $searchActive, prompt: Text("Search notes"))
-            .navigationTitle(folder.isEmpty ? String(localized: "Notes") : folder)
+            .navigationTitle(folder.isEmpty ? String(app: "Notes") : folder)
             .navigationBarTitleDisplayMode(.inline)
             .sectionSwitcher(section)
             .onAppCommand(pending: [.newNote]) { if $0 == .newNote { newNote() } }
@@ -267,7 +267,7 @@ struct NotesScreen: View {
             HStack(spacing: 6) {
                 if note.pinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.orange) }
                 if note.locked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(theme.secondaryText) }
-                BidiText(note.displayTitle.isEmpty ? (note.locked ? String(localized: "Locked note") : String(localized: "New note")) : note.displayTitle)
+                BidiText(note.displayTitle.isEmpty ? (note.locked ? String(app: "Locked note") : String(app: "New note")) : note.displayTitle)
                     .appFont(.headline)
                     .lineLimit(1)
                 Text(settings.listDate(note.updatedAt))
@@ -291,7 +291,7 @@ struct NotesScreen: View {
     private var folderChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                folderChip(String(localized: "All"), icon: "tray", value: "", count: active.count)
+                folderChip(String(app: "All"), icon: "tray", value: "", count: active.count)
                 ForEach(settings.data.noteFolders, id: \.self) { f in
                     folderChip(f, icon: "folder", value: f, count: active.filter { $0.folder == f }.count)
                         .contextMenu {
@@ -811,7 +811,7 @@ struct NoteEditorView: View {
         let text = editor.plainText
         let data = editor.rtfd
         guard let sealed = NoteLock.sealForDevice(text: text, rtfd: data) else {
-            errorText = String(localized: "The note could not be locked.")
+            errorText = String(app: "The note could not be locked.")
             return
         }
         note.setStyle(editor.style, custom: note.hasOwnStyle)
@@ -870,9 +870,9 @@ struct NoteEditorView: View {
             case .needsPassword:
                 needsOldPassword = true
             case .missingKey:
-                lockProblem = String(localized: "This note was locked on another device. Turn on iCloud Keychain on both devices (system Settings › your name › iCloud › Passwords) to open it here too.")
+                lockProblem = String(app: "This note was locked on another device. Turn on iCloud Keychain on both devices (system Settings › your name › iCloud › Passwords) to open it here too.")
             case .damaged:
-                lockProblem = String(localized: "This note could not be opened.")
+                lockProblem = String(app: "This note could not be opened.")
             }
         }
     }
@@ -950,7 +950,7 @@ struct NotesTrashView: View {
                     }
                     ForEach(notes.sorted { ($0.deletedAt ?? .now) > ($1.deletedAt ?? .now) }) { note in
                         VStack(alignment: .leading, spacing: 3) {
-                            BidiText(note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
+                            BidiText(note.displayTitle.isEmpty ? String(app: "New note") : note.displayTitle)
                                 .appFont(.headline).lineLimit(1)
                             Text(daysLeft(note)).font(.caption).foregroundStyle(theme.secondaryText)
                         }
@@ -1001,7 +1001,7 @@ struct NotesTrashView: View {
     private func daysLeft(_ note: Note) -> String {
         let end = Calendar.current.date(byAdding: .day, value: settings.data.noteTrashDays, to: note.deletedAt ?? .now) ?? .now
         let days = max(0, Calendar.current.dateComponents([.day], from: .now, to: end).day ?? 0)
-        return String(localized: "Deleted for good in \(days) days")
+        return String(app: "Deleted for good in \(days) days")
     }
 }
 
@@ -1016,7 +1016,7 @@ struct NotePropertiesView: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Title", value: note.displayTitle.isEmpty ? String(localized: "New note") : note.displayTitle)
+                    LabeledContent("Title", value: note.displayTitle.isEmpty ? String(app: "New note") : note.displayTitle)
                     Picker("Folder", selection: $note.folder) {
                         Text("No folder").tag("")
                         ForEach(settings.data.noteFolders, id: \.self) { Text(verbatim: $0).tag($0) }

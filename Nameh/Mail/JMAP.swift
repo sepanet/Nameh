@@ -19,7 +19,7 @@ actor JMAPProvider: MailProvider {
     private func session() async throws -> (URL, String) {
         if let apiURL, let accountID { return (apiURL, accountID) }
         guard let url = URL(string: account.jmapSessionURL) else {
-            throw MailError.unsupported(String(localized: "Invalid JMAP session URL."))
+            throw MailError.unsupported(String(app: "Invalid JMAP session URL."))
         }
         let json = try await HTTP.json(try HTTP.request(url, bearer: try token()))
         guard let api = json.str("apiUrl").flatMap(URL.init(string:)),
@@ -127,7 +127,7 @@ actor JMAPProvider: MailProvider {
                                                "properties": ["bodyValues", "textBody", "htmlBody"],
                                                "fetchTextBodyValues": true, "fetchHTMLBodyValues": true], "b"]])
         guard let email = result(r, "b").arr("list").first else {
-            throw MailError.parse(String(localized: "Message not found on server."))
+            throw MailError.parse(String(app: "Message not found on server."))
         }
         let values = email["bodyValues"] as? [String: [String: Any]] ?? [:]
         func join(_ parts: [[String: Any]], type: String) -> String? {
@@ -182,7 +182,7 @@ actor JMAPProvider: MailProvider {
 
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
         guard !message.hasFiles else {
-            throw MailError.unsupported(String(localized: "Attachments and pictures are not supported for JMAP accounts yet."))
+            throw MailError.unsupported(String(app: "Attachments and pictures are not supported for JMAP accounts yet."))
         }
         let (_, aid) = try await session()
         if mailboxCache.isEmpty { _ = try await mailboxes() }
@@ -206,7 +206,7 @@ actor JMAPProvider: MailProvider {
 
     func send(_ message: OutgoingMessage) async throws {
         guard !message.hasFiles else {
-            throw MailError.unsupported(String(localized: "Attachments and pictures are not supported for JMAP accounts yet."))
+            throw MailError.unsupported(String(app: "Attachments and pictures are not supported for JMAP accounts yet."))
         }
         let (_, aid) = try await session()
         if mailboxCache.isEmpty { _ = try await mailboxes() }

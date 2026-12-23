@@ -293,7 +293,7 @@ enum MailThread {
             return
         }
         append(Array(array[..<b.start]), author: author, date: date, into: &out)
-        let earlier = b.author ?? String(localized: "Earlier message")
+        let earlier = b.author ?? String(app: "Earlier message")
         var rest = Array(array[min(b.contentStart, array.count)...])
         if b.quoted {
             // The quoted block is the earlier message; text after it (answers below a quote) belongs to the writer.

@@ -40,7 +40,7 @@ struct ThemeSettingsView: View {
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
 
                 Button {
-                    editing = theme.copy(named: String(localized: "My theme"))
+                    editing = theme.copy(named: String(app: "My theme"))
                 } label: {
                     Label("Create custom theme", systemImage: "plus.circle")
                         .frame(maxWidth: .infinity)
@@ -178,7 +178,7 @@ struct ReadingSettingsView: View {
 
     /// In the app's language.
     private var sample: String {
-        String(localized: "A message that is easy to read is already half answered. Adjust spacing, size and colours until reading feels effortless.")
+        String(app: "A message that is easy to read is already half answered. Adjust spacing, size and colours until reading feels effortless.")
     }
 
     var body: some View {
@@ -339,7 +339,7 @@ struct SpeechSettingsSection: View {
                     .environment(\.layoutDirection, .leftToRight)
             }
             Button {
-                SpeechReader.shared.speak(String(localized: "Hello! This is a voice test."))
+                SpeechReader.shared.speak(String(app: "Hello! This is a voice test."))
             } label: {
                 Label("Test voice", systemImage: "speaker.wave.2")
             }

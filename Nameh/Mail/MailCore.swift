@@ -5,7 +5,7 @@ import Foundation
 struct SentCopyError: LocalizedError {
     let reason: String
     var errorDescription: String? {
-        String(localized: "Sent, but the copy in Sent could not be saved: \(reason)")
+        String(app: "Sent, but the copy in Sent could not be saved: \(reason)")
     }
 }
 
@@ -46,15 +46,15 @@ enum MailError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .connectionClosed: String(localized: "The server closed the connection.")
+        case .connectionClosed: String(app: "The server closed the connection.")
         case .server(let m): m
         case .http(let code, let body): "HTTP \(code): \(body.prefix(300))"
         case .auth(let m): m
-        case .missingCredentials: String(localized: "Missing password or sign-in. Edit the account in Settings.")
+        case .missingCredentials: String(app: "Missing password or sign-in. Edit the account in Settings.")
         case .unsupported(let m): m
         case .parse(let m): m
         case .timeout(let seconds):
-            String(localized: "The server did not answer within \(seconds) seconds. Check the server address, port and security.")
+            String(app: "The server did not answer within \(seconds) seconds. Check the server address, port and security.")
         }
     }
 }
@@ -344,7 +344,7 @@ struct MessageBody: Sendable {
         signature = parsed.signature
         encrypted = parsed.encrypted
         if encrypted, plain == nil, html == nil {
-            plain = String(localized: "This e-mail is encrypted (S/MIME). Nameh cannot open encrypted e-mails yet.")
+            plain = String(app: "This e-mail is encrypted (S/MIME). Nameh cannot open encrypted e-mails yet.")
         }
     }
 }
@@ -445,7 +445,7 @@ extension MailProvider {
     }
 
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
-        throw MailError.unsupported(String(localized: "This account type cannot store drafts on the server."))
+        throw MailError.unsupported(String(app: "This account type cannot store drafts on the server."))
     }
 }
 

@@ -149,11 +149,11 @@ enum TranslationError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingKey(let name): String(localized: "Add an API key for \(name) in Settings › Translation services.")
-        case .badResponse(let name): String(localized: "\(name) returned an answer the app could not read.")
+        case .missingKey(let name): String(app: "Add an API key for \(name) in Settings › Translation services.")
+        case .badResponse(let name): String(app: "\(name) returned an answer the app could not read.")
         case .badAddress(let name, let address):
-            String(localized: "The address of \(name) is not valid: \(address). Check it in Settings › Translation services.")
-        case .appleNeedsView: String(localized: "Apple translation runs from the Translate button.")
+            String(app: "The address of \(name) is not valid: \(address). Check it in Settings › Translation services.")
+        case .appleNeedsView: String(app: "Apple translation runs from the Translate button.")
         }
     }
 }

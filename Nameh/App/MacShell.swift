@@ -423,7 +423,7 @@ final class MessageWindowChrome: NSObject, NSToolbarDelegate {
     }
 
     func setTitle(_ title: String) {
-        scene?.title = title.isEmpty ? String(localized: "(no subject)") : title
+        scene?.title = title.isEmpty ? String(app: "(no subject)") : title
     }
 
     func update(_ state: OpenMessageState) {
@@ -454,8 +454,8 @@ final class MessageWindowChrome: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: itemIdentifier)
         let info: (title: String, icon: String, label: String)
         switch itemIdentifier {
-        case Self.previous: info = (String(localized: "Previous e-mail"), "chevron.up", String(localized: "Previous"))
-        case Self.next: info = (String(localized: "Next e-mail"), "chevron.down", String(localized: "Next"))
+        case Self.previous: info = (String(app: "Previous e-mail"), "chevron.up", String(app: "Previous"))
+        case Self.next: info = (String(app: "Next e-mail"), "chevron.down", String(app: "Next"))
         default:
             guard let act = messageAction(of: itemIdentifier) else { return nil }
             info = (act.titleText, act.icon, act.shortLabel)

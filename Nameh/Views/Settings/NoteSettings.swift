@@ -32,8 +32,8 @@ struct NoteSettingsView: View {
 
             Section {
                 Label {
-                    Text(NoteLock.shared.biometryName.map { String(localized: "Locked notes open with \($0)") }
-                         ?? String(localized: "Locked notes open with the code of this device"))
+                    Text(NoteLock.shared.biometryName.map { String(app: "Locked notes open with \($0)") }
+                         ?? String(app: "Locked notes open with the code of this device"))
                 } icon: {
                     Image(systemName: NoteLock.shared.biometryName == nil ? "lock" : NoteLock.shared.biometryIcon)
                 }
@@ -118,7 +118,7 @@ struct NoteStylePreview: View {
     var body: some View {
         let spacing = max(0, (style.lineSpacing - 1) * style.size)
         // In the app's language.
-        line(String(localized: "This is a note, with a second line\nto show the space between lines."), spacing)
+        line(String(app: "This is a note, with a second line\nto show the space between lines."), spacing)
         .foregroundStyle(theme.text)
         .padding(.vertical, 4)
     }
@@ -218,7 +218,7 @@ struct LockedNoteView: View {
             } else {
                 Button(action: onOpen) {
                     if let name = NoteLock.shared.biometryName {
-                        Label(String(localized: "Open with \(name)"), systemImage: NoteLock.shared.biometryIcon)
+                        Label(String(app: "Open with \(name)"), systemImage: NoteLock.shared.biometryIcon)
                     } else {
                         Label("Open", systemImage: "lock.open")
                     }

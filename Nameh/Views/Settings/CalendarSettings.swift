@@ -1,6 +1,24 @@
 import SwiftUI
 
-/// Settings › Calendar: where accepted invitations go.
+/// The day the week starts with: as usual for the language, or one of the seven.
+struct FirstWeekdayPicker: View {
+    @Environment(SettingsStore.self) private var settings
+
+    private func name(_ day: Int) -> String { settings.calendar.standaloneWeekdaySymbols[day - 1] }
+
+    var body: some View {
+        @Bindable var s = settings
+        Picker(selection: $s.data.firstWeekday) {
+            Text("Automatic (\(name(settings.automaticFirstWeekday)))").tag(0)
+            // Saturday, Sunday and Monday are the ones in use; the others follow.
+            ForEach([7, 1, 2, 3, 4, 5, 6], id: \.self) { day in Text(verbatim: name(day)).tag(day) }
+        } label: {
+            Label("First day of the week", systemImage: "calendar.day.timeline.left")
+        }
+    }
+}
+
+/// Settings › Calendar: the first day of the week and where accepted invitations go.
 struct CalendarSettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(CalendarService.self) private var calendar
@@ -10,6 +28,13 @@ struct CalendarSettingsView: View {
     var body: some View {
         @Bindable var s = settings
         Form {
+            Section {
+                FirstWeekdayPicker()
+            } footer: {
+                Text("Automatic follows the language of the app: Saturday in Persian, Monday in German. It counts for the calendar, the reports, the mail list and the widgets.")
+            }
+            .listRowBackground(theme.surface)
+
             Section {
                 Picker(selection: $s.data.invitationCalendarID) {
                     Text("Ask every time").tag("")

@@ -103,9 +103,9 @@ enum AIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noProvider: String(localized: "Set up an AI provider first: Settings › AI providers › Set-up guide.")
-        case .missingKey(let name): String(localized: "Missing API key for \(name).")
-        case .emptyResponse: String(localized: "The AI model returned an empty answer.")
+        case .noProvider: String(app: "Set up an AI provider first: Settings › AI providers › Set-up guide.")
+        case .missingKey(let name): String(app: "Missing API key for \(name).")
+        case .emptyResponse: String(app: "The AI model returned an empty answer.")
         case .unavailable(let reason): reason
         }
     }
@@ -120,7 +120,7 @@ private extension AIProviderConfig {
     func url(_ path: String) throws -> URL {
         let base = baseURL.trimmed.withoutTrailingSlash
         guard let url = URL(string: base + path), url.scheme != nil, url.host != nil else {
-            throw AIError.unavailable(String(localized: "The address of \(name) is not valid: \(base + path). Check it in Settings › AI providers."))
+            throw AIError.unavailable(String(app: "The address of \(name) is not valid: \(base + path). Check it in Settings › AI providers."))
         }
         return url
     }
@@ -355,7 +355,7 @@ struct AppleIntelligenceClient: AIClient {
             return try await AppleIntelligenceRunner.complete(system: system, messages: messages)
         }
         #endif
-        throw AIError.unavailable(String(localized: "Apple Intelligence needs iOS 26 on a device that supports it."))
+        throw AIError.unavailable(String(app: "Apple Intelligence needs iOS 26 on a device that supports it."))
     }
 }
 
@@ -390,10 +390,10 @@ enum AppleIntelligenceRunner {
         case .available: break
         case .unavailable(let reason):
             let text: String = switch reason {
-            case .deviceNotEligible: String(localized: "This device does not support Apple Intelligence.")
-            case .appleIntelligenceNotEnabled: String(localized: "Turn on Apple Intelligence in the iOS Settings app.")
-            case .modelNotReady: String(localized: "Apple Intelligence is still being downloaded to this device. Keep it on Wi-Fi and charging; this can take a while. Nameh uses it as soon as it is ready.")
-            @unknown default: String(localized: "Apple Intelligence is not available.")
+            case .deviceNotEligible: String(app: "This device does not support Apple Intelligence.")
+            case .appleIntelligenceNotEnabled: String(app: "Turn on Apple Intelligence in the iOS Settings app.")
+            case .modelNotReady: String(app: "Apple Intelligence is still being downloaded to this device. Keep it on Wi-Fi and charging; this can take a while. Nameh uses it as soon as it is ready.")
+            @unknown default: String(app: "Apple Intelligence is not available.")
             }
             throw AIError.unavailable(text)
         }

@@ -70,7 +70,7 @@ struct TrashListView: View {
     private func daysLeft(_ item: TrashItem) -> String {
         let end = Calendar.current.date(byAdding: .day, value: settings.data.noteTrashDays, to: item.deletedAt) ?? .now
         let days = max(0, Calendar.current.dateComponents([.day], from: .now, to: end).day ?? 0)
-        return String(localized: "Deleted for good in \(days) days")
+        return String(app: "Deleted for good in \(days) days")
     }
 }
 

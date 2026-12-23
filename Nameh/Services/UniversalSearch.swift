@@ -138,7 +138,7 @@ final class UniversalSearch {
         let list = ((try? context.fetch(d)) ?? []).filter { $0.isLive && !settings.isHidden($0) }
         return MessageListView.oneCopyEach(list).prefix(Kind.mail.limit).map { m in
             Hit(id: "mail:" + m.uid, kind: .mail,
-                title: m.subject.isEmpty ? String(localized: "(no subject)") : m.subject,
+                title: m.subject.isEmpty ? String(app: "(no subject)") : m.subject,
                 detail: m.senderDisplay, date: m.date, target: .mail(uid: m.uid, subject: m.subject))
         }
     }
@@ -153,7 +153,7 @@ final class UniversalSearch {
         let ordered = list.filter { !$0.isDone } + list.filter(\.isDone)
         return ordered.prefix(Kind.task.limit).map { t in
             Hit(id: "task:" + t.id.uuidString, kind: .task, title: t.title,
-                detail: t.isDone ? String(localized: "Done") : Self.firstLine(t.notes),
+                detail: t.isDone ? String(app: "Done") : Self.firstLine(t.notes),
                 date: t.dueDate, target: .task(t.id))
         }
     }

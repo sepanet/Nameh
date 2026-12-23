@@ -96,7 +96,7 @@ struct Invitation: Equatable {
         if method == .cancel { inv.cancelled = true }
         inv.onlineURL = (urls + meetingLinks(in: inv.notes + " " + inv.location)).lazy.compactMap { URL(string: $0) }
             .first { $0.scheme?.hasPrefix("http") == true }
-        if inv.title.isEmpty { inv.title = String(localized: "Meeting") }
+        if inv.title.isEmpty { inv.title = String(app: "Meeting") }
         return inv
     }
 
@@ -227,9 +227,9 @@ enum InvitationStore {
             let me = inv.me(addresses) ?? Invitation.Person(name: account.displayName, email: account.email, answer: answer, optional: false)
             let verb: String
             switch answer {
-            case .accepted: verb = String(localized: "Accepted")
-            case .tentative: verb = String(localized: "Tentative")
-            case .declined: verb = String(localized: "Declined")
+            case .accepted: verb = String(app: "Accepted")
+            case .tentative: verb = String(app: "Tentative")
+            case .declined: verb = String(app: "Declined")
             case .none: verb = ""
             }
             var out = OutgoingMessage(from: account.email, fromName: account.displayName, to: [organizer.email],
@@ -297,7 +297,7 @@ enum InvitationStore {
         // No access to the system calendar: the first calendar of a CalDAV account added in Nameh.
         guard UserDefaults.standard.string(forKey: k) == nil else { return }
         guard let (account, collection) = DavStore.shared.writableCalendars.first else {
-            throw MailError.unsupported(String(localized: "Allow Nameh to use your calendar (Settings › Privacy › Calendars) to add the meeting."))
+            throw MailError.unsupported(String(app: "Allow Nameh to use your calendar (Settings › Privacy › Calendars) to add the meeting."))
         }
         try await DavStore.shared.createEvent(account: account, collection: collection, title: inv.title, start: inv.start,
                                               end: inv.end, allDay: inv.allDay, location: inv.location, notes: notes)

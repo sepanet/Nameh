@@ -80,7 +80,7 @@ enum AutoConfig {
             } else {
                 result.outHost = "smtp.\(domain)"
             }
-            result.source = String(localized: "Guessed")
+            result.source = String(app: "Guessed")
         }
         if result.username.isEmpty { result.username = address }
         if result.caldav == nil, let s = await srv("_caldavs._tcp.\(domain)") { result.caldav = "https://\(s.0):\(s.1)" }
@@ -92,7 +92,7 @@ enum AutoConfig {
         func make(_ preset: AccountPreset?, _ inHost: String, _ inPort: Int, _ inSec: ConnectionSecurity,
                   _ outHost: String, _ outPort: Int, _ outSec: ConnectionSecurity, dav: DavAccount.Provider? = nil) -> DiscoveredSettings {
             var s = DiscoveredSettings(inHost: inHost, inPort: inPort, inSecurity: inSec, outHost: outHost, outPort: outPort,
-                                       outSecurity: outSec, source: String(localized: "Built-in"), preset: preset)
+                                       outSecurity: outSec, source: String(app: "Built-in"), preset: preset)
             if let dav {
                 s.davProvider = dav
                 s.caldav = dav.server(.calendar)

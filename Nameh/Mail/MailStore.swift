@@ -746,7 +746,7 @@ final class MailStore {
     func move(_ m: MailMessage, to destination: String) { move([m], to: destination) }
 
     func delete(_ list: [MailMessage]) {
-        let title = list.count == 1 ? String(localized: "Deleted") : String(localized: "\(list.count) messages deleted")
+        let title = list.count == 1 ? String(app: "Deleted") : String(app: "\(list.count) messages deleted")
         withUndo(list, title: title) { store, m in
             let trash = store.mailboxes[m.accountID]?.first { $0.role == .trash }?.id
             let (id, box) = (m.remoteID, m.mailbox)
@@ -758,9 +758,9 @@ final class MailStore {
         var ok: [MailMessage] = []
         for m in list {
             if archiveTarget(m.accountID) != nil { ok.append(m) }
-            else { errors[m.accountID] = String(localized: "This account has no Archive folder.") }
+            else { errors[m.accountID] = String(app: "This account has no Archive folder.") }
         }
-        let title = ok.count == 1 ? String(localized: "Archived") : String(localized: "\(ok.count) messages archived")
+        let title = ok.count == 1 ? String(app: "Archived") : String(app: "\(ok.count) messages archived")
         withUndo(ok, title: title) { store, m in
             guard let target = store.archiveTarget(m.accountID) else { return }
             let (id, box) = (m.remoteID, m.mailbox)
@@ -769,7 +769,7 @@ final class MailStore {
     }
 
     func move(_ list: [MailMessage], to destination: String) {
-        let title = list.count == 1 ? String(localized: "Moved") : String(localized: "\(list.count) messages moved")
+        let title = list.count == 1 ? String(app: "Moved") : String(app: "\(list.count) messages moved")
         withUndo(list, title: title) { store, m in
             let (id, box) = (m.remoteID, m.mailbox)
             store.remote(m) { try await $0.move(id, from: box, to: destination) }
@@ -845,7 +845,7 @@ final class MailStore {
             // Leaving the app: it goes out now, and stays in the outbox if that fails.
             Task { try? await Outbox.shared.send(message, accountID: accountID, id: outboxID) }
         }, task: task)
-        undoBanner = UndoBanner(id: id, title: String(localized: "Sending…"), deadline: .now.addingTimeInterval(TimeInterval(delay))) { [weak self] in
+        undoBanner = UndoBanner(id: id, title: String(app: "Sending…"), deadline: .now.addingTimeInterval(TimeInterval(delay))) { [weak self] in
             guard let self, let change = self.pending.removeValue(forKey: id) else { return }
             change.task.cancel()
             // The composer opens again and keeps its own copy from here on.
@@ -861,11 +861,11 @@ final class MailStore {
         let one = items.count == 1 ? first : nil
         let title: String
         if savedInDrafts {
-            title = one != nil ? String(localized: "An e-mail you were writing was saved in Drafts.")
-                               : String(localized: "\(items.count) e-mails you were writing were saved in Drafts.")
+            title = one != nil ? String(app: "An e-mail you were writing was saved in Drafts.")
+                               : String(app: "\(items.count) e-mails you were writing were saved in Drafts.")
         } else {
-            title = one != nil ? String(localized: "An e-mail you were writing was kept.")
-                               : String(localized: "\(items.count) e-mails you were writing were kept.")
+            title = one != nil ? String(app: "An e-mail you were writing was kept.")
+                               : String(app: "\(items.count) e-mails you were writing were kept.")
         }
         var context: ComposeContext?
         if let one {
@@ -885,7 +885,7 @@ final class MailStore {
             context = c
         }
         undoBanner = UndoBanner(id: UUID(), title: title, deadline: .now.addingTimeInterval(30),
-                                actionTitle: one != nil ? String(localized: "Continue writing") : String(localized: "Drafts")) { [weak self] in
+                                actionTitle: one != nil ? String(app: "Continue writing") : String(app: "Drafts")) { [weak self] in
             guard let self else { return }
             if let context {
                 // Taken from this device too, when it is still here (the composer keeps it from now on).
@@ -907,8 +907,8 @@ final class MailStore {
     /// A message could not be sent: it waits in the outbox; the bar says why and opens the outbox.
     func sendFailed(_ error: Error) {
         undoBanner = UndoBanner(id: UUID(),
-                                title: String(localized: "Not sent: \(error.localizedDescription) It is waiting in the Outbox."),
-                                deadline: .now.addingTimeInterval(20), actionTitle: String(localized: "Outbox")) {
+                                title: String(app: "Not sent: \(error.localizedDescription) It is waiting in the Outbox."),
+                                deadline: .now.addingTimeInterval(20), actionTitle: String(app: "Outbox")) {
             NotificationRouter.shared.showOutbox = true
         }
     }
@@ -993,7 +993,7 @@ struct UndoBanner: Identifiable {
     let id: UUID
     var title: String
     var deadline: Date
-    var actionTitle = String(localized: "Undo")
+    var actionTitle = String(app: "Undo")
     var action: () -> Void
 }
 

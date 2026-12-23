@@ -442,7 +442,7 @@ enum AccountSignIn {
         let token = try await OAuthManager.shared.signIn(provider)
         if let address = token.email, !address.isEmpty, !account.email.isEmpty,
            address.lowercased() != account.email.lowercased() {
-            throw MailError.auth(String(localized: "You signed in as \(address), but this account is \(account.email). Sign in with \(account.email)."))
+            throw MailError.auth(String(app: "You signed in as \(address), but this account is \(account.email). Sign in with \(account.email)."))
         }
         OAuthManager.shared.save(token, for: account.id)
         mail.resetProvider(account.id)

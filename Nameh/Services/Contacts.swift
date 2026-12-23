@@ -60,8 +60,8 @@ final class ContactBook {
 
     func sourceName(_ source: String) -> String {
         switch source {
-        case Self.deviceSource: return String(localized: "Contacts on this device")
-        case Self.mailSource: return String(localized: "People you wrote to")
+        case Self.deviceSource: return String(app: "Contacts on this device")
+        case Self.mailSource: return String(app: "People you wrote to")
         default:
             let account = DavStore.shared.accounts.first { Self.davSource($0.id) == source }
             return account.map { $0.name.isEmpty ? $0.username : $0.name } ?? "CardDAV"

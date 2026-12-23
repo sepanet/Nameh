@@ -15,7 +15,7 @@ enum HTMLTranslation {
     enum Failure: LocalizedError {
         case mismatch
         var errorDescription: String? {
-            String(localized: "The translation service changed the layout of the text, so the e-mail is shown as plain translated text.")
+            String(app: "The translation service changed the layout of the text, so the e-mail is shown as plain translated text.")
         }
     }
 

@@ -388,7 +388,7 @@ extension DemoRun {
                                      subject: "Quarterly numbers", body: "Here they are."),
             created: .now.addingTimeInterval(-600), attempts: 3,
             lastAttempt: .now.addingTimeInterval(-60), lastError: "The server did not answer.",
-            log: [.init(date: .now.addingTimeInterval(-540), text: String(localized: "No internet connection. It goes out by itself as soon as the connection is back.")),
+            log: [.init(date: .now.addingTimeInterval(-540), text: String(app: "No internet connection. It goes out by itself as soon as the connection is back.")),
                   .init(date: .now.addingTimeInterval(-300), text: "The server did not answer."),
                   .init(date: .now.addingTimeInterval(-60), text: "The server did not answer.")]),
             // Sent, but the copy in Sent is missing; and one that was being written when the app stopped

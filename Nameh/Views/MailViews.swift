@@ -953,6 +953,7 @@ struct MessageListView: View {
         h.combine(mail.hiddenUIDs)
         h.combine(settings.locale.identifier)
         h.combine(settings.calendar.identifier)
+        h.combine(settings.calendar.firstWeekday)
         h.combine(settings.calendar.startOfDay(for: .now))
         let own = accounts.map { $0.email.lowercased() }
         h.combine(own)
@@ -1025,7 +1026,7 @@ struct MessageListView: View {
             thisWeek = cal.dateInterval(of: .weekOfYear, for: now)
             lastWeek = cal.date(byAdding: .weekOfYear, value: -1, to: now).flatMap { cal.dateInterval(of: .weekOfYear, for: $0) }
             monthStyle = Date.FormatStyle(locale: locale, calendar: cal).month(.wide).year()
-            names = (String(localized: "Today"), String(localized: "Yesterday"), String(localized: "This week"), String(localized: "Last week"))
+            names = (String(app: "Today"), String(app: "Yesterday"), String(app: "This week"), String(app: "Last week"))
         }
 
         mutating func title(for date: Date) -> String {
@@ -2089,7 +2090,7 @@ struct MessageRow: View {
                         .font(.caption)
                         .foregroundStyle(theme.secondaryText)
                 }
-                BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
+                BidiText(message.subject.isEmpty ? String(app: "(no subject)") : message.subject)
                     .appFont(.subheadline, weight: message.isRead ? .regular : .medium)
                     .lineLimit(1)
                 let tags = settings.data.tags(of: message)

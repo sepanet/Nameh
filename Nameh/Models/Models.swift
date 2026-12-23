@@ -422,10 +422,10 @@ extension MailMessage {
     @MainActor var counterpartDisplay: String {
         guard isOutgoing else { return senderDisplay }
         let all = toAddresses + ccAddresses
-        guard !all.isEmpty else { return String(localized: "(no recipient)") }
+        guard !all.isEmpty else { return String(app: "(no recipient)") }
         let names = all.prefix(2).map { ContactBook.shared.name(for: $0) ?? $0 }
         var text = names.joined(separator: ", ")
         if all.count > 2 { text += " +\(all.count - 2)" }
-        return String(localized: "To: \(text)")
+        return String(app: "To: \(text)")
     }
 }

@@ -203,7 +203,7 @@ final class NoteLock {
     func unlockWithBiometrics() async -> Bool {
         guard canUseBiometrics else { return false }
         let context = LAContext()
-        let reason = String(localized: "Open your locked notes")
+        let reason = String(app: "Open your locked notes")
         guard (try? await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)) == true,
               let k = Self.storedKey(), fits(k) else { return false }
         key = k
@@ -330,7 +330,7 @@ final class NoteLock {
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
             return (error as? LAError)?.code == .passcodeNotSet
         }
-        let reason = String(localized: "Open your locked notes")
+        let reason = String(app: "Open your locked notes")
         return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
     }
 

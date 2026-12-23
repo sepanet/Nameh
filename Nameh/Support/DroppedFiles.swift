@@ -45,7 +45,7 @@ enum DroppedFiles {
                 }
                 let ext = url.pathExtension.isEmpty ? (type.preferredFilenameExtension ?? "") : url.pathExtension
                 var name = provider.suggestedName ?? url.deletingPathExtension().lastPathComponent
-                if name.isEmpty { name = String(localized: "Attachment") }
+                if name.isEmpty { name = String(app: "Attachment") }
                 if !ext.isEmpty && (name as NSString).pathExtension.isEmpty { name += "." + ext }
                 let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? type.preferredMIMEType ?? "application/octet-stream"
                 continuation.resume(returning: File(name: name, mimeType: mime, data: data))

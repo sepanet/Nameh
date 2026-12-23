@@ -51,7 +51,7 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
         switch provider {
         case .google, .googleDAV:
             guard !s.googleClientID.isEmpty else {
-                throw MailError.auth(String(localized: "Add your Google OAuth client ID in Settings › Accounts › Advanced."))
+                throw MailError.auth(String(app: "Add your Google OAuth client ID in Settings › Accounts › Advanced."))
             }
             // iOS client IDs use the reversed client ID as redirect scheme.
             let reversed = s.googleClientID.components(separatedBy: ".").reversed().joined(separator: ".")
@@ -69,7 +69,7 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
                           extra: ["access_type": "offline", "prompt": "consent"])
         case .microsoft:
             guard !s.microsoftClientID.isEmpty else {
-                throw MailError.auth(String(localized: "Add your Microsoft application (client) ID in Settings › Accounts › Advanced."))
+                throw MailError.auth(String(app: "Add your Microsoft application (client) ID in Settings › Accounts › Advanced."))
             }
             return Config(authURL: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
                           tokenURL: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
@@ -103,7 +103,7 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
         let callback: URL = try await withCheckedThrowingContinuation { cont in
             let session = ASWebAuthenticationSession(url: comps.url!, callbackURLScheme: cfg.callbackScheme) { url, error in
                 if let url { cont.resume(returning: url) }
-                else { cont.resume(throwing: error ?? MailError.auth(String(localized: "Sign-in was cancelled."))) }
+                else { cont.resume(throwing: error ?? MailError.auth(String(app: "Sign-in was cancelled."))) }
             }
             session.presentationContextProvider = self
             currentSession = session
@@ -115,7 +115,7 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
         guard items.first(where: { $0.name == "state" })?.value == state,
               let code = items.first(where: { $0.name == "code" })?.value else {
             let reason = items.first(where: { $0.name == "error_description" || $0.name == "error" })?.value
-            throw MailError.auth(reason ?? String(localized: "Sign-in failed."))
+            throw MailError.auth(reason ?? String(app: "Sign-in failed."))
         }
         return try await Self.exchange(cfg, [
             "grant_type": "authorization_code",
@@ -140,7 +140,7 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
         let callback: URL = try await withCheckedThrowingContinuation { cont in
             let session = ASWebAuthenticationSession(url: comps.url!, callbackURLScheme: "nameh") { url, error in
                 if let url { cont.resume(returning: url) }
-                else { cont.resume(throwing: error ?? MailError.auth(String(localized: "Sign-in was cancelled."))) }
+                else { cont.resume(throwing: error ?? MailError.auth(String(app: "Sign-in was cancelled."))) }
             }
             session.presentationContextProvider = self
             currentSession = session
@@ -149,12 +149,12 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
         currentSession = nil
         guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "code" })?.value else {
-            throw MailError.auth(String(localized: "Sign-in failed."))
+            throw MailError.auth(String(app: "Sign-in failed."))
         }
         let body: [String: Any] = ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"]
         let json = try await HTTP.json(try HTTP.request(URL(string: "https://openrouter.ai/api/v1/auth/keys")!,
                                                         method: "POST", json: body))
-        guard let key = json.str("key") else { throw MailError.auth(String(localized: "Sign-in failed.")) }
+        guard let key = json.str("key") else { throw MailError.auth(String(app: "Sign-in failed.")) }
         return key
     }
 
@@ -185,7 +185,7 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
 
         let task = Task<String, Error> {
             guard let refresh = token.refreshToken else {
-                throw MailError.auth(String(localized: "Your session expired. Please sign in again."))
+                throw MailError.auth(String(app: "Your session expired. Please sign in again."))
             }
             let cfg = try self.config(for: provider)
             let fresh = try await Self.exchange(cfg, ["grant_type": "refresh_token",

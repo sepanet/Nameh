@@ -389,7 +389,7 @@ struct MessageDetailView: View {
     /// iPhone and iPad: the subject and the tags, above the card.
     private var subjectHeader: some View {
         VStack(alignment: .leading, spacing: 10) {
-            BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
+            BidiText(message.subject.isEmpty ? String(app: "(no subject)") : message.subject)
                 .appFont(.title2, weight: .regular)
                 .textSelection(.enabled)
             let tags = settings.data.tags(of: message)
@@ -498,7 +498,7 @@ struct MessageDetailView: View {
     private func leaveList(_ list: Unsubscribe) {
         let (uid, accountID) = (message.uid, message.accountID)
         func open(_ page: URL?) {
-            guard let page else { toast = String(localized: "The sender did not accept the request."); return }
+            guard let page else { toast = String(app: "The sender did not accept the request."); return }
             UIApplication.shared.open(page)
         }
         switch list.way {
@@ -507,7 +507,7 @@ struct MessageDetailView: View {
             Task {
                 if await Unsubscribe.post(to: url) {
                     unsubscribed.insert(uid)
-                    toast = String(localized: "You are off the list. It can take a few days until no more e-mails come.")
+                    toast = String(app: "You are off the list. It can take a few days until no more e-mails come.")
                 } else {
                     // Some servers only have the page.
                     open(list.page)
@@ -520,7 +520,7 @@ struct MessageDetailView: View {
                 do {
                     try await mail.send(out, accountID: accountID)
                     unsubscribed.insert(uid)
-                    toast = String(localized: "You are off the list. It can take a few days until no more e-mails come.")
+                    toast = String(app: "You are off the list. It can take a few days until no more e-mails come.")
                 } catch {
                     errorText = error.localizedDescription
                 }
@@ -863,7 +863,7 @@ struct MessageDetailView: View {
     private var macHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
-                BidiText(message.subject.isEmpty ? String(localized: "(no subject)") : message.subject)
+                BidiText(message.subject.isEmpty ? String(app: "(no subject)") : message.subject)
                     .appFont(.title2, weight: .bold)
                     .textSelection(.enabled)
                 macHeaderButtons
@@ -900,9 +900,9 @@ struct MessageDetailView: View {
                             .fixedSize()
                         HStack(spacing: 6) { headerBadges }
                     }
-                    addressLine(String(localized: "To"), message.toAddresses)
+                    addressLine(String(app: "To"), message.toAddresses)
                     let cc = message.ccAddresses
-                    if !cc.isEmpty { addressLine(String(localized: "Cc"), cc) }
+                    if !cc.isEmpty { addressLine(String(app: "Cc"), cc) }
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
@@ -1175,7 +1175,7 @@ struct MessageDetailView: View {
                 showLayoutTranslation = false
                 showQuoted = false
             }
-            toast = String(localized: "Default view")
+            toast = String(app: "Default view")
         case .essence: withAnimation { bodyMode = bodyMode == .essence ? nil : .essence }
         case .conversation: withAnimation { bodyMode = bodyMode == .conversation ? nil : .conversation }
         case .previous: if let m = neighbor(-1) { onNavigate(m) }
@@ -1207,13 +1207,13 @@ struct MessageDetailView: View {
 
     /// Prints the e-mail (or its translation) with a short header, via the system print dialog.
     private func printMessage() {
-        let date = message.date.formatted(date: .long, time: .shortened)
+        let date = settings.format(message.date, date: .long)
         var header = "<h2>\(message.subject.htmlEscaped)</h2><p style='color:#555'>"
-        header += "<b>\(String(localized: "From")):</b> \(message.senderDisplay.htmlEscaped) &lt;\(message.fromAddress.htmlEscaped)&gt;<br>"
+        header += "<b>\(String(app: "From")):</b> \(message.senderDisplay.htmlEscaped) &lt;\(message.fromAddress.htmlEscaped)&gt;<br>"
         if !message.toAddresses.isEmpty {
-            header += "<b>\(String(localized: "To")):</b> \(message.toAddresses.joined(separator: ", ").htmlEscaped)<br>"
+            header += "<b>\(String(app: "To")):</b> \(message.toAddresses.joined(separator: ", ").htmlEscaped)<br>"
         }
-        header += "<b>\(String(localized: "Date")):</b> \(date.htmlEscaped)</p><hr>"
+        header += "<b>\(String(app: "Date")):</b> \(date.htmlEscaped)</p><hr>"
         let body: String
         if showLayoutTranslation, let html = message.translatedHTML ?? earlyTranslation?.html {
             body = html
@@ -1248,7 +1248,7 @@ struct MessageDetailView: View {
             showQuoted = true
         }
         Task { await mail.loadBody(message) }
-        toast = String(localized: "Standard view")
+        toast = String(app: "Standard view")
     }
 
     /// First tap: the translation (in the e-mail's own layout when it has one). Second: the original again.
@@ -1448,7 +1448,7 @@ struct MessageDetailView: View {
                     }
                 }
                 try? context.save()
-                toast = found.isEmpty ? String(localized: "No tasks found") : String(localized: "\(found.count) tasks added")
+                toast = found.isEmpty ? String(app: "No tasks found") : String(app: "\(found.count) tasks added")
             } catch { errorText = error.localizedDescription }
             busy = nil
         }

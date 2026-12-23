@@ -288,9 +288,9 @@ extension Date {
         switch style {
         case .smart:
             if isToday {
-                day = String(localized: "Today")
+                day = String(app: "Today")
             } else if calendar.isDateInYesterday(self) {
-                day = String(localized: "Yesterday")
+                day = String(app: "Yesterday")
             } else if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: self),
                                                          to: calendar.startOfDay(for: .now)).day, days >= 0, days < 7 {
                 day = ListDateText.format(self, time == .always ? "EEE" : "EEEE", locale: locale, calendar: calendar)
@@ -299,7 +299,7 @@ extension Date {
             }
         case .compact:
             if isToday {
-                day = String(localized: "Today")
+                day = String(app: "Today")
             } else if calendar.component(.year, from: self) == calendar.component(.year, from: .now) {
                 day = ListDateText.format(self, "dMMM", locale: locale, calendar: calendar)
             } else {
@@ -359,7 +359,7 @@ enum ListDateText {
     }
 
     static func relative(_ date: Date, locale: Locale, calendar: Calendar) -> String {
-        if Date.now.timeIntervalSince(date) < 60 { return String(localized: "Now") }
+        if Date.now.timeIntervalSince(date) < 60 { return String(app: "Now") }
         let k = key("relative", locale, calendar)
         lock.lock()
         defer { lock.unlock() }

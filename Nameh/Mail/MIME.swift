@@ -50,7 +50,7 @@ enum MIME {
                     let der = decodeTransfer(signatureBody, encoding: parseHeaders(signatureHeader)["content-transfer-encoding"])
                     result.signature = SMIME.verify(signature: der, content: content, sender: sender(result))
                 } else if proto.contains("pgp-signature") {
-                    result.signature = SignatureCheck(kind: .pgp, status: .unchecked(String(localized: "PGP signatures are not checked yet.")))
+                    result.signature = SignatureCheck(kind: .pgp, status: .unchecked(String(app: "PGP signatures are not checked yet.")))
                 }
             }
             walk(content, into: &result, isRoot: false, depth: depth + 1)

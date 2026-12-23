@@ -17,9 +17,9 @@ enum EdgeTTS {
         var errorDescription: String? {
             switch self {
             case .noAudio:
-                String(localized: "The voice service returned no sound for this text.")
+                String(app: "The voice service returned no sound for this text.")
             case .refused(let status):
-                String(localized: "Microsoft's free Edge voice refused the connection (\(status)). Choose another voice in Settings › Reading & accessibility.")
+                String(app: "Microsoft's free Edge voice refused the connection (\(status)). Choose another voice in Settings › Reading & accessibility.")
             }
         }
     }

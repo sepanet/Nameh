@@ -142,7 +142,7 @@ final class RulerTextView: UITextView, UIEditMenuInteractionDelegate {
                 self?.onWordAction?(action, text)
             }
         }
-        let copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
+        let copy = UIAction(title: String(app: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = text
         }
         return UIMenu(children: [UIMenu(options: .displayInline, children: custom), copy])
@@ -739,7 +739,7 @@ final class LookupWebView: WKWebView, UIEditMenuInteractionDelegate, UIGestureRe
                 self?.onAction?(action, text)
             }
         }
-        let copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
+        let copy = UIAction(title: String(app: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = text
         }
         return UIMenu(children: [UIMenu(options: .displayInline, children: custom), copy])

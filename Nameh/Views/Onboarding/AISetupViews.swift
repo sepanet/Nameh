@@ -310,7 +310,7 @@ struct AIGuideView: View {
                     }
                     .environment(\.layoutDirection, .leftToRight)
                     if let prefix = guide.keyPrefix, !key.trimmed.isEmpty, !key.trimmed.hasPrefix(prefix) {
-                        Text(verbatim: String(format: String(localized: "Keys of %@ usually start with “%@”. Check that you copied the whole key."),
+                        Text(verbatim: String(format: String(app: "Keys of %@ usually start with “%@”. Check that you copied the whole key."),
                                               guide.name, prefix))
                             .font(.footnote)
                             .foregroundStyle(.orange)
@@ -371,7 +371,7 @@ struct AIGuideView: View {
             settings.data.aiProviders.append(config)
             if settings.data.defaultAIProviderID == nil { settings.data.defaultAIProviderID = config.id }
             connected = config
-            error = String(localized: "Apple Intelligence is still being downloaded to this device. Keep it on Wi-Fi and charging; this can take a while. Nameh uses it as soon as it is ready.")
+            error = String(app: "Apple Intelligence is still being downloaded to this device. Keep it on Wi-Fi and charging; this can take a while. Nameh uses it as soon as it is ready.")
             return
         }
         do {
@@ -397,10 +397,10 @@ struct AIGuideView: View {
 
     private static func explain(_ error: Error) -> String {
         if case MailError.http(let code, _) = error, code == 401 || code == 403 {
-            return String(localized: "The provider did not accept the key. Check that you copied all of it, and that the account has credit if the provider needs it.")
+            return String(app: "The provider did not accept the key. Check that you copied all of it, and that the account has credit if the provider needs it.")
         }
         if case MailError.http(let code, _) = error, code == 402 || code == 429 {
-            return String(localized: "The key works, but the account has no credit left or has reached its limit. Add credit on the provider’s website.")
+            return String(app: "The key works, but the account has no credit left or has reached its limit. Add credit on the provider’s website.")
         }
         return error.localizedDescription
     }

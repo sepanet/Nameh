@@ -377,7 +377,7 @@ final class MemoryService {
             let reply = try await AIService.shared.ask(prompt, system: system, maxTokens: 2500)
             guard let a = reply.firstIndex(of: "{"), let b = reply.lastIndex(of: "}"),
                   let json = try? JSONSerialization.jsonObject(with: Data(reply[a...b].utf8)) as? [String: Any] else {
-                state.lastError = String(localized: "The AI answer could not be read.")
+                state.lastError = String(app: "The AI answer could not be read.")
                 lastFound = 0
                 save()
                 return

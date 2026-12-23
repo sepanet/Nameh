@@ -174,82 +174,85 @@ extension View {
 }
 
 /// The menu bar on a Mac; the same shortcuts work on an iPad with a keyboard (hold ⌘ to see them).
+/// The texts are made in code: the menu bar does not follow the locale of the windows.
 struct NamehCommands: Commands {
+    /// Passed in so the menus are made again in a new language.
+    let language: AppLanguage
     private var center: CommandCenter { .shared }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New message") { center.send(.newMessage) }
+            Button(String(app: "New message")) { center.send(.newMessage) }
                 .keyboardShortcut("n")
-            Button("New with AI") { center.send(.newMessageAI) }
+            Button(String(app: "New with AI")) { center.send(.newMessageAI) }
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
-            Button("Check for new mail") { center.send(.refresh) }
+            Button(String(app: "Check for new mail")) { center.send(.refresh) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { center.send(.goSettings) }
+            Button(String(app: "Settings…")) { center.send(.goSettings) }
                 .keyboardShortcut(",")
         }
         CommandGroup(replacing: .printItem) {
-            Button("Print…") { center.send(.print) }
+            Button(String(app: "Print…")) { center.send(.print) }
                 .keyboardShortcut("p")
                 .disabled(!center.messageCommandsEnabled)
         }
-        CommandMenu("Message") {
+        CommandMenu(String(app: "Message")) {
             Group {
-                Button("Reply") { center.send(.reply) }
+                Button(String(app: "Reply")) { center.send(.reply) }
                     .keyboardShortcut("r")
-                Button("Reply all") { center.send(.replyAll) }
+                Button(String(app: "Reply all")) { center.send(.replyAll) }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
-                Button("Forward") { center.send(.forward) }
+                Button(String(app: "Forward")) { center.send(.forward) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
                 Divider()
-                Button("Flag") { center.send(.flag) }
+                Button(String(app: "Flag")) { center.send(.flag) }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
-                Button("Mark as unread") { center.send(.markUnread) }
+                Button(String(app: "Mark as unread")) { center.send(.markUnread) }
                     .keyboardShortcut("u", modifiers: [.command, .shift])
-                Button("Archive") { center.send(.archive) }
+                Button(String(app: "Archive")) { center.send(.archive) }
                     .keyboardShortcut("a", modifiers: [.command, .control])
-                Button("Delete") { center.send(.delete) }
+                Button(String(app: "Delete")) { center.send(.delete) }
                     .keyboardShortcut(.delete)
                 Divider()
-                Button("Previous e-mail") { center.send(.previous) }
+                Button(String(app: "Previous e-mail")) { center.send(.previous) }
                     .keyboardShortcut("[")
-                Button("Next e-mail") { center.send(.next) }
+                Button(String(app: "Next e-mail")) { center.send(.next) }
                     .keyboardShortcut("]")
             }
             .disabled(!center.messageCommandsEnabled)
         }
         CommandGroup(after: .toolbar) {
             Divider()
-            Button("Bigger text") { center.zoom(.zoomIn) }
+            Button(String(app: "Bigger text")) { center.zoom(.zoomIn) }
                 .keyboardShortcut("+")
-            Button("Smaller text") { center.zoom(.zoomOut) }
+            Button(String(app: "Smaller text")) { center.zoom(.zoomOut) }
                 .keyboardShortcut("-")
-            Button("Actual size") { center.zoom(.zoomReset) }
+            Button(String(app: "Actual size")) { center.zoom(.zoomReset) }
                 .keyboardShortcut("0")
         }
         CommandGroup(replacing: .help) {
             ForEach(PhoneTab.modules) { module in
-                Button { NotificationRouter.shared.helpModule = module } label: { Text(module.title) }
+                Button { NotificationRouter.shared.helpModule = module } label: { Text(verbatim: module.titleText) }
             }
         }
-        CommandMenu("Go") {
+        CommandMenu(String(app: "Go")) {
             // ⌘1 … ⌘9 follow the order of the modules in the rail (Mac) or the tab bar (iPad).
             ForEach(Array(PhoneTab.shortcutOrder(SettingsStore.shared.data).enumerated()), id: \.element) { i, tab in
-                Button(tab.title) { if let command = tab.goCommand { center.send(command) } }
+                Button(tab.titleText) { if let command = tab.goCommand { center.send(command) } }
                     .keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
             }
             Divider()
-            Button("Today") { center.send(.calendarToday) }.keyboardShortcut("t", modifiers: [.command, .shift])
-            Button("New event") { center.send(.newEvent) }.keyboardShortcut("e", modifiers: [.command, .shift])
-            Button("New task") { center.send(.newTask) }.keyboardShortcut("k", modifiers: [.command, .shift])
-            Button("New note") { center.send(.newNote) }.keyboardShortcut("j", modifiers: [.command, .shift])
-            Button("New report entry") { center.send(.newReport) }
-            Button("Start timer") { center.send(.startTimer) }
+            Button(String(app: "Today")) { center.send(.calendarToday) }.keyboardShortcut("t", modifiers: [.command, .shift])
+            Button(String(app: "New event")) { center.send(.newEvent) }.keyboardShortcut("e", modifiers: [.command, .shift])
+            Button(String(app: "New task")) { center.send(.newTask) }.keyboardShortcut("k", modifiers: [.command, .shift])
+            Button(String(app: "New note")) { center.send(.newNote) }.keyboardShortcut("j", modifiers: [.command, .shift])
+            Button(String(app: "New report entry")) { center.send(.newReport) }
+            Button(String(app: "Start timer")) { center.send(.startTimer) }
             Divider()
-            Button("Search everything") { center.send(.searchEverything) }.keyboardShortcut("k")
+            Button(String(app: "Search everything")) { center.send(.searchEverything) }.keyboardShortcut("k")
         }
     }
 }

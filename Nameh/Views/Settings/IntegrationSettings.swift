@@ -43,7 +43,7 @@ struct AIProvidersView: View {
                 .onMove { settings.data.aiProviders.move(fromOffsets: $0, toOffset: $1) }
                 Menu {
                     Button {
-                        editing = AIProviderConfig(name: String(localized: "My server"), kind: .openAICompatible,
+                        editing = AIProviderConfig(name: String(app: "My server"), kind: .openAICompatible,
                                                    baseURL: "https://", model: "")
                     } label: { Label("Custom server…", systemImage: "server.rack") }
                     Divider()
@@ -244,7 +244,7 @@ struct AIProviderEditor: View {
             let found = try await AIModelCatalog.list(config, key: apiKey.trimmed)
             models = found
             if !found.contains(config.model), let pick = AIModelCatalog.suggested(found, for: config) { config.model = pick }
-            testResult = found.isEmpty ? String(localized: "The provider lists no models for this key.") : nil
+            testResult = found.isEmpty ? String(app: "The provider lists no models for this key.") : nil
         } catch {
             testResult = error.localizedDescription
         }
@@ -264,7 +264,7 @@ struct AIProviderEditor: View {
         do {
             apiKey = try await OAuthManager.shared.openRouterKey()
             save()
-            testResult = "✓ " + String(localized: "Signed in.")
+            testResult = "✓ " + String(app: "Signed in.")
         } catch {
             testResult = "✗ " + error.localizedDescription
         }

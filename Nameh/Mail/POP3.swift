@@ -112,7 +112,7 @@ actor POP3Provider: MailProvider {
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
         try await withConnection { c in
             guard let n = try await c.uidl().first(where: { $0.uid == remoteID })?.number else {
-                throw MailError.parse(String(localized: "Message not found on server."))
+                throw MailError.parse(String(app: "Message not found on server."))
             }
             let raw = try await c.retrieve(n)
             var body = MessageBody(parsed: MIME.parse(raw))
@@ -141,7 +141,7 @@ actor POP3Provider: MailProvider {
     func setFlags(_ remoteID: String, in mailbox: String, read: Bool?, flagged: Bool?) async throws {}
 
     func move(_ remoteID: String, from: String, to: String) async throws {
-        throw MailError.unsupported(String(localized: "POP3 does not support folders."))
+        throw MailError.unsupported(String(app: "POP3 does not support folders."))
     }
 
     func delete(_ remoteID: String, in mailbox: String, trash: String?) async throws {

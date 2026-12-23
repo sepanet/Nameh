@@ -209,7 +209,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         if fresh.count > 4 {
             let content = UNMutableNotificationContent()
             content.title = account.displayName.isEmpty ? account.email : account.displayName
-            content.body = String(localized: "\(fresh.count) new messages")
+            content.body = String(app: "\(fresh.count) new messages")
             if settings.showPreview {
                 content.body += "\n" + fresh.prefix(3).map { "\($0.senderDisplay): \($0.subject)" }.joined(separator: "\n")
             }
@@ -229,7 +229,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     func postSuggestions(_ titles: [String]) {
         guard allowed, !titles.isEmpty else { return }
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "Task suggestions")
+        content.title = String(app: "Task suggestions")
         content.body = titles.prefix(3).map { "• \($0)" }.joined(separator: "\n")
         content.userInfo = ["kind": "suggestion"]
         content.sound = settings.sound ? .default : nil
@@ -272,9 +272,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         for t in reminders {
             guard let at = t.remindAt else { continue }
             let content = UNMutableNotificationContent()
-            content.title = t.title.isEmpty ? String(localized: "Task") : t.title
-            var body = String(localized: "Reminder")
-            if let due = t.dueDate { body += " · " + String(localized: "Due \(due.formatted(date: .abbreviated, time: .omitted))") }
+            content.title = t.title.isEmpty ? String(app: "Task") : t.title
+            var body = String(app: "Reminder")
+            if let due = t.dueDate { body += " · " + String(app: "Due \(SettingsStore.shared.format(due, time: .omitted))") }
             if !t.notes.trimmed.isEmpty { body += " · " + String(t.notes.trimmed.prefix(120)) }
             content.body = body
             content.sound = .default
@@ -295,9 +295,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             let fire = due.addingTimeInterval(-Double(settings.taskLead) * 60)
             guard fire > .now else { continue }
             let content = UNMutableNotificationContent()
-            content.title = t.title.isEmpty ? String(localized: "Task") : t.title
-            content.body = cal.isDate(fire, inSameDayAs: due) ? String(localized: "Due today")
-                : String(localized: "Due \(due.formatted(date: .abbreviated, time: .omitted))")
+            content.title = t.title.isEmpty ? String(app: "Task") : t.title
+            content.body = cal.isDate(fire, inSameDayAs: due) ? String(app: "Due today")
+                : String(app: "Due \(SettingsStore.shared.format(due, time: .omitted))")
             if !t.notes.trimmed.isEmpty { content.body += " · " + String(t.notes.trimmed.prefix(120)) }
             content.sound = settings.sound ? .default : nil
             content.userInfo = ["kind": "task", "id": t.id.uuidString]
@@ -324,9 +324,9 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         let due = upcoming.filter { $0.start.addingTimeInterval(-lead) > .now }.sorted { $0.start < $1.start }.prefix(30)
         for e in due {
             let content = UNMutableNotificationContent()
-            content.title = e.title.isEmpty ? String(localized: "Event") : e.title
-            var body = settings.eventLead == 0 ? String(localized: "Starting now")
-                : String(localized: "Starts at \(e.start.formatted(date: .omitted, time: .shortened))")
+            content.title = e.title.isEmpty ? String(app: "Event") : e.title
+            var body = settings.eventLead == 0 ? String(app: "Starting now")
+                : String(app: "Starts at \(SettingsStore.shared.format(e.start, date: .omitted))")
             if let place = e.location, !place.isEmpty { body += " · " + place }
             content.body = body
             content.sound = settings.sound ? .default : nil

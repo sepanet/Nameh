@@ -9,9 +9,9 @@ enum ReportEntryMode: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .simple: return String(localized: "Simple")
-        case .medium: return String(localized: "Medium")
-        case .detailed: return String(localized: "Detailed")
+        case .simple: return String(app: "Simple")
+        case .medium: return String(app: "Medium")
+        case .detailed: return String(app: "Detailed")
         }
     }
 
@@ -33,12 +33,12 @@ enum DayPart: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .now: return String(localized: "Just now")
-        case .morning: return String(localized: "Morning")
-        case .noon: return String(localized: "Noon")
-        case .afternoon: return String(localized: "Afternoon")
-        case .evening: return String(localized: "Evening")
-        case .night: return String(localized: "Night")
+        case .now: return String(app: "Just now")
+        case .morning: return String(app: "Morning")
+        case .noon: return String(app: "Noon")
+        case .afternoon: return String(app: "Afternoon")
+        case .evening: return String(app: "Evening")
+        case .night: return String(app: "Night")
         }
     }
 
@@ -81,7 +81,7 @@ enum ReportDay {
     static let choices = [0, 1, 2, 3]
 
     static func title(_ offset: Int) -> String {
-        offset == 0 ? String(localized: "Today") : String(localized: "\(offset) d ago")
+        offset == 0 ? String(app: "Today") : String(app: "\(offset) d ago")
     }
 }
 
@@ -463,15 +463,15 @@ struct ReportEntrySheet: View {
 
     private var modeHint: String {
         if isPoint {
-            return String(localized: "Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals.")
+            return String(app: "Point in time: a moment such as arriving or leaving. It is shown at its time and does not count in the totals.")
         }
         switch mode {
         case .simple:
-            return String(localized: "Simple: what, which day, and drag the clock to when it started. Tip: “gym 2h yesterday evening” fills everything in.")
+            return String(app: "Simple: what, which day, and drag the clock to when it started. Tip: “gym 2h yesterday evening” fills everything in.")
         case .medium:
-            return String(localized: "Medium: the day, when you finished and how long it took, with a description and links.")
+            return String(app: "Medium: the day, when you finished and how long it took, with a description and links.")
         case .detailed:
-            return String(localized: "Detailed: day, start and end, with a description and links.")
+            return String(app: "Detailed: day, start and end, with a description and links.")
         }
     }
 
@@ -591,8 +591,8 @@ struct ReportEntrySheet: View {
         let text = isPoint ? span.start.formatted(time) : span.start.formatted(time) + " – " + span.end.formatted(time)
         if short { return text }
         let day = Calendar.current.isDateInToday(span.start) ? "" : span.start.formatted(settings.dateStyle.weekday(.wide).day().month(.abbreviated)) + ", "
-        if isPoint { return String(localized: "Logged at \(day + span.start.formatted(time)).") }
-        return String(localized: "Logged as \(day + span.start.formatted(time)) – \(span.end.formatted(time)).")
+        if isPoint { return String(app: "Logged at \(day + span.start.formatted(time)).") }
+        return String(app: "Logged as \(day + span.start.formatted(time)) – \(span.end.formatted(time)).")
     }
 
     // MARK: Duration
@@ -616,7 +616,7 @@ struct ReportEntrySheet: View {
                             setMinutes(m)
                         }
                     }
-                    chip(custom && !customOpen ? settings.durationText(minutes: Double(minutes)) : String(localized: "Other…"),
+                    chip(custom && !customOpen ? settings.durationText(minutes: Double(minutes)) : String(app: "Other…"),
                          icon: "pencil", on: custom || customOpen) {
                         customOpen.toggle()
                     }

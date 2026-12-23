@@ -107,15 +107,15 @@ struct AssistantScreen: View {
 
     private var suggestions: [String] {
         if linkedUID != nil {
-            return [String(localized: "Summarize this e-mail"),
-                    String(localized: "What does the sender want from me?"),
-                    String(localized: "Are there dates, deadlines or tasks in it?"),
-                    String(localized: "Write a reply that says yes")]
+            return [String(app: "Summarize this e-mail"),
+                    String(app: "What does the sender want from me?"),
+                    String(app: "Are there dates, deadlines or tasks in it?"),
+                    String(app: "Write a reply that says yes")]
         }
-        return [String(localized: "Summarize my unread e-mails from today"),
-                String(localized: "Which e-mails need a reply from me?"),
-                String(localized: "What's on my calendar tomorrow?"),
-                String(localized: "Suggest tasks from today's e-mails from my colleagues")]
+        return [String(app: "Summarize my unread e-mails from today"),
+                String(app: "Which e-mails need a reply from me?"),
+                String(app: "What's on my calendar tomorrow?"),
+                String(app: "Suggest tasks from today's e-mails from my colleagues")]
     }
 
     /// The linked e-mail, looked up by its id.
@@ -296,7 +296,7 @@ struct AssistantScreen: View {
                 Image(systemName: "envelope.open").font(.title3).foregroundStyle(theme.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("About this e-mail").font(.caption.weight(.semibold)).foregroundStyle(theme.secondaryText)
-                    BidiText(m.subject.isEmpty ? String(localized: "(no subject)") : m.subject)
+                    BidiText(m.subject.isEmpty ? String(app: "(no subject)") : m.subject)
                         .font(.callout.weight(.semibold)).foregroundStyle(theme.text).lineLimit(2)
                     Text(verbatim: m.senderDisplay).font(.caption).foregroundStyle(theme.secondaryText).lineLimit(1)
                 }
@@ -324,7 +324,7 @@ struct AssistantScreen: View {
 
     private func persist() {
         guard let first = entries.first(where: { $0.kind == .user }) else { return }
-        let title = linkedMessage.map { $0.subject.isEmpty ? String(localized: "(no subject)") : $0.subject } ?? first.text
+        let title = linkedMessage.map { $0.subject.isEmpty ? String(app: "(no subject)") : $0.subject } ?? first.text
         ChatArchive.shared.save(SavedChat(id: chatID, title: String(title.prefix(80)), updated: .now, entries: entries,
                                           messageUID: linkedUID))
     }
@@ -412,7 +412,7 @@ struct AssistantScreen: View {
 
     private func toolRun(_ run: ToolRun) -> some View {
         Label {
-            Text(verbatim: run.counts.map { $0.count > 1 ? "\($0.label) ×\($0.count.formatted())" : $0.label }
+            Text(verbatim: run.counts.map { $0.count > 1 ? "\($0.label) ×\($0.count.formatted(.number.locale(SettingsStore.shared.locale)))" : $0.label }
                 .joined(separator: " · "))
         } icon: {
             Image(systemName: "wrench.and.screwdriver")
@@ -497,7 +497,7 @@ struct AssistantScreen: View {
                 for (i, item) in items.enumerated() {
                     if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
                        let jpeg = image.resizedForAI().jpegData(compressionQuality: 0.8) {
-                        pendingFiles.append(ChatAttachment(name: String(localized: "Picture \(i + 1)"), mimeType: "image/jpeg", data: jpeg))
+                        pendingFiles.append(ChatAttachment(name: String(app: "Picture \(i + 1)"), mimeType: "image/jpeg", data: jpeg))
                     }
                 }
                 photoItems = []
@@ -611,7 +611,7 @@ struct AssistantScreen: View {
         Task {
             // Pictures go to the model as images; other files as their text (PDF, Word, Excel …).
             var blocks: [AIBlock] = []
-            var body = text.isEmpty ? String(localized: "Look at the attached files.") : text
+            var body = text.isEmpty ? String(app: "Look at the attached files.") : text
             for f in files {
                 if f.isImage {
                     blocks.append(.image(data: f.data, mimeType: f.mimeType))
@@ -639,7 +639,7 @@ struct AssistantScreen: View {
                 if let reply = updated.last, reply.role == .assistant, !reply.text.trimmed.isEmpty {
                     entries.append(ChatEntry(kind: .assistant, text: reply.text))
                 } else if composing == nil {
-                    entries.append(ChatEntry(kind: .error, text: String(localized: "The model gave no answer. Try again, or choose another model with the chip button (models that support tools work best: Claude, GPT, Gemini).")))
+                    entries.append(ChatEntry(kind: .error, text: String(app: "The model gave no answer. Try again, or choose another model with the chip button (models that support tools work best: Claude, GPT, Gemini).")))
                 }
             } catch {
                 entries.append(ChatEntry(kind: .error, text: error.localizedDescription))

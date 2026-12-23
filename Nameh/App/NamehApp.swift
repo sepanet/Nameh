@@ -48,11 +48,17 @@ struct NamehApp: App {
 
     /// Persian and Arabic titles use Vazirmatn instead of the system's Arabic font.
     static func styleNavigationTitles(language: String) {
+        let bar = UINavigationBar.appearance()
         guard ["fa", "ar", "ur", "ps"].contains(language),
               let large = UIFont(name: "Vazirmatn-Bold", size: 32),
-              let inline = UIFont(name: "Vazirmatn-Bold", size: 17) else { return }
+              let inline = UIFont(name: "Vazirmatn-Bold", size: 17) else {
+            // After Persian: the system's own fonts again.
+            bar.largeTitleTextAttributes = nil
+            bar.titleTextAttributes = nil
+            UITabBarItem.appearance().setTitleTextAttributes(nil, for: .normal)
+            return
+        }
         let metrics = UIFontMetrics(forTextStyle: .largeTitle)
-        let bar = UINavigationBar.appearance()
         bar.largeTitleTextAttributes = [.font: metrics.scaledFont(for: large)]
         bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: inline)]
         if let tab = UIFont(name: "Vazirmatn-Regular", size: 10) {
@@ -74,7 +80,7 @@ struct NamehApp: App {
                 .onOpenURL { url in NotificationRouter.shared.open(url) }
         }
         .modelContainer(container)
-        .commands { NamehCommands() }
+        .commands { NamehCommands(language: settings.data.appLanguage) }
 
         // On the Mac a double click opens an e-mail in a window of its own.
         WindowGroup(id: MessageWindow.sceneID, for: String.self) { $uid in
@@ -166,14 +172,11 @@ struct NamehApp: App {
 /// Forces RTL/LTR layout when the user picked an in-app language different from the system one.
 struct LanguageDirectionModifier: ViewModifier {
     let language: AppLanguage
-    /// The direction of the system language, used while the app follows the system.
-    @Environment(\.layoutDirection) private var systemDirection
     func body(content: Content) -> some View {
-        let direction: LayoutDirection = language == .system ? systemDirection : (language.isRTL ? .rightToLeft : .leftToRight)
-        // From right to left and back the screen is built anew: lists drawn by UIKit otherwise keep the old
-        // mirroring (text shown back to front). A change between languages of the same direction keeps it.
-        content.environment(\.layoutDirection, direction)
-            .id(direction)
+        // In another language the screen is built anew: views that make their texts in code would keep the old ones, and
+        // lists drawn by UIKit the old mirroring. The module on screen stays (`RootView.keptModule`).
+        content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+            .id(language == .system ? AppStrings.systemLanguage : language.rawValue)
     }
 }
 
@@ -228,15 +231,15 @@ enum PhoneTab: String, CaseIterable, Identifiable {
 
     var titleText: String {
         switch self {
-        case .mail: String(localized: "Mail")
-        case .calendar: String(localized: "Calendar")
-        case .contacts: String(localized: "Contacts")
-        case .tasks: String(localized: "Tasks")
-        case .notes: String(localized: "Notes")
-        case .reports: String(localized: "Reports")
-        case .assistant: String(localized: "Assistant")
-        case .settings: String(localized: "Settings")
-        case .more: String(localized: "More")
+        case .mail: String(app: "Mail")
+        case .calendar: String(app: "Calendar")
+        case .contacts: String(app: "Contacts")
+        case .tasks: String(app: "Tasks")
+        case .notes: String(app: "Notes")
+        case .reports: String(app: "Reports")
+        case .assistant: String(app: "Assistant")
+        case .settings: String(app: "Settings")
+        case .more: String(app: "More")
         }
     }
 

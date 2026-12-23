@@ -198,7 +198,7 @@ struct DAVClient {
         let (data, response) = try await URLSession.shared.data(for: req, delegate: RedirectKeeper())
         guard let http = response as? HTTPURLResponse else { throw MailError.server("No response") }
         if http.statusCode == 401 || http.statusCode == 403 {
-            throw MailError.auth(String(localized: "The server did not accept the user name or password. Many services need an app-specific password."))
+            throw MailError.auth(String(app: "The server did not accept the user name or password. Many services need an app-specific password."))
         }
         if http.statusCode >= 400 {
             throw MailError.server("HTTP \(http.statusCode): \(HTTP.readableErrorBody(data))")
@@ -341,7 +341,7 @@ struct DAVClient {
         guard let url = URL(string: href) else { return }
         let (old, _) = try await send("GET", url)
         if String(decoding: old, as: UTF8.self).contains("RRULE") {
-            throw MailError.server(String(localized: "This event repeats. Change it in the app of its calendar, so its other dates are kept."))
+            throw MailError.server(String(app: "This event repeats. Change it in the app of its calendar, so its other dates are kept."))
         }
         let ics = ICS.build(uid: uid, title: title, start: start, end: end, allDay: allDay, location: location, notes: notes)
         _ = try await send("PUT", url, body: ics, contentType: "text/calendar; charset=utf-8")

@@ -20,12 +20,12 @@ enum CalendarMode: String, CaseIterable, Identifiable {
 
     var titleText: String {
         switch self {
-        case .day: String(localized: "Day")
-        case .threeDay: String(localized: "3 days")
-        case .week: String(localized: "Week")
-        case .month: String(localized: "Month")
-        case .schedule: String(localized: "Schedule")
-        case .year: String(localized: "Year")
+        case .day: String(app: "Day")
+        case .threeDay: String(app: "3 days")
+        case .week: String(app: "Week")
+        case .month: String(app: "Month")
+        case .schedule: String(app: "Schedule")
+        case .year: String(app: "Year")
         }
     }
 
@@ -768,7 +768,7 @@ struct CalendarVisibilitySheet: View {
                             row(title: c.title, color: Color(cgColor: c.cgColor), id: c.calendarIdentifier)
                         }
                     } header: {
-                        Text(verbatim: group.title.isEmpty ? String(localized: "Calendars") : group.title)
+                        Text(verbatim: group.title.isEmpty ? String(app: "Calendars") : group.title)
                     }
                     .listRowBackground(theme.surface)
                 }

@@ -142,14 +142,14 @@ final class Outbox {
     /// One try for one e-mail: sending it, or (when it already went out) saving its copy in Sent.
     func attempt(_ id: UUID) async throws {
         guard var item = items.first(where: { $0.id == id }), !item.unfinished, !sending.contains(id) else { return }
-        guard let mail else { throw MailError.server(String(localized: "Not connected yet. Nameh tries again shortly.")) }
+        guard let mail else { throw MailError.server(String(app: "Not connected yet. Nameh tries again shortly.")) }
         sending.insert(id)
         defer { sending.remove(id) }
         item.attempts += 1
         item.lastAttempt = .now
         if !online {
             // No connection: nothing is tried; it goes out as soon as the connection is back.
-            let text = String(localized: "No internet connection. It goes out by itself as soon as the connection is back.")
+            let text = String(app: "No internet connection. It goes out by itself as soon as the connection is back.")
             item.lastError = text
             Self.addLog(&item, text)
             update(item)
@@ -360,7 +360,7 @@ final class Outbox {
                 if !item.sent {
                     // The app was closed while this was being sent.
                     item.interrupted = true
-                    item.lastError = String(localized: "Sending was interrupted. It may already have been sent – look in Sent before sending it again.")
+                    item.lastError = String(app: "Sending was interrupted. It may already have been sent – look in Sent before sending it again.")
                 }
                 save(item)
             }

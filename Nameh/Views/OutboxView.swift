@@ -108,7 +108,7 @@ struct OutboxView: View {
                 }
                 if !busy, let next = outbox.nextTry(item) {
                     Text(verbatim: "·")
-                    Text("Next try \(next.formatted(date: .omitted, time: .shortened))")
+                    Text("Next try \(settings.format(next, date: .omitted))")
                 } else if !busy && (item.interrupted || item.manual) {
                     Text(verbatim: "·")
                     Text("Only sent by hand")
@@ -122,7 +122,7 @@ struct OutboxView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(item.log.reversed().enumerated()), id: \.offset) { _, entry in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(entry.date.formatted(date: .abbreviated, time: .standard))
+                                Text(settings.format(entry.date, time: .standard))
                                     .monospacedDigit()
                                     .foregroundStyle(theme.secondaryText)
                                 Text(verbatim: entry.text)
@@ -186,12 +186,12 @@ struct OutboxView: View {
                     .font(.footnote)
                     .foregroundStyle(theme.text)
                     .textSelection(.enabled)
-                Text(problem.date.formatted(date: .abbreviated, time: .shortened))
+                Text(settings.format(problem.date))
                     .font(.caption)
                     .foregroundStyle(theme.secondaryText)
             }
             if let next = outbox.waiting.compactMap({ outbox.nextTry($0) }).min(), !busy {
-                (outbox.online ? Text("Next try \(next.formatted(date: .omitted, time: .shortened))")
+                (outbox.online ? Text("Next try \(settings.format(next, date: .omitted))")
                                : Text("It goes out by itself as soon as the connection is back."))
                     .font(.caption)
                     .foregroundStyle(theme.secondaryText)

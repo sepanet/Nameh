@@ -198,7 +198,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
         if engine == .system {
             guard let voice = Self.systemVoice(for: lang) else {
-                lastError = String(localized: "iOS has no voice for this language. Choose an online voice in Settings › Reading & accessibility.")
+                lastError = String(app: "iOS has no voice for this language. Choose an online voice in Settings › Reading & accessibility.")
                 stop()
                 return
             }
@@ -349,7 +349,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
 
         case .googleFree:
             if SpeechEngine.googleUnsupported.contains(lang) {
-                throw MailError.unsupported(String(localized: "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility."))
+                throw MailError.unsupported(String(app: "Google's free voice cannot speak this language. Choose the Microsoft Edge voice in Settings › Reading & accessibility."))
             }
             // Same public endpoint Google Translate's speaker button uses (unofficial, short texts only).
             var comps = URLComponents(string: "https://translate.google.com/translate_tts")!
@@ -362,7 +362,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         case .azure:
             let typed = await MainActor.run { SettingsStore.shared.data.azureSpeechRegion.trimmed }
             guard !key.isEmpty, !typed.isEmpty else {
-                throw MailError.auth(String(localized: "Add the Azure Speech key and region in Settings › Reading & accessibility."))
+                throw MailError.auth(String(app: "Add the Azure Speech key and region in Settings › Reading & accessibility."))
             }
             guard let region = azureRegion(typed),
                   let address = URL(string: "https://\(region).tts.speech.microsoft.com/cognitiveservices/v1") else {
@@ -386,12 +386,12 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
                 // No such address: the region does not exist (a typing mistake).
                 throw MailError.unsupported(azureRegionProblem(typed))
             } catch MailError.http(401, _) {
-                throw MailError.auth(String(localized: "Azure did not accept the key for the region “\(region)”. Copy KEY 1 and the region from Keys and Endpoint of the same resource."))
+                throw MailError.auth(String(app: "Azure did not accept the key for the region “\(region)”. Copy KEY 1 and the region from Keys and Endpoint of the same resource."))
             }
 
         case .openAI:
             guard !key.isEmpty else {
-                throw MailError.auth(String(localized: "Add the OpenAI key in Settings › Reading & accessibility."))
+                throw MailError.auth(String(app: "Add the OpenAI key in Settings › Reading & accessibility."))
             }
             let body: [String: Any] = ["model": "gpt-4o-mini-tts", "voice": "alloy", "input": text, "response_format": "mp3"]
             return try await HTTP.data(try HTTP.request(URL(string: "https://api.openai.com/v1/audio/speech")!,
@@ -400,7 +400,7 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
     }
 
     nonisolated static func azureRegionProblem(_ typed: String) -> String {
-        String(localized: "“\(typed)” is not an Azure region. Write it as Azure shows it under Keys and Endpoint, for example westeurope.")
+        String(app: "“\(typed)” is not an Azure region. Write it as Azure shows it under Keys and Endpoint, for example westeurope.")
     }
 
     nonisolated static func azureVoice(_ lang: String) -> String {
@@ -460,7 +460,7 @@ struct SpeechPlayerBar: View {
                             .accessibilityLabel(Text("Stop"))
                         // Faster or slower right now: 0.75× … 2×.
                         Button { reader.cycleSpeed() } label: {
-                            Text(verbatim: reader.speedFactor.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                            Text(verbatim: reader.speedFactor.formatted(.number.precision(.fractionLength(0...2)).locale(SettingsStore.shared.locale)) + "×")
                                 .font(.callout.weight(.semibold).monospacedDigit())
                                 .frame(minWidth: 40)
                         }

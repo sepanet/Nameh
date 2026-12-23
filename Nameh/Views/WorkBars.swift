@@ -10,12 +10,12 @@ enum TaskBarAction: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .add: String(localized: "New task")
-        case .search: String(localized: "Search")
-        case .suggest: String(localized: "Suggest tasks")
-        case .select: String(localized: "Select tasks")
-        case .trash: String(localized: "Recently deleted")
-        case .settings: String(localized: "Settings")
+        case .add: String(app: "New task")
+        case .search: String(app: "Search")
+        case .suggest: String(app: "Suggest tasks")
+        case .select: String(app: "Select tasks")
+        case .trash: String(app: "Recently deleted")
+        case .settings: String(app: "Settings")
         }
     }
 
@@ -38,11 +38,11 @@ enum ReportBarAction: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .add: String(localized: "New entry")
-        case .timer: String(localized: "Start work")
-        case .search: String(localized: "Search")
-        case .describe: String(localized: "Describe my day")
-        case .settings: String(localized: "Settings")
+        case .add: String(app: "New entry")
+        case .timer: String(app: "Start work")
+        case .search: String(app: "Search")
+        case .describe: String(app: "Describe my day")
+        case .settings: String(app: "Settings")
         }
     }
 
@@ -277,7 +277,7 @@ enum TaskReportLog {
                                      ?? settings.defaultJournalCategoryID)
         var links = [ReportLink(kind: .task, ref: ref, title: task.title, date: end)]
         if let uid = task.sourceMessageUID {
-            links.append(ReportLink(kind: .email, ref: uid, title: task.sourceSubject ?? String(localized: "E-mail")))
+            links.append(ReportLink(kind: .email, ref: uid, title: task.sourceSubject ?? String(app: "E-mail")))
         }
         entry.links = links
         context.insert(entry)
@@ -313,7 +313,7 @@ struct StartTimerSheet: View {
                     Picker("Started", selection: $startedAgo) {
                         Text("Just now").tag(0)
                         ForEach([5, 10, 15, 30, 60], id: \.self) { m in
-                            Text(verbatim: String(localized: "\(settings.durationText(minutes: Double(m))) ago")).tag(m)
+                            Text(verbatim: String(app: "\(settings.durationText(minutes: Double(m))) ago")).tag(m)
                         }
                     }
                 }

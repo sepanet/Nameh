@@ -50,7 +50,7 @@ enum LocalTools {
         /// What the model gets when an e-mail's account is closed to the AI.
         func noAccess(_ m: MailMessage) -> String {
             let email = mail.account(m.accountID)?.email ?? "?"
-            return "NO ACCESS: the user has not allowed the AI to read e-mails of the account \(email). Tell the user in one short sentence that you have no access to this account, and give this link so they can allow it: [\(String(localized: "Account settings"))](\(DeepLink.account(m.accountID)))"
+            return "NO ACCESS: the user has not allowed the AI to read e-mails of the account \(email). Tell the user in one short sentence that you have no access to this account, and give this link so they can allow it: [\(String(app: "Account settings"))](\(DeepLink.account(m.accountID)))"
         }
         func task(_ id: String) throws -> TaskItem? {
             guard let uuid = UUID(uuidString: id) else { return nil }
@@ -72,7 +72,7 @@ enum LocalTools {
                                                      "before": str("ISO-8601 date-time; only e-mails before it"),
                                                      "folder": str("inbox, sent, drafts, archive, junk, trash or any"),
                                                      "unread_only": bool, "flagged_only": bool, "limit": int])),
-                        label: String(localized: "Searching mail")) { args in
+                        label: String(app: "Searching mail")) { args in
                 let query = (args["query"] as? String ?? "").lowercased().persianNormalized.trimmed
                 let from = (args["from"] as? String ?? "").lowercased().persianNormalized.trimmed
                 let after = FlexibleDate.parse(args["after"] as? String)
@@ -153,7 +153,7 @@ enum LocalTools {
                 let blocked = mail.accounts().filter { !settings.aiAllowed($0.id) }
                 if !blocked.isEmpty {
                     note += "(Not searched — the user has not allowed the AI to read these accounts: "
-                        + blocked.map { "\($0.email) [\(String(localized: "Account settings"))](\(DeepLink.account($0.id)))" }.joined(separator: ", ")
+                        + blocked.map { "\($0.email) [\(String(app: "Account settings"))](\(DeepLink.account($0.id)))" }.joined(separator: ", ")
                         + ". If the answer may be there, say briefly that you have no access and give the link.) "
                 }
                 guard !hits.isEmpty else {
@@ -167,7 +167,7 @@ enum LocalTools {
             ToolHandler(tool: AITool(name: "read_email",
                                      description: "Read the full text of an e-mail by its id (from search_emails).",
                                      schema: object(["id": str("The e-mail id")], required: ["id"])),
-                        label: String(localized: "Reading e-mail")) { args in
+                        label: String(app: "Reading e-mail")) { args in
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
                 guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if !m.hasBody || (m.hasAttachments && mail.attachments[m.uid] == nil) { await mail.loadBody(m) }
@@ -195,7 +195,7 @@ enum LocalTools {
                                      description: "Read the full content of one attachment of an e-mail (PDF, Word, Excel, PowerPoint, picture text via OCR, text files).",
                                      schema: object(["email_id": str("The e-mail id"), "filename": str("Attachment file name")],
                                                     required: ["email_id", "filename"])),
-                        label: String(localized: "Reading attachment")) { args in
+                        label: String(app: "Reading attachment")) { args in
                 guard let m = try message(args["email_id"] as? String ?? "") else { return "E-mail not found." }
                 guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if mail.attachments[m.uid] == nil { await mail.loadBody(m) }
@@ -218,7 +218,7 @@ enum LocalTools {
                                                      "cc": str("Comma-separated addresses"),
                                                      "subject": str("Subject"), "body": str("Plain-text body")],
                                                     required: ["subject", "body"])),
-                        label: String(localized: "Writing e-mail")) { args in
+                        label: String(app: "Writing e-mail")) { args in
                 var c = ComposeContext()
                 c.to = addresses(args["to"])
                 c.cc = addresses(args["cc"])
@@ -232,7 +232,7 @@ enum LocalTools {
                                      description: "Reply to an e-mail by id. Opens the composer with your text above the quoted original; the user sends it.",
                                      schema: object(["id": str("The e-mail id"), "body": str("Reply text"),
                                                      "reply_all": bool], required: ["id", "body"])),
-                        label: String(localized: "Writing reply")) { args in
+                        label: String(app: "Writing reply")) { args in
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
                 guard settings.aiAllowed(m.accountID) else { return noAccess(m) }
                 if !m.hasBody { await mail.loadBody(m) }
@@ -247,7 +247,7 @@ enum LocalTools {
                                      description: "Change an e-mail: mark read/unread, flag/unflag, or move it to a folder (inbox, archive, trash, junk or a folder name).",
                                      schema: object(["id": str("The e-mail id"), "read": bool, "flagged": bool,
                                                      "move_to": str("Destination folder")], required: ["id"])),
-                        label: String(localized: "Updating e-mail")) { args in
+                        label: String(app: "Updating e-mail")) { args in
                 guard let m = try message(args["id"] as? String ?? "") else { return "Not found." }
                 var done: [String] = []
                 if let read = args["read"] as? Bool { mail.setRead(m, read); done.append(read ? "marked read" : "marked unread") }
@@ -263,7 +263,7 @@ enum LocalTools {
             ToolHandler(tool: AITool(name: "search_contacts",
                                      description: "Find people's e-mail addresses by name or address (address book and previous mail).",
                                      schema: object(["query": str("Name or part of an address")], required: ["query"])),
-                        label: String(localized: "Searching contacts")) { args in
+                        label: String(app: "Searching contacts")) { args in
                 ContactBook.shared.loadIfNeeded(context: context)
                 let found = ContactBook.shared.search(args["query"] as? String ?? "", limit: 8)
                 return found.isEmpty ? "No contact found." : found.map(\.display).joined(separator: "\n")
@@ -273,7 +273,7 @@ enum LocalTools {
             ToolHandler(tool: AITool(name: "list_tasks",
                                      description: "List the user's tasks with their ids.",
                                      schema: object(["include_done": bool])),
-                        label: String(localized: "Reading tasks")) { args in
+                        label: String(app: "Reading tasks")) { args in
                 let includeDone = args["include_done"] as? Bool ?? false
                 let tasks = try context.fetch(FetchDescriptor<TaskItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))
                     .filter { $0.deletedAt == nil && (includeDone || !$0.isDone) }
@@ -293,7 +293,7 @@ enum LocalTools {
                                                      "due": str("ISO-8601 date-time"),
                                                      "importance": ["type": "integer", "description": "0 (can wait) to 10 (burning)"],
                                                      "email_id": str("Optional e-mail id the task comes from")], required: ["title"])),
-                        label: String(localized: "Creating task")) { args in
+                        label: String(app: "Creating task")) { args in
                 let task = TaskItem(title: args["title"] as? String ?? "", notes: args["notes"] as? String ?? "",
                                     dueDate: FlexibleDate.parse(args["due"] as? String))
                 if let v = Self.number(args["importance"]) { task.heat = v / 10 }
@@ -315,7 +315,7 @@ enum LocalTools {
                                                      "due": str("ISO-8601 date-time"),
                                                      "importance": ["type": "integer", "description": "0 (can wait) to 10 (burning)"],
                                                      "delete": bool], required: ["id"])),
-                        label: String(localized: "Updating task")) { args in
+                        label: String(app: "Updating task")) { args in
                 guard let t = try task(args["id"] as? String ?? "") else { return "Task not found." }
                 if args["delete"] as? Bool == true {
                     t.deletedAt = .now
@@ -338,7 +338,7 @@ enum LocalTools {
             ToolHandler(tool: AITool(name: "list_events",
                                      description: "List calendar events between two dates.",
                                      schema: object(["from": str("ISO-8601"), "to": str("ISO-8601")], required: ["from"])),
-                        label: String(localized: "Reading calendar")) { args in
+                        label: String(app: "Reading calendar")) { args in
                 let dav = DavStore.shared
                 if !calendar.eventsAccess && !dav.hasCalendars { await calendar.requestAccess(); if !calendar.eventsAccess { return "No calendar access. Ask the user to allow it in iOS Settings › Nameh." } }
                 guard let from = FlexibleDate.parse(args["from"] as? String) else { return "Invalid date." }
@@ -354,7 +354,7 @@ enum LocalTools {
                                      schema: object(["title": str("Title"), "start": str("ISO-8601"), "end": str("ISO-8601"),
                                                      "location": str("Place"), "notes": str("Notes"),
                                                      "calendar": str("Calendar name (optional)")], required: ["title", "start"])),
-                        label: String(localized: "Adding to calendar")) { args in
+                        label: String(app: "Adding to calendar")) { args in
                 guard let start = FlexibleDate.parse(args["start"] as? String) else { return "Invalid start date." }
                 let end = FlexibleDate.parse(args["end"] as? String) ?? start.addingTimeInterval(3600)
                 let wanted = (args["calendar"] as? String)?.lowercased() ?? ""

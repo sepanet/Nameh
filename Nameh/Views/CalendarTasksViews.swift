@@ -172,6 +172,8 @@ struct CalendarScreen: View {
                             }
                         }
                         Divider()
+                        FirstWeekdayPicker().pickerStyle(.menu)
+                        Divider()
                         ModuleHelpButton(module: .calendar)
                     } label: { Image(systemName: mode.icon) }
                     .accessibilityLabel(Text("View"))
@@ -473,7 +475,7 @@ struct CalendarScreen: View {
         case .month: return date.formatted(settings.dateStyle.month(.wide).year())
         case .year: return date.formatted(settings.dateStyle.year())
         case .schedule:
-            return String(localized: "From \(settings.format(range.start, date: .abbreviated, time: .omitted))")
+            return String(app: "From \(settings.format(range.start, date: .abbreviated, time: .omitted))")
         default:
             return "\(range.start.formatted(settings.dateStyle.day().month(.abbreviated))) – \(last.formatted(settings.dateStyle.day().month(.abbreviated).year()))"
         }
@@ -530,7 +532,7 @@ struct CalendarScreen: View {
             let task = TaskItem(title: item.title, notes: notes.joined(separator: "\n"), dueDate: calendar.startOfDay(for: item.start))
             context.insert(task)
             try? context.save()
-            withAnimation { addedTask = String(localized: "Added to tasks") }
+            withAnimation { addedTask = String(app: "Added to tasks") }
         case .report:
             let minutes = max(5, Int(item.end.timeIntervalSince(item.start) / 60))
             let link = ReportLink(kind: .event, ref: item.ek?.eventIdentifier ?? item.dav?.uid ?? item.id, title: item.title,
@@ -633,7 +635,7 @@ struct AgendaItem: Identifiable {
         end = midnight ? (cal.date(byAdding: .day, value: 1, to: due) ?? due) : due.addingTimeInterval(1800)
         location = nil
         color = .orange
-        calendarName = String(localized: "Task")
+        calendarName = String(app: "Task")
         taskID = task.id
         done = task.isDone
     }
@@ -1273,7 +1275,7 @@ struct TasksScreen: View {
     static func prefill(_ task: TaskItem) -> ReportPrefill {
         var links = [ReportLink(kind: .task, ref: task.id.uuidString, title: task.title, date: task.completedAt ?? task.dueDate)]
         if let uid = task.sourceMessageUID {
-            links.append(ReportLink(kind: .email, ref: uid, title: task.sourceSubject ?? String(localized: "E-mail")))
+            links.append(ReportLink(kind: .email, ref: uid, title: task.sourceSubject ?? String(app: "E-mail")))
         }
         return ReportPrefill(title: task.title, note: task.notes, links: links, end: task.completedAt ?? .now)
     }
@@ -1521,7 +1523,7 @@ struct ServerTaskSections: View {
                         Button {
                             withAnimation { if showDone.contains(list.url) { showDone.remove(list.url) } else { showDone.insert(list.url) } }
                         } label: {
-                            Label(showDone.contains(list.url) ? String(localized: "Hide completed") : String(localized: "Completed (\(done.count))"),
+                            Label(showDone.contains(list.url) ? String(app: "Hide completed") : String(app: "Completed (\(done.count))"),
                                   systemImage: showDone.contains(list.url) ? "chevron.up" : "chevron.down")
                                 .font(.footnote)
                         }
@@ -1554,7 +1556,7 @@ struct ServerTaskSections: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(t.done ? Text("Mark as not done") : Text("Mark as done"))
             VStack(alignment: .leading, spacing: 2) {
-                BidiText(t.title.isEmpty ? String(localized: "Untitled") : t.title)
+                BidiText(t.title.isEmpty ? String(app: "Untitled") : t.title)
                     .strikethrough(t.done)
                     .foregroundStyle(t.done ? theme.secondaryText : theme.text)
                 if let due = t.due {

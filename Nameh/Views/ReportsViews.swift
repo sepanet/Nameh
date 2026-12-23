@@ -34,7 +34,7 @@ extension SettingsStore {
     func journalCategory(_ id: UUID?) -> JournalCategory {
         let list = data.journalCategories
         return list.first { $0.id == id } ?? list.first { $0.id == defaultJournalCategoryID } ?? list.first
-            ?? JournalCategory(name: String(localized: "Default"), colorHex: "#868E96", kind: .other)
+            ?? JournalCategory(name: String(app: "Default"), colorHex: "#868E96", kind: .other)
     }
 
     /// "2h 30m" in the app's language.
@@ -697,19 +697,19 @@ struct ReportsScreen: View {
                 balanceBar(stats)
             }
             if let h = stats.workPeak {
-                insight("briefcase.fill", .blue, String(localized: "You work most between \(hourName(h)) and \(hourName((h + 2) % 24))."))
+                insight("briefcase.fill", .blue, String(app: "You work most between \(hourName(h)) and \(hourName((h + 2) % 24))."))
             }
             if let h = stats.funPeak {
-                insight("face.smiling", .green, String(localized: "Fun and rest mostly happen around \(hourName(h)) – \(hourName((h + 2) % 24))."))
+                insight("face.smiling", .green, String(app: "Fun and rest mostly happen around \(hourName(h)) – \(hourName((h + 2) % 24))."))
             }
             if let e = stats.longest, e.duration >= 45 * 60 {
-                insight("scope", .purple, String(localized: "Longest focused stretch: \(e.title) (\(settings.durationText(minutes: e.duration / 60)))."))
+                insight("scope", .purple, String(app: "Longest focused stretch: \(e.title) (\(settings.durationText(minutes: e.duration / 60)))."))
             }
             if stats.scattered.isEmpty {
-                insight("checkmark.seal", .teal, String(localized: "No scattered stretches – your time came in calm blocks."))
+                insight("checkmark.seal", .teal, String(app: "No scattered stretches – your time came in calm blocks."))
             } else {
                 ForEach(stats.scattered.prefix(4)) { s in
-                    insight("tornado", .orange, String(localized: "Scattered: \(settings.format(s.interval.start, date: .abbreviated, time: .shortened)) – \(s.interval.end.formatted(settings.dateStyle.hour().minute())), \(s.switches) switches between categories."))
+                    insight("tornado", .orange, String(app: "Scattered: \(settings.format(s.interval.start, date: .abbreviated, time: .shortened)) – \(s.interval.end.formatted(settings.dateStyle.hour().minute())), \(s.switches) switches between categories."))
                 }
             }
             if settings.data.journalAIInsights && settings.data.aiInReports {
@@ -774,7 +774,7 @@ struct ReportsScreen: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 BidiText(entry.title).appFont(.body)
                                 Text(verbatim: entry.isPoint
-                                     ? "\(entry.start.formatted(settings.dateStyle.hour().minute())) · \(String(localized: "Point in time")) · \(settings.tagNames(entry))"
+                                     ? "\(entry.start.formatted(settings.dateStyle.hour().minute())) · \(String(app: "Point in time")) · \(settings.tagNames(entry))"
                                      : "\(timeSpan(entry.start, entry.end)) · \(settings.durationText(minutes: entry.duration / 60)) · \(settings.tagNames(entry))")
                                     .font(.caption).foregroundStyle(theme.secondaryText)
                             }
@@ -1053,7 +1053,7 @@ struct DescribeDayView: View {
             let reply = try await AIService.shared.ask(text, system: system, maxTokens: 2000)
             guard let a = reply.firstIndex(of: "["), let b = reply.lastIndex(of: "]"),
                   let array = try? JSONSerialization.jsonObject(with: Data(reply[a...b].utf8)) as? [[String: Any]] else {
-                errorText = String(localized: "The AI answer could not be read. Try again.")
+                errorText = String(app: "The AI answer could not be read. Try again.")
                 return
             }
             let cal = Calendar.current
@@ -1074,7 +1074,7 @@ struct DescribeDayView: View {
                 added += 1
             }
             try? context.save()
-            if added == 0 { errorText = String(localized: "No entries found in the text.") } else { dismiss() }
+            if added == 0 { errorText = String(app: "No entries found in the text.") } else { dismiss() }
         } catch {
             errorText = error.localizedDescription
         }
@@ -1125,7 +1125,7 @@ struct ReportSettingsView: View {
                 }
                 .onMove { s.data.journalCategories.move(fromOffsets: $0, toOffset: $1) }
                 Button {
-                    s.data.journalCategories.append(JournalCategory(name: String(localized: "New tag"),
+                    s.data.journalCategories.append(JournalCategory(name: String(app: "New tag"),
                                                                     colorHex: ["#E8590C", "#AE3EC9", "#0CA678", "#F08C00", "#1098AD"].randomElement()!,
                                                                     kind: .other))
                 } label: { Label("Add tag", systemImage: "plus.circle") }

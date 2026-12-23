@@ -123,7 +123,7 @@ actor GmailProvider: MailProvider {
     func body(of remoteID: String, in mailbox: String) async throws -> MessageBody {
         let m = try await call("messages/\(remoteID)", query: [.init(name: "format", value: "raw")])
         guard let raw = m.str("raw").flatMap(Data.init(base64URLEncoded:)) else {
-            throw MailError.parse(String(localized: "Message not found on server."))
+            throw MailError.parse(String(app: "Message not found on server."))
         }
         return MessageBody(parsed: MIME.parse(raw))
     }

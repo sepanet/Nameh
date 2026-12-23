@@ -35,7 +35,7 @@ enum SMIME {
             let signed = try SignedData(Array(der))
             return check(signed, content: Array(canonical(content)), sender: sender)
         } catch {
-            return SignatureCheck(kind: .smime, status: .invalid(String(localized: "The signature could not be read.")))
+            return SignatureCheck(kind: .smime, status: .invalid(String(app: "The signature could not be read.")))
         }
     }
 
@@ -63,12 +63,12 @@ enum SMIME {
     private static func check(_ signed: SignedData, content: [UInt8], sender: String?) -> SignatureCheck {
         var result = SignatureCheck(kind: .smime, status: .unchecked(""))
         guard let signer = signed.signers.first else {
-            result.status = .invalid(String(localized: "The signature has no signer."))
+            result.status = .invalid(String(app: "The signature has no signer."))
             return result
         }
         result.signedAt = signer.signingTime
         guard let digest = Digest(oid: signer.digestOID) else {
-            result.status = .unchecked(String(localized: "The signature uses an algorithm Nameh cannot check."))
+            result.status = .unchecked(String(app: "The signature uses an algorithm Nameh cannot check."))
             return result
         }
 
@@ -76,11 +76,11 @@ enum SMIME {
         let message: [UInt8]
         if let attributes = signer.signedAttributes {
             guard let expected = signer.messageDigest else {
-                result.status = .invalid(String(localized: "The signature is incomplete."))
+                result.status = .invalid(String(app: "The signature is incomplete."))
                 return result
             }
             guard digest.hash(content) == expected else {
-                result.status = .invalid(String(localized: "The e-mail was changed after it was signed."))
+                result.status = .invalid(String(app: "The e-mail was changed after it was signed."))
                 return result
             }
             message = attributes
@@ -91,8 +91,8 @@ enum SMIME {
         let certificates = signed.certificates.compactMap { SecCertificateCreateWithData(nil, Data($0) as CFData) }
         guard let cert = certificates.first(where: { verifies($0, digest: digest, message: message, signature: signer.signature) }) else {
             result.status = certificates.isEmpty
-                ? .unchecked(String(localized: "The signer's certificate is not included."))
-                : .invalid(String(localized: "The signature does not match the e-mail."))
+                ? .unchecked(String(app: "The signer's certificate is not included."))
+                : .invalid(String(app: "The signature does not match the e-mail."))
             return result
         }
 
@@ -112,19 +112,19 @@ enum SMIME {
         let others = certificates.filter { $0 !== cert }
         guard SecTrustCreateWithCertificates(([cert] + others) as CFArray, SecPolicyCreateBasicX509(), &trust) == errSecSuccess,
               let trust else {
-            result.status = .untrusted(String(localized: "The certificate could not be checked."))
+            result.status = .untrusted(String(app: "The certificate could not be checked."))
             return result
         }
         if let date = signer.signingTime { SecTrustSetVerifyDate(trust, date as CFDate) }
         var error: CFError?
         if !SecTrustEvaluateWithError(trust, &error) {
             let reason = (error as Error?)?.localizedDescription ?? ""
-            result.status = .untrusted(String(localized: "The certificate is not trusted.") + (reason.isEmpty ? "" : " " + reason))
+            result.status = .untrusted(String(app: "The certificate is not trusted.") + (reason.isEmpty ? "" : " " + reason))
             return result
         }
         if let sender = sender?.lowercased(), !sender.isEmpty, !result.signerEmails.isEmpty,
            !result.signerEmails.contains(where: { $0.lowercased() == sender }) {
-            result.status = .untrusted(String(localized: "The certificate belongs to \(result.signerEmails.joined(separator: ", ")), not to the sender's address."))
+            result.status = .untrusted(String(app: "The certificate belongs to \(result.signerEmails.joined(separator: ", ")), not to the sender's address."))
             return result
         }
         result.status = .valid

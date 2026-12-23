@@ -342,11 +342,11 @@ final class CloudSync {
         case .notAuthenticated:
             status = .noAccount
         case .quotaExceeded:
-            status = .paused(String(localized: "Your iCloud storage is full. Sync continues when there is space again."))
+            status = .paused(String(app: "Your iCloud storage is full. Sync continues when there is space again."))
         case .networkUnavailable, .networkFailure:
-            status = .paused(String(localized: "No internet connection. Sync continues when you are online."))
+            status = .paused(String(app: "No internet connection. Sync continues when you are online."))
         case .serviceUnavailable, .requestRateLimited, .zoneBusy:
-            status = .paused(String(localized: "iCloud is busy. Sync tries again in a moment."))
+            status = .paused(String(app: "iCloud is busy. Sync tries again in a moment."))
         default:
             status = .failed(Self.describe(error))
         }
@@ -355,7 +355,7 @@ final class CloudSync {
     private static func describe(_ error: Error) -> String {
         let text = (error as NSError).localizedDescription
         if text.localizedCaseInsensitiveContains("schema") || text.localizedCaseInsensitiveContains("record type") {
-            return String(localized: "iCloud is not set up for Nameh yet. Everything stays on this device; sync starts with a later update.")
+            return String(app: "iCloud is not set up for Nameh yet. Everything stays on this device; sync starts with a later update.")
         }
         return text
     }
@@ -1056,7 +1056,7 @@ extension CloudSync: CKSyncEngineDelegate {
                 enabledVersion += 1
                 stop(resetState: true)
                 status = .off
-                notice = String(localized: "The iCloud account on this device changed, so sync was turned off. Everything on this device was kept. Turn sync on again to use the new account.")
+                notice = String(app: "The iCloud account on this device changed, so sync was turned off. Everything on this device was kept. Turn sync on again to use the new account.")
             @unknown default:
                 break
             }
@@ -1074,7 +1074,7 @@ extension CloudSync: CKSyncEngineDelegate {
                     enabledVersion += 1
                     stop(resetState: true)
                     status = .off
-                    notice = String(localized: "Nameh's data was removed from iCloud, so sync was turned off. Everything on this device was kept. Turn sync on again to upload it.")
+                    notice = String(app: "Nameh's data was removed from iCloud, so sync was turned off. Everything on this device was kept. Turn sync on again to upload it.")
                 }
             }
         case .fetchedRecordZoneChanges(let e):
@@ -1153,7 +1153,7 @@ extension CloudSync: CKSyncEngineDelegate {
                 meta[name]?.system = nil
                 retry.append(.saveRecord(record.recordID))
             case .quotaExceeded:
-                status = .paused(String(localized: "Your iCloud storage is full. Sync continues when there is space again."))
+                status = .paused(String(app: "Your iCloud storage is full. Sync continues when there is space again."))
             case .networkFailure, .networkUnavailable, .serviceUnavailable, .requestRateLimited, .zoneBusy, .batchRequestFailed:
                 // The engine tries these again by itself; the next look at this device's changes queues anything left.
                 break

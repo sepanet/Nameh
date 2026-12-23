@@ -352,7 +352,7 @@ struct ReportLinkPicker: View {
             d.fetchLimit = 400
             let list = ((try? context.fetch(d)) ?? []).filter { !settings.isHidden($0) }
             items = list.map {
-                ReportLink(kind: .email, ref: $0.uid, title: $0.subject.isEmpty ? String(localized: "(no subject)") : $0.subject,
+                ReportLink(kind: .email, ref: $0.uid, title: $0.subject.isEmpty ? String(app: "(no subject)") : $0.subject,
                            date: $0.date, detail: $0.senderDisplay)
             }
         case .task:
@@ -360,14 +360,14 @@ struct ReportLinkPicker: View {
                 .filter { $0.deletedAt == nil }
             items = list.prefix(400).map {
                 ReportLink(kind: .task, ref: $0.id.uuidString, title: $0.title, date: $0.completedAt ?? $0.dueDate,
-                           detail: $0.isCancelled ? String(localized: "Cancelled") : ($0.isDone ? String(localized: "Done") : ""))
+                           detail: $0.isCancelled ? String(app: "Cancelled") : ($0.isDone ? String(app: "Done") : ""))
             }
         case .note:
             let list = ((try? context.fetch(FetchDescriptor<Note>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))) ?? [])
                 .filter { $0.deletedAt == nil }
             items = list.prefix(400).map {
                 let name = $0.title.trimmed.isEmpty ? String($0.plainText.collapsedWhitespace.prefix(60)) : $0.title
-                return ReportLink(kind: .note, ref: $0.id.uuidString, title: name.isEmpty ? String(localized: "Note") : name, date: $0.updatedAt)
+                return ReportLink(kind: .note, ref: $0.id.uuidString, title: name.isEmpty ? String(app: "Note") : name, date: $0.updatedAt)
             }
         case .event:
             let cal = Calendar.current

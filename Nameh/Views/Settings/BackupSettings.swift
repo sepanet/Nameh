@@ -156,13 +156,13 @@ struct BackupSettingsView: View {
             let url = try await backup.create(context: context, password: password, includeSecrets: includeSecrets)
             await reload()
             if let fallback = backup.lastFallback {
-                savedText = String(localized: "The backup could not be saved in the chosen place, so it was saved on this device.") + "\n" + fallback
+                savedText = String(app: "The backup could not be saved in the chosen place, so it was saved on this device.") + "\n" + fallback
             } else if backup.effectiveLocation == .device {
                 share = SharedFile(url: url)
             } else {
                 savedText = backup.effectiveLocation == .iCloud
-                    ? String(localized: "The backup was saved in iCloud Drive › Nameh › Backups.")
-                    : String(localized: "The backup was saved in the folder you chose.")
+                    ? String(app: "The backup was saved in iCloud Drive › Nameh › Backups.")
+                    : String(app: "The backup was saved in the folder you chose.")
             }
         } catch {
             errorText = error.localizedDescription
@@ -348,7 +348,7 @@ struct BackupLocationSection: View {
                     folderName = BackupFolder.name
                     backup.location = .folder
                 } else {
-                    errorText = String(localized: "Nameh cannot keep access to this folder. Choose another one.")
+                    errorText = String(app: "Nameh cannot keep access to this folder. Choose another one.")
                 }
             case .failure(let error):
                 errorText = error.localizedDescription
@@ -418,9 +418,9 @@ private struct RestoreFlow: ViewModifier {
                     BackupService.shared.restore(item.file, options: options, context: context, mail: mail)
                     loaded = nil
                     url = nil
-                    var text = String(localized: "The backup was restored.")
+                    var text = String(app: "The backup was restored.")
                     if item.file.secrets == nil && options.accounts && !item.file.accounts.isEmpty {
-                        text += "\n" + String(localized: "Passwords were not in this backup: enter them again in Settings › Accounts.")
+                        text += "\n" + String(app: "Passwords were not in this backup: enter them again in Settings › Accounts.")
                     }
                     doneText = text
                     onRestored()
@@ -485,7 +485,7 @@ private struct RestoreSheet: View {
                 Section {
                     LabeledContent("Created", value: settings.format(file.created))
                     if !file.device.isEmpty { LabeledContent("Device", value: file.device) }
-                    LabeledContent("Passwords", value: file.secrets == nil ? String(localized: "Not included") : String(localized: "Included"))
+                    LabeledContent("Passwords", value: file.secrets == nil ? String(app: "Not included") : String(app: "Included"))
                 }
                 .listRowBackground(theme.surface)
                 Section("Restore") {

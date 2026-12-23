@@ -41,7 +41,7 @@ final class Dictation {
         self.onText = onText
         self.language = language
         guard await AVAudioApplication.requestRecordPermission() else {
-            errorMessage = String(localized: "Microphone access is off. Turn it on in Settings › Nameh.")
+            errorMessage = String(app: "Microphone access is off. Turn it on in Settings › Nameh.")
             return
         }
         do {
@@ -56,10 +56,10 @@ final class Dictation {
             } else if settings.data.dictationUseAI, let service = SpeechService.find(settings) {
                 try startAI(service)
             } else if !settings.data.dictationUseAI {
-                errorMessage = String(localized: "This language is not recognised by the device. Turn on “Use AI for other languages” in Settings › Microphone.")
+                errorMessage = String(app: "This language is not recognised by the device. Turn on “Use AI for other languages” in Settings › Microphone.")
                 return
             } else {
-                errorMessage = String(localized: "Voice input for this language needs an OpenAI, Groq or Gemini key (Settings › AI providers).")
+                errorMessage = String(app: "Voice input for this language needs an OpenAI, Groq or Gemini key (Settings › AI providers).")
                 return
             }
             isRecording = true
@@ -157,7 +157,7 @@ final class Dictation {
                                               Task { @MainActor in self?.transcribe(samples, session: id) }
                                           },
                                           onLevel: { [weak self] value in self?.report(level: value) }) else {
-            throw MailError.server(String(localized: "The microphone could not be used."))
+            throw MailError.server(String(app: "The microphone could not be used."))
         }
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { buffer, _ in chunker.add(buffer) }
         engine.prepare()

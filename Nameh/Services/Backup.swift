@@ -121,9 +121,9 @@ enum BackupError: LocalizedError {
     case notABackup, wrongPassword, needsPassword
     var errorDescription: String? {
         switch self {
-        case .notABackup: String(localized: "This file is not a Nameh backup.")
-        case .wrongPassword: String(localized: "The password is not correct.")
-        case .needsPassword: String(localized: "This backup is protected with a password.")
+        case .notABackup: String(app: "This file is not a Nameh backup.")
+        case .wrongPassword: String(app: "The password is not correct.")
+        case .needsPassword: String(app: "This backup is protected with a password.")
         }
     }
 }
@@ -603,7 +603,7 @@ final class BackupService {
     /// mbox file, which Thunderbird, Apple Mail (File › Import Mailboxes) and most other mail programs can open.
     func exportMbox(account: MailAccount, mail: MailStore) async throws -> URL {
         guard let context = mail.modelContext else { throw BackupError.notABackup }
-        busy = true; progress = 0; status = String(localized: "Preparing…")
+        busy = true; progress = 0; status = String(app: "Preparing…")
         defer { busy = false; progress = nil; status = "" }
 
         let accountID = account.id
@@ -627,7 +627,7 @@ final class BackupService {
 
         // Then whatever is still on the server and not downloaded yet; it also gets saved on the device.
         if let pop = mail.provider(for: account.id) as? POP3Provider {
-            status = String(localized: "Downloading from the server…")
+            status = String(app: "Downloading from the server…")
             let missingRaw = Set(local.filter { $0.rawSource == nil }.map(\.remoteID))
             let alreadyWritten = written
             try? await pop.downloadAll(skipping: written.subtracting(missingRaw), progress: { done, total in

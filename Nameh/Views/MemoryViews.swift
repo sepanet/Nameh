@@ -231,7 +231,7 @@ struct TaskSuggestionsSection: View {
                                 Button {
                                     if let url = URL(string: DeepLink.mail(uid, subject: s.emailSubject)) { NotificationRouter.shared.open(url) }
                                 } label: {
-                                    Label(s.emailSubject ?? String(localized: "E-mail"), systemImage: "envelope").font(.caption).lineLimit(1)
+                                    Label(s.emailSubject ?? String(app: "E-mail"), systemImage: "envelope").font(.caption).lineLimit(1)
                                 }
                                 .buttonStyle(.borderless)
                             }
@@ -364,7 +364,7 @@ struct SuggestionPreview: View {
                             dismiss()
                             if let url = URL(string: DeepLink.mail(uid, subject: draft.emailSubject)) { NotificationRouter.shared.open(url) }
                         } label: {
-                            Label(draft.emailSubject ?? String(localized: "E-mail"), systemImage: "envelope").lineLimit(2)
+                            Label(draft.emailSubject ?? String(app: "E-mail"), systemImage: "envelope").lineLimit(2)
                         }
                     } header: {
                         Text("From the e-mail")

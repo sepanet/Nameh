@@ -480,9 +480,9 @@ struct MacActionBar: View {
             return action.shortLabel
         }
         switch item {
-        case "refresh": return String(localized: "Refresh")
-        case "aiMenu": return String(localized: "AI")
-        case "newEvent": return String(localized: "New")
+        case "refresh": return String(app: "Refresh")
+        case "aiMenu": return String(app: "AI")
+        case "newEvent": return String(app: "New")
         default: return MacChrome.info(item).title
         }
     }
@@ -514,17 +514,17 @@ struct MacActionBar: View {
         switch action {
         case .flag:
             result.icon = state.isFlagged ? "flag.fill" : "flag"
-            result.label = state.isFlagged ? String(localized: "Unflag") : String(localized: "Flag")
+            result.label = state.isFlagged ? String(app: "Unflag") : String(app: "Flag")
         case .readAloud:
             result.icon = state.speaking ? "stop.circle" : "speaker.wave.2"
-            result.label = state.speaking ? String(localized: "Stop") : String(localized: "Listen")
+            result.label = state.speaking ? String(app: "Stop") : String(app: "Listen")
         case .readingMode:
             result.icon = state.readingMode ? "doc.richtext" : "text.magnifyingglass"
-            result.label = state.readingMode ? String(localized: "Original") : String(localized: "Reading")
+            result.label = state.readingMode ? String(app: "Original") : String(app: "Reading")
         case .translate:
-            result.label = state.translated ? String(localized: "Original") : String(localized: "Translate")
+            result.label = state.translated ? String(app: "Original") : String(app: "Translate")
         case .reply:
-            result.label = state.isDraft ? String(localized: "Draft") : String(localized: "Reply")
+            result.label = state.isDraft ? String(app: "Draft") : String(app: "Reply")
         case .comments:
             result.icon = state.hasNotes ? "square.and.pencil.circle.fill" : "square.and.pencil"
         default: break

@@ -209,7 +209,7 @@ actor IMAPClient {
         if selectedMailbox != mailbox { try await select(mailbox) }
         let responses = try await command("UID FETCH \(uid) BODY.PEEK[]")
         guard let data = responses.first(where: { !$0.literals.isEmpty })?.literals.first else {
-            throw MailError.parse(String(localized: "Message not found on server."))
+            throw MailError.parse(String(app: "Message not found on server."))
         }
         return data
     }
@@ -489,7 +489,7 @@ actor IMAPProvider: MailProvider {
                 _ = try? await mailboxes()
             }
             guard let sent = sentMailbox else {
-                lastError = MailError.unsupported(String(localized: "No Sent folder was found on the server."))
+                lastError = MailError.unsupported(String(app: "No Sent folder was found on the server."))
                 continue
             }
             do {
@@ -504,7 +504,7 @@ actor IMAPProvider: MailProvider {
 
     func saveDraft(_ message: OutgoingMessage, draftsMailbox: String?) async throws {
         guard let drafts = draftsMailbox else {
-            throw MailError.unsupported(String(localized: "No Drafts folder was found on the server."))
+            throw MailError.unsupported(String(app: "No Drafts folder was found on the server."))
         }
         let raw = MIMEBuilder.build(message)
         try await withSession { try await $0.append(raw, to: drafts, flags: "\\Seen \\Draft") }

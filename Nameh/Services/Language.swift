@@ -89,9 +89,9 @@ enum SelectionAction: CaseIterable {
 
     var title: String {
         switch self {
-        case .dictionary: String(localized: "Dictionary")
-        case .translate: String(localized: "Translate")
-        case .speak: String(localized: "Speak")
+        case .dictionary: String(app: "Dictionary")
+        case .translate: String(app: "Translate")
+        case .speak: String(app: "Speak")
         }
     }
     var symbol: String {
@@ -129,7 +129,7 @@ struct AppleTranslationModifier: ViewModifier {
             content.onChange(of: request) { _, new in
                 guard new != nil else { return }
                 request = nil
-                onResult(.failure(MailError.unsupported(String(localized: "On-device translation needs iOS 18."))))
+                onResult(.failure(MailError.unsupported(String(app: "On-device translation needs iOS 18."))))
             }
         }
     }

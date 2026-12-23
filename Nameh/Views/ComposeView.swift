@@ -591,7 +591,7 @@ struct ComposeView: View {
             draft.aiForward = true
             draft.aiForwardInstruction = instruction
             focus = .to
-            errorText = String(localized: "Add the recipients first; the note is written as soon as you leave the To field.")
+            errorText = String(app: "Add the recipients first; the note is written as soon as you leave the To field.")
         } else {
             runForwardNote(instruction: instruction)
         }
@@ -949,7 +949,7 @@ struct ComposeView: View {
         }
         let total = attachments.reduce(0) { $0 + $1.data.count }
         if total > 20_000_000 {
-            errorText = String(localized: "Attachments are larger than 20 MB; many mail servers will reject the message.")
+            errorText = String(app: "Attachments are larger than 20 MB; many mail servers will reject the message.")
         }
     }
 

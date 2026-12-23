@@ -50,7 +50,7 @@ final class CalendarService {
 
     @discardableResult
     func addEvent(title: String, start: Date, end: Date, notes: String? = nil, location: String? = nil) throws -> String {
-        guard eventsAccess else { throw MailError.unsupported(String(localized: "Calendar access is not allowed.")) }
+        guard eventsAccess else { throw MailError.unsupported(String(app: "Calendar access is not allowed.")) }
         let event = EKEvent(eventStore: store)
         event.title = title
         event.startDate = start
@@ -64,7 +64,7 @@ final class CalendarService {
 
     @discardableResult
     func addReminder(title: String, notes: String?, due: Date?) throws -> String {
-        guard remindersAccess else { throw MailError.unsupported(String(localized: "Reminders access is not allowed.")) }
+        guard remindersAccess else { throw MailError.unsupported(String(app: "Reminders access is not allowed.")) }
         let reminder = EKReminder(eventStore: store)
         reminder.title = title
         reminder.notes = notes

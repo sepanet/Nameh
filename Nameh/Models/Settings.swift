@@ -30,7 +30,7 @@ enum AppLanguage: String, Codable, CaseIterable, Identifiable {
     var isRTL: Bool {
         switch self {
         case .fa: true
-        case .system: Locale.Language(identifier: Locale.preferredLanguages.first ?? "en").characterDirection == .rightToLeft
+        case .system: AppStrings.isRTL(AppStrings.systemLanguage)
         default: false
         }
     }
@@ -355,6 +355,8 @@ struct SettingsData: Codable, Equatable {
     var listPreviewLines = 2
     /// Accounts and folders ("accountID|mailboxID") left out of lists, search and the assistant.
     var hiddenAccounts: [UUID] = []
+    /// The day the week starts with: 1 Sunday … 7 Saturday, 0 as usual for the language.
+    var firstWeekday = 0
     /// What "Recent e-mails" shows.
     var recentMail = RecentMailRules()
     /// Buttons at the top of an open e-mail, in order.
@@ -363,8 +365,8 @@ struct SettingsData: Codable, Equatable {
     var loadRemoteImages = false
     var syncTasksToReminders = false
     var taskCategories: [String] = [
-        String(localized: "Work"), String(localized: "Personal"), String(localized: "Follow up"),
-        String(localized: "Waiting for"), String(localized: "Read later"),
+        String(app: "Work"), String(app: "Personal"), String(app: "Follow up"),
+        String(app: "Waiting for"), String(app: "Read later"),
     ]
     var speechRate: Double = 0.48
     /// Persian, Arabic, Urdu and Pashto voices speak much slower, so they get their own rate.
@@ -609,8 +611,8 @@ extension SettingsData {
             // Three tags for a start: Work, Personal and Other. The old grey "Default" is "Other" now (same tag,
             // so entries keep it), and Work becomes the one new entries get.
             for i in d.journalCategories.indices where d.journalCategories[i].kind == .other
-                && d.journalCategories[i].name == String(localized: "Default") {
-                d.journalCategories[i].name = String(localized: "Other")
+                && d.journalCategories[i].name == String(app: "Default") {
+                d.journalCategories[i].name = String(app: "Other")
             }
             if d.journalDefaultCategory == nil {
                 d.journalDefaultCategory = d.journalCategories.first { $0.kind == .work }?.id
@@ -673,6 +675,7 @@ extension SettingsData {
         d.noteLockBiometrics = c.value(.noteLockBiometrics) ?? d.noteLockBiometrics
         d.defaultSendAccount = c.value(.defaultSendAccount) ?? d.defaultSendAccount
         d.recentMail = c.value(.recentMail) ?? d.recentMail
+        d.firstWeekday = c.value(.firstWeekday).map { (0...7).contains($0) ? $0 : 0 } ?? d.firstWeekday
         d.invitationCalendarID = c.value(.invitationCalendarID) ?? d.invitationCalendarID
         d.sidebarHiddenSmart = c.value(.sidebarHiddenSmart) ?? d.sidebarHiddenSmart
         d.sidebarFavorites = c.value(.sidebarFavorites) ?? d.sidebarFavorites
@@ -726,8 +729,16 @@ final class SettingsStore {
         Task { @MainActor in CloudSync.shared.noteLocalChange([.settings]) }
     }
 
-    /// Texts built in code (String(localized:)) follow the bundle's language, not SwiftUI's locale.
-    /// Pinning AppleLanguages makes them match the chosen app language from the next launch on.
+    /// The app was started with a pinned language: the system's own locale is that language's until the next launch.
+    @ObservationIgnored private let startedPinned = AppStrings.atLaunch.pinned
+
+    /// The language the app's texts are in (`uiLanguageCode` can be one the app has no texts for).
+    private var textLanguage: String {
+        data.appLanguage == .system ? AppStrings.systemLanguage : data.appLanguage.rawValue
+    }
+
+    /// The texts made in code change at once (`String(app:)`). Pinning AppleLanguages makes the system's own texts (the
+    /// edit menu, the event editor, permission questions) follow from the next launch on.
     func applyBundleLanguage() {
         let key = "AppleLanguages"
         if data.appLanguage == .system {
@@ -739,6 +750,38 @@ final class SettingsStore {
             UserDefaults.standard.set([data.appLanguage.rawValue], forKey: key)
             UserDefaults.standard.set(data.appLanguage.rawValue, forKey: "nameh.pinnedLanguage")
         }
+        let (old, new) = (AppStrings.language, textLanguage)
+        let locale = self.locale
+        guard old != new || AppStrings.now.locale != locale else { return }
+        AppStrings.use(new, locale: locale)
+        guard old != new, Thread.isMainThread else { return }
+        MainActor.assumeIsolated { NamehApp.styleNavigationTitles(language: new) }
+        // Not at the start: only a change of the language renames what came with the app.
+        if !old.isEmpty { Task { @MainActor in self.renameDefaults(from: old, to: new) } }
+    }
+
+    /// The report categories and e-mail tags that came with the app were named in the language of that day. Those the
+    /// user did not rename get their name in the new language.
+    @MainActor private func renameDefaults(from old: String, to new: String) {
+        let (before, after) = (AppStrings.bundle(old), AppStrings.bundle(new))
+        func names(_ keys: [String]) -> [String: String] {
+            Dictionary(keys.map { (before.localizedString(forKey: $0, value: $0, table: nil),
+                                   after.localizedString(forKey: $0, value: $0, table: nil)) }, uniquingKeysWith: { a, _ in a })
+        }
+        var d = data
+        let categories = names(["Work", "Personal", "Other"])
+        for i in d.journalCategories.indices {
+            if let name = categories[d.journalCategories[i].name] { d.journalCategories[i].name = name }
+        }
+        // With Gmail and Outlook a tag's name is the label on the server: it stays.
+        let byName = AppObjects.mail?.accounts().contains { [.gmail, .microsoft].contains($0.kind) } ?? true
+        if !byName {
+            let tags = names(["Important", "Work", "Personal", "To do", "Later"])
+            for i in d.mailTags.indices where d.mailTags[i].keyword.hasPrefix("$label") {
+                if let name = tags[d.mailTags[i].name] { d.mailTags[i].name = name }
+            }
+        }
+        if d.journalCategories != data.journalCategories || d.mailTags != data.mailTags { data = d }
     }
 
     // MARK: Derived values
@@ -761,20 +804,36 @@ final class SettingsStore {
     private func localeAndCalendar() -> (locale: Locale, calendar: Calendar) {
         let language = data.appLanguage
         let system = data.calendarSystem
-        let key = language.rawValue + "|" + system.rawValue
+        let first = data.firstWeekday
+        let key = "\(language.rawValue)|\(system.rawValue)|\(first)"
         localeLock.lock()
         defer { localeLock.unlock() }
         if let cached = cachedLocale, cached.key == key { return (cached.locale, cached.calendar) }
-        var locale = language.localeIdentifier.map(Locale.init(identifier:)) ?? .autoupdatingCurrent
-        if let calendarID = system.identifier {
+        var locale = languageLocale
+        if system.identifier != nil || first > 0 {
             var components = Locale.Components(locale: locale)
-            components.calendar = calendarID
+            if let calendarID = system.identifier { components.calendar = calendarID }
+            // The system's own date pickers read it from the locale.
+            if let day = Self.weekdays[first] { components.firstDayOfWeek = day }
             locale = Locale(components: components)
         }
         var cal = locale.calendar
         cal.locale = locale
+        if first > 0 { cal.firstWeekday = first }
         cachedLocale = (key, locale, cal)
         return (locale, cal)
+    }
+
+    private static let weekdays: [Int: Locale.Weekday] = [1: .sunday, 2: .monday, 3: .tuesday, 4: .wednesday, 5: .thursday,
+                                                          6: .friday, 7: .saturday]
+
+    /// The day the week starts with when the user leaves it to the language (Persian: Saturday).
+    var automaticFirstWeekday: Int { languageLocale.calendar.firstWeekday }
+
+    /// The locale of the language, without the calendar and the first weekday chosen in the settings.
+    private var languageLocale: Locale {
+        data.appLanguage.localeIdentifier.map(Locale.init(identifier:))
+            ?? (startedPinned ? Locale(identifier: Locale.preferredLanguages.first ?? "en") : .autoupdatingCurrent)
     }
 
     /// Two-letter code of the UI language – used to ask AI models to answer in the user's language.
@@ -877,11 +936,11 @@ enum ListFilter: String, Codable, CaseIterable, Identifiable {
     }
     var titleText: String {
         switch self {
-        case .all: String(localized: "All messages")
-        case .unread: String(localized: "Unread")
-        case .flagged: String(localized: "Flagged")
-        case .withNotes: String(localized: "With notes")
-        case .translated: String(localized: "Translated")
+        case .all: String(app: "All messages")
+        case .unread: String(app: "Unread")
+        case .flagged: String(app: "Flagged")
+        case .withNotes: String(app: "With notes")
+        case .translated: String(app: "Translated")
         }
     }
     var icon: String {
@@ -945,31 +1004,31 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
     /// The title as plain text (Mac toolbar).
     var titleText: String {
         switch self {
-        case .readAloud: String(localized: "Read aloud")
-        case .readingMode: String(localized: "Reading mode")
-        case .translate: String(localized: "Translate")
-        case .summarize: String(localized: "Summarize")
-        case .flag: String(localized: "Flag")
-        case .comments: String(localized: "Comments")
-        case .markUnread: String(localized: "Mark as unread")
-        case .archive: String(localized: "Archive")
-        case .delete: String(localized: "Delete")
-        case .move: String(localized: "Move to…")
-        case .task: String(localized: "Add to tasks")
-        case .report: String(localized: "Add to report")
-        case .replyAll: String(localized: "Reply all")
-        case .forward: String(localized: "Forward")
-        case .reply: String(localized: "Reply")
-        case .ai: String(localized: "AI")
-        case .previous: String(localized: "Previous e-mail")
-        case .next: String(localized: "Next e-mail")
-        case .tags: String(localized: "Tags")
-        case .calendar: String(localized: "Add to calendar")
-        case .print: String(localized: "Print")
-        case .readingStyle: String(localized: "Switch reading style")
-        case .essence: String(localized: "Just the point")
-        case .conversation: String(localized: "Conversation view")
-        case .defaultView: String(localized: "Default view")
+        case .readAloud: String(app: "Read aloud")
+        case .readingMode: String(app: "Reading mode")
+        case .translate: String(app: "Translate")
+        case .summarize: String(app: "Summarize")
+        case .flag: String(app: "Flag")
+        case .comments: String(app: "Comments")
+        case .markUnread: String(app: "Mark as unread")
+        case .archive: String(app: "Archive")
+        case .delete: String(app: "Delete")
+        case .move: String(app: "Move to…")
+        case .task: String(app: "Add to tasks")
+        case .report: String(app: "Add to report")
+        case .replyAll: String(app: "Reply all")
+        case .forward: String(app: "Forward")
+        case .reply: String(app: "Reply")
+        case .ai: String(app: "AI")
+        case .previous: String(app: "Previous e-mail")
+        case .next: String(app: "Next e-mail")
+        case .tags: String(app: "Tags")
+        case .calendar: String(app: "Add to calendar")
+        case .print: String(app: "Print")
+        case .readingStyle: String(app: "Switch reading style")
+        case .essence: String(app: "Just the point")
+        case .conversation: String(app: "Conversation view")
+        case .defaultView: String(app: "Default view")
         }
     }
 
@@ -977,21 +1036,21 @@ enum MessageAction: String, Codable, CaseIterable, Identifiable {
     /// (the toolbar makes each button as wide as its label). The full name is the tooltip.
     var shortLabel: String {
         switch self {
-        case .readAloud: String(localized: "Listen")
-        case .readingMode: String(localized: "Reading")
-        case .markUnread: String(localized: "Unread")
-        case .move: String(localized: "Move")
-        case .task: String(localized: "Task")
-        case .report: String(localized: "Report")
-        case .previous: String(localized: "Previous")
-        case .next: String(localized: "Next")
-        case .calendar: String(localized: "Calendar")
-        case .readingStyle: String(localized: "Style")
-        case .essence: String(localized: "Gist")
-        case .conversation: String(localized: "Thread")
-        case .defaultView: String(localized: "Default")
-        case .replyAll: String(localized: "Reply all")
-        case .summarize: String(localized: "Summary")
+        case .readAloud: String(app: "Listen")
+        case .readingMode: String(app: "Reading")
+        case .markUnread: String(app: "Unread")
+        case .move: String(app: "Move")
+        case .task: String(app: "Task")
+        case .report: String(app: "Report")
+        case .previous: String(app: "Previous")
+        case .next: String(app: "Next")
+        case .calendar: String(app: "Calendar")
+        case .readingStyle: String(app: "Style")
+        case .essence: String(app: "Gist")
+        case .conversation: String(app: "Thread")
+        case .defaultView: String(app: "Default")
+        case .replyAll: String(app: "Reply all")
+        case .summarize: String(app: "Summary")
         default: titleText
         }
     }
@@ -1033,11 +1092,11 @@ enum ReadingStyle: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .mine: String(localized: "Your reading settings")
-        case .comfortable: String(localized: "Comfortable")
-        case .focus: String(localized: "Focus")
-        case .dyslexia: String(localized: "Dyslexia-friendly")
-        case .largePrint: String(localized: "Large print")
+        case .mine: String(app: "Your reading settings")
+        case .comfortable: String(app: "Comfortable")
+        case .focus: String(app: "Focus")
+        case .dyslexia: String(app: "Dyslexia-friendly")
+        case .largePrint: String(app: "Large print")
         }
     }
 
@@ -1096,11 +1155,11 @@ struct MailTag: Codable, Identifiable, Hashable {
 
     /// Same keywords as Thunderbird, so tags show up there too.
     static let defaults: [MailTag] = [
-        MailTag(name: String(localized: "Important"), keyword: "$label1", colorHex: "#E03131"),
-        MailTag(name: String(localized: "Work"), keyword: "$label2", colorHex: "#F08C00"),
-        MailTag(name: String(localized: "Personal"), keyword: "$label3", colorHex: "#2F9E44"),
-        MailTag(name: String(localized: "To do"), keyword: "$label4", colorHex: "#1971C2"),
-        MailTag(name: String(localized: "Later"), keyword: "$label5", colorHex: "#9C36B5"),
+        MailTag(name: String(app: "Important"), keyword: "$label1", colorHex: "#E03131"),
+        MailTag(name: String(app: "Work"), keyword: "$label2", colorHex: "#F08C00"),
+        MailTag(name: String(app: "Personal"), keyword: "$label3", colorHex: "#2F9E44"),
+        MailTag(name: String(app: "To do"), keyword: "$label4", colorHex: "#1971C2"),
+        MailTag(name: String(app: "Later"), keyword: "$label5", colorHex: "#9C36B5"),
     ]
 
     /// Turns a tag name into a valid IMAP keyword (atom characters only).
@@ -1132,8 +1191,8 @@ struct JournalCategory: Codable, Hashable, Identifiable {
     }
 
     static var defaults: [JournalCategory] {
-        [JournalCategory(name: String(localized: "Work"), colorHex: "#3B5BDB", kind: .work),
-         JournalCategory(name: String(localized: "Personal"), colorHex: "#2F9E44", kind: .personal),
-         JournalCategory(name: String(localized: "Other"), colorHex: "#868E96", kind: .other)]
+        [JournalCategory(name: String(app: "Work"), colorHex: "#3B5BDB", kind: .work),
+         JournalCategory(name: String(app: "Personal"), colorHex: "#2F9E44", kind: .personal),
+         JournalCategory(name: String(app: "Other"), colorHex: "#868E96", kind: .other)]
     }
 }

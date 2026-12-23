@@ -67,13 +67,13 @@ struct MailFilter: Equatable {
     /// One short description, e.g. "With attachments · 2025 · Mar–May · 8–12 h".
     func summary(calendar: Calendar) -> String {
         var parts: [String] = []
-        if hasAttachments { parts.append(String(localized: "With attachments")) }
-        if withNotes { parts.append(String(localized: "With notes")) }
-        if unread { parts.append(String(localized: "Unread")) }
-        if flagged { parts.append(String(localized: "Flagged")) }
-        if tagged { parts.append(String(localized: "With tags")) }
+        if hasAttachments { parts.append(String(app: "With attachments")) }
+        if withNotes { parts.append(String(app: "With notes")) }
+        if unread { parts.append(String(app: "Unread")) }
+        if flagged { parts.append(String(app: "Flagged")) }
+        if tagged { parts.append(String(app: "With tags")) }
         if !senders.isEmpty { parts.append(senders.joined(separator: ", ")) }
-        if let year { parts.append(year.formatted(.number.grouping(.never))) }
+        if let year { parts.append(year.formatted(.number.grouping(.never).locale(SettingsStore.shared.locale))) }
         if !months.isEmpty {
             parts.append(Self.ranges(months).map { r in
                 let a = calendar.shortStandaloneMonthSymbols[(r.lowerBound - 1) % 12]
@@ -84,16 +84,16 @@ struct MailFilter: Equatable {
         if !weeks.isEmpty {
             let text = Self.ranges(weeks).map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound)–\($0.upperBound)" }
                 .joined(separator: ", ")
-            parts.append(String(localized: "Week \(text)"))
+            parts.append(String(app: "Week \(text)"))
         }
         if !hours.isEmpty {
             let text = Self.ranges(hours).map { "\($0.lowerBound)–\($0.upperBound + 1)" }.joined(separator: ", ")
-            parts.append(String(localized: "\(text) h"))
+            parts.append(String(app: "\(text) h"))
         }
         if !weekdays.isEmpty {
             parts.append(weekdays.sorted().map { calendar.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", "))
         }
-        return parts.joined(separator: matchAll ? " · " : String(localized: " or "))
+        return parts.joined(separator: matchAll ? " · " : String(app: " or "))
     }
 
     /// Consecutive runs, e.g. {1,2,3,7} → [1...3, 7...7].
@@ -379,7 +379,7 @@ struct MailFilterSheet: View {
                 Button { filter.year = (filter.year ?? currentYear + 1) - 1 } label: { Image(systemName: "chevron.left.circle.fill") }
                 Spacer()
                 Button { filter.year = filter.year == nil ? currentYear : nil } label: {
-                    Text(verbatim: filter.year.map { $0.formatted(.number.grouping(.never)) } ?? String(localized: "Every year"))
+                    Text(verbatim: filter.year.map { $0.formatted(.number.grouping(.never).locale(SettingsStore.shared.locale)) } ?? String(app: "Every year"))
                         .font(.title3.weight(.semibold).monospacedDigit())
                 }
                 Spacer()

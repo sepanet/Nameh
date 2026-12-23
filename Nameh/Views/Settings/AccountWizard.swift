@@ -401,9 +401,9 @@ struct DavAccountFormView: View {
             let found = try await DAVClient(account: account, password: password).discover()
             guard !found.isEmpty else {
                 switch service {
-                case .calendar: errorText = String(localized: "No calendars were found on this server.")
-                case .contacts: errorText = String(localized: "No address books were found on this server.")
-                case .tasks: errorText = String(localized: "No task lists were found on this server.")
+                case .calendar: errorText = String(app: "No calendars were found on this server.")
+                case .contacts: errorText = String(app: "No address books were found on this server.")
+                case .tasks: errorText = String(app: "No task lists were found on this server.")
                 }
                 return
             }

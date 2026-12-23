@@ -65,7 +65,7 @@ final class PushService {
     func didFail(_ error: Error) {
         let text = error.localizedDescription
         lastError = text.contains("aps-environment")
-            ? String(localized: "This build of Nameh has no push permission. Build it with push enabled (update.sh --enable-push, or ENABLE_PUSH for TestFlight).")
+            ? String(app: "This build of Nameh has no push permission. Build it with push enabled (update.sh --enable-push, or ENABLE_PUSH for TestFlight).")
             : text
     }
 
@@ -105,7 +105,7 @@ final class PushService {
             let (data, response) = try await URLSession.shared.data(for: req)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else {
-                throw MailError.server(status == 401 ? String(localized: "The server did not accept the secret.")
+                throw MailError.server(status == 401 ? String(app: "The server did not accept the secret.")
                                                      : "HTTP \(status): \(HTTP.readableErrorBody(data))")
             }
             registeredAccounts = accounts.count

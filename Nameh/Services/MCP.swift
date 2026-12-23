@@ -22,7 +22,7 @@ enum MCPError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .rpc(let m): "MCP: \(m)"
-        case .noResponse: String(localized: "The MCP server did not answer.")
+        case .noResponse: String(app: "The MCP server did not answer.")
         case .tool(let m): m
         }
     }
