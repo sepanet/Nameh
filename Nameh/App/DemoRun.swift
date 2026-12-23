@@ -15,11 +15,16 @@ enum DemoRun {
     static let phone = ProcessInfo.processInfo.arguments.contains("-NamehDemoPhone")
     /// Prepare step: also a full inbox, for the speed measurement.
     static let many = ProcessInfo.processInfo.arguments.contains("-NamehDemoMany")
+    /// iPhone simulator: only the change of language while the app runs.
+    static let languageOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoLanguage")
+    static let languageWay = ProcessInfo.processInfo.arguments.contains("-NamehDemoTabs") ? "tabs" : "root"
     #else
     static let isOn = false
     static let preparing = false
     static let phone = false
     static let many = false
+    static let languageOnly = false
+    static let languageWay = "root"
     #endif
 
     /// The walk runs once, even if the root view starts its task again.
@@ -139,13 +144,50 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
     }
 
+    /// Changes the language while every tab is open, then looks whether the old screens are gone and a sheet still opens.
+    @MainActor static func runLanguage(mail: MailStore) async {
+        guard !started else { return }
+        started = true
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        await mail.refreshAll()
+        let settings = SettingsStore.shared
+        for command in [AppCommand.goMail, .goCalendar, .goTasks, .goReports, .goSettings] {
+            CommandCenter.shared.send(command)
+            try? await Task.sleep(for: .seconds(1.2))
+        }
+        print("DEMO way \(languageWay), alive at first: \(DemoProbe.text)")
+        for language in [AppLanguage.fa, .de, .fa, .system] {
+            settings.data.appLanguage = language
+            try? await Task.sleep(for: .seconds(3))
+            print("DEMO \(languageWay) \(language) alive: \(DemoProbe.text)")
+            CommandCenter.shared.send(.goReports)
+            try? await Task.sleep(for: .seconds(1.5))
+            NotificationRouter.shared.newReport = true
+            try? await Task.sleep(for: .seconds(1.5))
+            print("DEMO \(languageWay) \(language) sheet: \(presented())")
+            await step("\(languageWay)-\(language)-entry", wait: 0.5)
+            NotificationCenter.default.post(name: pointInTime, object: nil)
+            try? await Task.sleep(for: .seconds(1))
+            CommandCenter.shared.send(.goMail)
+            await step("\(languageWay)-\(language)-mail", wait: 1.5)
+            CommandCenter.shared.send(.goSettings)
+            await step("\(languageWay)-\(language)-settings", wait: 1.5)
+        }
+        settings.data.appLanguage = .system
+        stage("done")
+        try? await Task.sleep(for: .seconds(3))
+        exit(0)
+    }
+
     /// The sheets on screen, from the bottom to the top.
     @MainActor private static func presented() -> String {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).map { window in
             var names: [String] = []
             var next = window.rootViewController
             while let c = next {
-                names.append(String(describing: type(of: c)).prefix(40) + (c.isBeingDismissed ? " (closing)" : ""))
+                let kind = String(String(describing: type(of: c)).prefix(28))
+                let place = c.viewIfLoaded?.window == nil ? "NOT IN A WINDOW" : "y=\(Int(c.view.convert(CGPoint.zero, to: nil).y))"
+                names.append("\(kind) \(place)\(c.isBeingDismissed ? " closing" : "")")
                 next = c.presentedViewController
             }
             return names.joined(separator: " > ")
@@ -730,6 +772,22 @@ extension DemoRun {
 #endif
 
 #if NAMEH_DEMO
+/// Counts how many copies of a screen are alive (kept in a `@State`, it lives as long as the screen does).
+final class DemoProbe {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var live: [String: Int] = [:]
+    private let name: String
+
+    init(_ name: String) {
+        self.name = name
+        Self.lock.withLock { Self.live[name, default: 0] += 1 }
+    }
+
+    deinit { Self.lock.withLock { Self.live[name, default: 0] -= 1 } }
+
+    static var text: String { lock.withLock { live.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") } }
+}
+
 /// A mail server inside the app for the scripted run: folders, e-mails, texts and files, with short waits
 /// like a network, so the app goes through the same steps as with a real account.
 struct DemoMailProvider: MailProvider {

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run one part only: ui (Mac) or phone; empty runs both"
+        description: "Run one part only: ui (Mac), phone, or language (iPhone, only the change of language); empty runs both"
         default: ""
 
 permissions:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   ui:
-    if: inputs.only != 'phone'
+    if: inputs.only != 'phone' && inputs.only != 'language'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -179,7 +179,42 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl list devices | grep "$UDID"
+      - name: Change the language while the app runs
+        run: |
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/Nameh.app)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p /tmp/namehdemo shots
+          xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPrepare > prepare.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 90); do sleep 1; kill -0 $PID 2>/dev/null || break; done
+          kill $PID 2>/dev/null || true
+          for WAY in -NamehDemoRoot -NamehDemoTabs; do
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            sleep 2
+            rm -f /tmp/namehdemo/stage
+            xcrun simctl launch --console-pty "$UDID" "$BID" -NamehDemo -NamehDemoPhone -NamehDemoLanguage $WAY > "language$WAY.log" 2>&1 &
+            PID=$!
+            last=""
+            for i in $(seq 1 400); do
+              sleep 0.5
+              kill -0 $PID 2>/dev/null || break
+              s=$(cat /tmp/namehdemo/stage 2>/dev/null || true)
+              case "$s" in
+                ""|_*|shot:*) ;;
+                done) break ;;
+                *) if [ "$s" != "$last" ]; then
+                     xcrun simctl io "$UDID" screenshot "shots/$s.png" > /dev/null 2>&1 && last="$s"
+                     printf 'shot:%s' "$s" > /tmp/namehdemo/stage
+                   fi ;;
+              esac
+            done
+            grep -a "DEMO\|Fatal" "language$WAY.log" | grep -av "DEMO step"
+            sleep 3
+          done
+          xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
       - name: Walk through the first start
+        if: inputs.only != 'language'
         run: |
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/Nameh.app)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")

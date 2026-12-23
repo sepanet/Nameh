@@ -192,6 +192,9 @@ struct ReportStats {
 // MARK: - Screen
 
 struct ReportsScreen: View {
+    #if NAMEH_DEMO
+    @State private var probe = DemoProbe("ReportsScreen")
+    #endif
     var section: Binding<String>? = nil
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme

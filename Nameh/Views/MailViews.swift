@@ -2,6 +2,9 @@ import SwiftUI
 import SwiftData
 
 struct MailRootView: View {
+    #if NAMEH_DEMO
+    @State private var probe = DemoProbe("MailRootView")
+    #endif
     /// The e-mail open when Mail was left (the Mac shows one module at a time): it is open again on return.
     @MainActor static var lastOpenUID: String?
     @Environment(MailStore.self) private var mail

@@ -176,7 +176,11 @@ struct LanguageDirectionModifier: ViewModifier {
         // In another language the screen is built anew: views that make their texts in code would keep the old ones, and
         // lists drawn by UIKit the old mirroring. The module on screen stays (`RootView.keptModule`).
         content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-            .id(language == .system ? AppStrings.systemLanguage : language.rawValue)
+            .id(DemoRun.languageWay == "tabs" ? "" : Self.key(language))
+    }
+
+    static func key(_ language: AppLanguage) -> String {
+        language == .system ? AppStrings.systemLanguage : language.rawValue
     }
 }
 
@@ -385,6 +389,9 @@ struct RootView: View {
     /// The module shown in the More tab, if one was picked there.
     @State private var moreCurrent: PhoneTab?
     @State private var started = false
+    #if NAMEH_DEMO
+    @State private var probe = DemoProbe("RootView")
+    #endif
     private var router: NotificationRouter { .shared }
     /// The module on screen while the app runs: when the window is built anew (a change of writing direction
     /// in Settings), it opens there again instead of at the start module.
@@ -451,11 +458,13 @@ struct RootView: View {
             TabView(selection: phoneSelection) {
                 ForEach(tabs.bar) { item in
                     PhoneModuleView(tab: item)
+                        .id(DemoRun.languageWay == "tabs" ? LanguageDirectionModifier.key(settings.data.appLanguage) : "")
                         .tag(item)
                         .tabItem { Label(item.title, systemImage: item.icon) }
                 }
                 if !tabs.more.isEmpty {
                     MoreTabView(items: tabs.more, current: $moreCurrent)
+                        .id(DemoRun.languageWay == "tabs" ? LanguageDirectionModifier.key(settings.data.appLanguage) : "")
                         .tag(PhoneTab.more)
                         .tabItem {
                             Label(moreCurrent?.title ?? PhoneTab.more.title, systemImage: moreCurrent?.icon ?? PhoneTab.more.icon)
@@ -593,7 +602,7 @@ struct RootView: View {
             if DemoRun.isOn {
                 // A task of its own: this one ends when the window is built anew (a change of writing direction).
                 let mail = mail
-                Task { if DemoRun.phone { await DemoRun.runPhone(mail: mail) } else { await DemoRun.run(mail: mail) } }
+                Task { if DemoRun.languageOnly { await DemoRun.runLanguage(mail: mail) } else if DemoRun.phone { await DemoRun.runPhone(mail: mail) } else { await DemoRun.run(mail: mail) } }
                 return
             }
             #endif
