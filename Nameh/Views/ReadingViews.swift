@@ -247,7 +247,10 @@ struct HTMLMessageView: UIViewRepresentable {
       function width(){ return root.clientWidth; }
       function needed(){ var b = document.body; return Math.max(root.scrollWidth, b ? b.scrollWidth : 0); }
       function px(v){ var m = /^\\s*(\\d+(?:\\.\\d+)?)(px)?\\s*$/i.exec(v || ''); return m ? parseFloat(m[1]) : 0; }
-      function set(e, name, value){ e.style.setProperty(name, value, 'important'); }
+      // The style each element came with, for `namehRestyle`: a new reading style starts from the sender's page again.
+      var touched = new Map();
+      function keep(e){ if (!touched.has(e)) touched.set(e, e.getAttribute('style')); }
+      function set(e, name, value){ keep(e); e.style.setProperty(name, value, 'important'); }
       function each(list, f){ Array.prototype.forEach.call(list, f); }
       function textLength(e){ return (e.textContent || '').replace(/[\\s\\u200B-\\u200F\\u00A0]+/g, ' ').trim().length; }
       function shown(e){ return e.offsetWidth > 0 || e.offsetHeight > 0; }
@@ -257,7 +260,7 @@ struct HTMLMessageView: UIViewRepresentable {
         var vw = width();
         each(document.querySelectorAll('body > table, body > div > table, body > center > table, body > div > div > table'), function(t){
           var tw = t.getBoundingClientRect().width;
-          if (tw > 240 && tw < vw * 0.92) { t.style.marginLeft = 'auto'; t.style.marginRight = 'auto'; }
+          if (tw > 240 && tw < vw * 0.92) { keep(t); t.style.marginLeft = 'auto'; t.style.marginRight = 'auto'; }
         });
       }
       // Rounded down, so the last line of a table is not cut off.
@@ -265,6 +268,7 @@ struct HTMLMessageView: UIViewRepresentable {
       // The whole page smaller until it fits, never below `least`.
       function shrink(least){
         var b = document.body;
+        keep(b);
         b.style.zoom = 1;
         var vw = width(), w = needed();
         if (w > vw) { b.style.zoom = down(Math.max(least, vw / w)); }
@@ -355,6 +359,7 @@ struct HTMLMessageView: UIViewRepresentable {
       function reflow(){
         var b = document.body, vw = width();
         if (!done) {
+          keep(b);
           b.style.zoom = 1;
           if (needed() <= vw + 4) { shrink(0.6); return; }
           // On a wide window a slightly too wide e-mail is only made a little smaller, as designed.
@@ -386,7 +391,7 @@ struct HTMLMessageView: UIViewRepresentable {
             each(cells, function(c){ set(c, 'padding-left', '4px'); set(c, 'padding-right', '4px'); });
             set(t, 'width', 'auto');
             var w = t.getBoundingClientRect().width, r = room();
-            if (w > r + 0.5) t.style.zoom = down(Math.max(0.6, r / w));
+            if (w > r + 0.5) { keep(t); t.style.zoom = down(Math.max(0.6, r / w)); }
           });
         }
         shrink(0.6);
@@ -419,6 +424,22 @@ struct HTMLMessageView: UIViewRepresentable {
         if (mode === 'reflow') { if (!read) { read = true; lines(); } reflow(); } else { shrink(0.3); }
         centre();
       }
+      // Another reading style, theme or layout for the page on screen, without loading it again.
+      window.namehRestyle = function(css, layout){
+        var style = document.getElementById('nameh-style');
+        if (!style || !document.body) return false;
+        touched.forEach(function(old, e){ if (old === null) e.removeAttribute('style'); else e.setAttribute('style', old); });
+        touched.clear();
+        done = false; read = false; mode = layout;
+        root.removeAttribute('data-nameh-reflowed');
+        root.setAttribute('data-nameh', layout);
+        style.textContent = css;
+        fit();
+        if (window.namehPost) window.namehPost();
+        // A font used for the first time arrives a moment later and is wider or narrower.
+        if (document.fonts) document.fonts.ready.then(function(){ fit(); if (window.namehPost) window.namehPost(); });
+        return true;
+      };
       try {
         fit();
         window.addEventListener('load', fit);
@@ -464,6 +485,7 @@ struct HTMLMessageView: UIViewRepresentable {
             }
             h.postMessage({height: Math.ceil(whole), reflowed: root.hasAttribute('data-nameh-reflowed')});
           }
+          window.namehPost = post;
           new ResizeObserver(post).observe(document.body);
           window.addEventListener('load', post);
           post();
@@ -498,9 +520,33 @@ struct HTMLMessageView: UIViewRepresentable {
         let inputs = Inputs(html: html, reading: reading, theme: theme, dominantRTL: dominantRTL,
                             allowRemoteContent: allowRemoteContent, hideQuoted: hideQuoted, layout: layout)
         if c.lastInputs == inputs { return }
+        let before = c.lastInputs
         c.lastInputs = inputs
         c.turn += 1
-        let (turn, size) = (c.turn, HTMLComposer.baseSize(reading))
+        // The same e-mail in another reading style: only the style sheet of the page changes. Loading the page again
+        // (building it, decoding its pictures) made switching between the styles slow.
+        if let before, c.pageReady, before.samePage(as: inputs) {
+            restyle(web, inputs, c)
+        } else {
+            load(web, inputs, c)
+        }
+    }
+
+    private func restyle(_ web: LookupWebView, _ inputs: Inputs, _ c: Coordinator) {
+        let turn = c.turn
+        let css = HTMLComposer.css(reading: inputs.reading, theme: inputs.theme, size: HTMLComposer.baseSize(inputs.reading),
+                                   dominantRTL: inputs.dominantRTL, hideQuoted: inputs.hideQuoted)
+        c.loadedKey = nil
+        web.callAsyncJavaScript("return window.namehRestyle ? window.namehRestyle(css, layout) : false",
+                                arguments: ["css": css, "layout": inputs.layout.rawValue], in: nil, in: .defaultClient) { result in
+            if case .success(let value) = result, (value as? NSNumber)?.boolValue == true { return }
+            if c.turn == turn { self.load(web, inputs, c) }
+        }
+    }
+
+    private func load(_ web: LookupWebView, _ inputs: Inputs, _ c: Coordinator) {
+        c.pageReady = false
+        let (turn, size) = (c.turn, HTMLComposer.baseSize(inputs.reading))
         Task { @MainActor in
             // The page is put together off the main thread: with pictures inside it can be several megabytes.
             let (document, key) = await Task.detached(priority: .userInitiated) {
@@ -512,11 +558,13 @@ struct HTMLMessageView: UIViewRepresentable {
                 hasher.combine(inputs.allowRemoteContent)
                 return (document, hasher.finalize())
             }.value
-            guard c.turn == turn, c.loadedKey != key else { return }
+            guard c.turn == turn else { return }
+            guard c.loadedKey != key else { c.pageReady = c.committed; return }
             let rules = inputs.allowRemoteContent ? nil : await RemoteContentBlocker.ruleList()
             // A newer version of the page was asked for in the meantime.
             guard c.turn == turn else { return }
             c.loadedKey = key
+            c.committed = false
             web.configuration.userContentController.removeAllContentRuleLists()
             if let rules { web.configuration.userContentController.add(rules) }
             web.loadHTMLString(document, baseURL: Bundle.main.resourceURL)
@@ -535,6 +583,11 @@ struct HTMLMessageView: UIViewRepresentable {
         let allowRemoteContent: Bool
         let hideQuoted: Bool
         let layout: Layout
+
+        /// Only the style differs (what `HTMLComposer.css` and the fitting decide).
+        func samePage(as other: Inputs) -> Bool {
+            allowRemoteContent == other.allowRemoteContent && html == other.html
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
@@ -543,6 +596,9 @@ struct HTMLMessageView: UIViewRepresentable {
         var lastInputs: Inputs?
         /// Counts the versions of the page asked for; only the latest one is loaded.
         var turn = 0
+        /// The page asked for last has replaced the one before it, and its scripts have run.
+        var committed = false
+        var pageReady = false
         init(_ parent: HTMLMessageView) { self.parent = parent }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -553,6 +609,7 @@ struct HTMLMessageView: UIViewRepresentable {
             }
             guard let info = message.body as? [String: Any], let value = (info["height"] as? NSNumber)?.doubleValue else { return }
             let reflowed = (info["reflowed"] as? NSNumber)?.boolValue ?? false
+            if committed { pageReady = true }
             #if NAMEH_DEMO
             DemoRun.pageShown = CACurrentMediaTime()
             #endif
@@ -562,6 +619,8 @@ struct HTMLMessageView: UIViewRepresentable {
             }
             if let onReflow = parent.onReflow { DispatchQueue.main.async { onReflow(reflowed) } }
         }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { committed = true }
 
         #if NAMEH_DEMO
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

@@ -248,6 +248,17 @@ enum HTMLComposer {
             .contains { html.range(of: $0, options: .caseInsensitive) != nil }
     }
 
+    /// Where the earlier e-mails begin in the HTML (UTF-16), by the marks mail programs put there.
+    static func quoteStart(_ html: String) -> Int? {
+        guard hasQuotedParts(html), let quoteTag else { return nil }
+        let r = quoteTag.rangeOfFirstMatch(in: html, range: NSRange(location: 0, length: (html as NSString).length))
+        return r.location == NSNotFound ? nil : r.location
+    }
+
+    private static let quoteTag = try? NSRegularExpression(
+        pattern: #"<(?:blockquote\b[^>]*\btype\s*=\s*["']?cite|[a-z]+\b[^>]*\b(?:class|id)\s*=\s*["']?[^"'>]*(?:gmail_quote|divRplyFwdMsg|appendonsend|stopSpelling|OutlookMessageHeader|yahoo_quoted|moz-cite-prefix|protonmail_quote|mail-editor-reference-message-container|isForwardContent))"#,
+        options: .caseInsensitive)
+
     /// Words that introduce quoted history ("… wrote:", "-----Original Message-----", "From:" …).
     private static let attributionWords = [
         "wrote", "writes", "schrieb", "a écrit", "a ecrit", "escribió", "escribio", "scrisse", "schreef", "نوشت", "نوشته",
@@ -299,6 +310,26 @@ enum HTMLComposer {
     /// `size`: from `baseSize`, which has to be asked on the main thread. `layout`: see `HTMLMessageView.fitScript`.
     static func document(_ html: String, reading r: ReadingSettings, theme: Theme, size: CGFloat, dominantRTL: Bool,
                          hideQuoted: Bool = false, layout: String) -> String {
+        """
+        <!doctype html>
+        <html dir="auto" data-nameh="\(layout)">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style id="nameh-style">
+        \(css(reading: r, theme: theme, size: size, dominantRTL: dominantRTL, hideQuoted: hideQuoted))
+        </style>
+        </head>
+        <body>
+        \(html)
+        </body>
+        </html>
+        """
+    }
+
+    /// The reader's own style sheet. It has everything the reading settings decide, so a page on screen changes its
+    /// style by getting a new one (see `namehRestyle` in `HTMLMessageView.fitScript`) and is not loaded again.
+    static func css(reading r: ReadingSettings, theme: Theme, size: CGFloat, dominantRTL: Bool, hideQuoted: Bool) -> String {
         let fontFaces = ReadingFont.allCases.compactMap { font -> String? in
             guard let file = font.fileName else { return nil }
             let family = font.cssFamily.components(separatedBy: ",").first ?? ""
@@ -314,12 +345,6 @@ enum HTMLComposer {
             """ : ""
 
         return """
-        <!doctype html>
-        <html dir="auto" data-nameh="\(layout)">
-        <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
         \(fontFaces)
         html { -webkit-text-size-adjust: none; }
         body {
@@ -348,12 +373,6 @@ enum HTMLComposer {
         a { color: \(theme.accentHex); }
         \(colorRules)
         \(hideQuoted ? "\(quotedSelectors), \(signatureSelectors) { display: none !important; }" : "")
-        </style>
-        </head>
-        <body>
-        \(html)
-        </body>
-        </html>
         """
     }
 }

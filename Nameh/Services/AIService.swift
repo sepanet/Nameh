@@ -95,8 +95,9 @@ final class AIService {
         }
     }
 
-    func ask(_ prompt: String, system: String, maxTokens: Int = 4096, providerID: UUID? = nil) async throws -> String {
-        let reply = try await client(providerID).complete(system: system, messages: [.user(prompt)], tools: [], maxTokens: maxTokens)
+    func ask(_ prompt: String, system: String, maxTokens: Int = 4096, providerID: UUID? = nil, quick: Bool = false) async throws -> String {
+        let reply = try await client(providerID).complete(system: system, messages: [.user(prompt)], tools: [],
+                                                          maxTokens: maxTokens, quick: quick)
         let text = reply.text.trimmed
         guard !text.isEmpty else { throw AIError.emptyResponse }
         return text
@@ -104,11 +105,27 @@ final class AIService {
 
     // MARK: Mail features
 
+    /// The model on the device answers one question at a time; the others take several at once.
+    var translationsAtOnce: Int {
+        let s = settings.data
+        let config = s.aiProviders.first { $0.id == s.defaultAIProviderID } ?? s.aiProviders.first
+        guard let config else { return 1 }
+        if config.kind == .appleIntelligence { return 1 }
+        // A model on the user's own computer has one graphics card to work with.
+        let host = URL(string: config.baseURL.trimmed)?.host ?? ""
+        return host == "localhost" || host.hasSuffix(".local") || host.range(of: #"^[0-9.]+$"#, options: .regularExpression) != nil ? 1 : 6
+    }
+
+    /// How many characters go into one question: small enough to be answered soon, and not so many questions that
+    /// a provider's limit per minute is reached.
+    static func translationSize(_ total: Int) -> Int { min(3000, max(1200, total / 6 + 1)) }
+
     func translate(_ text: String, to target: String) async throws -> String {
-        var output: [String] = []
-        for chunk in Self.chunk(text, maxCharacters: 4000) {
-            if chunk.trimmed.isEmpty { output.append(chunk); continue }
-            output.append(try await ask(chunk, system: Prompts.translator(target: target), maxTokens: 8000))
+        let chunks = Self.chunk(text, maxCharacters: Self.translationSize(text.count))
+        let system = Prompts.translator(target: target)
+        let output = try await inParallel(chunks, limit: translationsAtOnce) { chunk in
+            if chunk.trimmed.isEmpty { return chunk }
+            return try await patiently { try await AIService.shared.ask(chunk, system: system, maxTokens: 8000, quick: true) }
         }
         let joined = output.joined(separator: "\n\n")
         return target == "fa" ? joined.persianNormalized : joined

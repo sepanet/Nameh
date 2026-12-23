@@ -107,36 +107,42 @@ enum HTMLTranslation {
         return nonEmpty.count == count ? nonEmpty : nil
     }
 
-    /// With the AI: numbered pieces in groups, so nothing shifts even when a model merges or splits lines.
-    @MainActor
-    static func translateWithAI(_ s: Segments, to target: String) async throws -> [String] {
-        var result = s.texts
-        var group: [Int] = []
-        var size = 0
-        func run(_ indices: [Int]) async throws {
-            let input = indices.map { "⟦\($0)⟧ \(s.texts[$0])" }.joined(separator: "\n")
-            let system = Prompts.translator(target: target) + """
+    /// Where the earlier e-mails of the chain begin, as the number of the first piece that belongs to them.
+    /// Nothing to split off: all pieces.
+    static func visibleCount(_ s: Segments) -> Int {
+        guard let start = HTMLComposer.quoteStart(s.html), let first = s.ranges.firstIndex(where: { $0.location >= start }),
+              first > 0 else { return s.texts.count }
+        return first
+    }
 
-            The text is a list of pieces from one e-mail. Every line starts with a marker like ⟦12⟧.
-            Translate the text after each marker. Keep every marker exactly once, in the same order, one line per marker.
-            """
-            let output = try await AIService.shared.ask(input, system: system, maxTokens: 8000)
-            for line in output.components(separatedBy: "\n") {
-                guard let c = line.captures("^\\s*⟦(\\d+)⟧\\s?(.*)$"), let i = Int(c[1]), s.texts.indices.contains(i) else { continue }
-                let text = c[2].trimmed
-                if !text.isEmpty { result[i] = target == "fa" ? text.persianNormalized : text }
+    /// With the AI: numbered pieces in groups, so nothing shifts even when a model merges or splits lines.
+    /// Several groups are asked at once.
+    @MainActor
+    static func translateWithAI(_ texts: [String], to target: String) async throws -> [String] {
+        let system = Prompts.translator(target: target) + """
+
+        The text is a list of pieces from one e-mail. Every line starts with a marker like ⟦12⟧.
+        Translate the text after each marker. Keep every marker exactly once, in the same order, one line per marker.
+        """
+        func ask(_ indices: [Int]) async throws -> [Int: String] {
+            let size = AIService.translationSize(indices.reduce(0) { $0 + texts[$1].count })
+            let groups = TranslationGroups.make(indices.map { texts[$0] }, maxCharacters: size).map { Array(indices[$0]) }
+            let answers = try await inParallel(groups, limit: AIService.shared.translationsAtOnce) { group in
+                let input = group.map { "⟦\($0)⟧ \(texts[$0])" }.joined(separator: "\n")
+                let output = try await patiently { try await AIService.shared.ask(input, system: system, maxTokens: 8000, quick: true) }
+                let known = Set(group)
+                return TranslationGroups.markedLines(output).filter { known.contains($0.key) }
             }
+            return answers.reduce(into: [:]) { $0.merge($1) { $1 } }
         }
-        for i in s.texts.indices {
-            group.append(i)
-            size += s.texts[i].count
-            if size > 3000 {
-                try await run(group)
-                group = []
-                size = 0
-            }
+        var found = try await ask(Array(texts.indices))
+        // A model sometimes leaves a line out: those are asked for once more.
+        let missing = texts.indices.filter { found[$0] == nil }
+        if !missing.isEmpty, missing.count < texts.count, let more = try? await ask(missing) { found.merge(more) { $1 } }
+        guard !found.isEmpty else { throw AIError.emptyResponse }
+        return texts.indices.map { i in
+            guard let text = found[i] else { return texts[i] }
+            return target == "fa" ? text.persianNormalized : text
         }
-        if !group.isEmpty { try await run(group) }
-        return result
     }
 }

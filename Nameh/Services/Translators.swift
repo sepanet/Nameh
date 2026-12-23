@@ -144,15 +144,50 @@ struct TranslatorConfig: Codable, Identifiable, Hashable {
 enum TranslationError: LocalizedError {
     case missingKey(String)
     case badResponse(String)
+    case badAddress(String, String)
     case appleNeedsView
 
     var errorDescription: String? {
         switch self {
         case .missingKey(let name): String(localized: "Add an API key for \(name) in Settings › Translation services.")
         case .badResponse(let name): String(localized: "\(name) returned an answer the app could not read.")
+        case .badAddress(let name, let address):
+            String(localized: "The address of \(name) is not valid: \(address). Check it in Settings › Translation services.")
         case .appleNeedsView: String(localized: "Apple translation runs from the Translate button.")
         }
     }
+}
+
+/// The pass Microsoft Edge fetches for its built-in page translation. It is good for ten minutes; it used to be
+/// fetched again for every part of a text.
+private actor BingToken {
+    static let shared = BingToken()
+    private var token = ""
+    private var until = Date.distantPast
+    private var running: Task<String, Error>?
+
+    func value() async throws -> String {
+        if !token.isEmpty, until > .now { return token }
+        if let running { return try await running.value }
+        let task = Task { () throws -> String in
+            let data = try await HTTP.data(URLRequest(url: URL(string: "https://edge.microsoft.com/translate/auth")!, timeoutInterval: 20))
+            return String(decoding: data, as: UTF8.self).trimmed
+        }
+        running = task
+        defer { running = nil }
+        token = try await task.value
+        until = .now.addingTimeInterval(8 * 60)
+        return token
+    }
+}
+
+/// "Too many requests" and a busy server are no failure yet: the question is asked again after a short wait.
+func patiently<Answer>(_ ask: () async throws -> Answer) async throws -> Answer {
+    for wait in [1.5, 5.0, 12.0] {
+        do { return try await ask() }
+        catch MailError.http(let code, _) where [429, 502, 503, 529].contains(code) { try await Task.sleep(for: .seconds(wait)) }
+    }
+    return try await ask()
 }
 
 // MARK: - Translation service
@@ -179,30 +214,165 @@ final class TranslationService {
         case .ai: return try await AIService.shared.translate(text, to: target)
         case .apple: throw TranslationError.appleNeedsView
         default:
-            let limit = Self.chunkLimit(config.kind)
-            var parts: [String] = []
-            for chunk in Self.chunks(text, limit: limit) {
-                if chunk.trimmed.isEmpty { parts.append(chunk); continue }
-                parts.append(try await Self.translateChunk(chunk, to: target, config: config))
-            }
-            result = parts.joined(separator: "\n")
+            result = try await Self.translateText(text, to: target, config: config)
         }
         return target == "fa" ? result.persianNormalized : result
     }
 
+    /// Translates the pieces of an e-mail, each for itself, with several requests at once. The answer has exactly
+    /// as many pieces as the question.
+    func translate(pieces: [String], to target: String, using config: TranslatorConfig? = nil) async throws -> [String] {
+        let (texts, place) = TranslationGroups.unique(pieces)
+        guard !texts.isEmpty else { return [] }
+        let done: [String]
+        if let config = config ?? defaultTranslator, config.kind != .ai {
+            if config.kind.needsKey, config.apiKey.isEmpty { throw TranslationError.missingKey(config.name) }
+            if config.kind == .apple { throw TranslationError.appleNeedsView }
+            let groups = TranslationGroups.make(texts, maxCharacters: Self.chunkLimit(config.kind), maxPieces: Self.listLimit(config.kind))
+                .map { Array(texts[$0]) }
+            done = try await inParallel(groups, limit: Self.atOnce(config.kind)) { group in
+                try await Self.translateGroup(group, to: target, config: config)
+            }.flatMap { $0 }
+        } else {
+            done = try await HTMLTranslation.translateWithAI(texts, to: target)
+        }
+        guard done.count == texts.count else { throw HTMLTranslation.Failure.mismatch }
+        let clean = target == "fa" ? done.map(\.persianNormalized) : done
+        return place.map { clean[$0] }
+    }
+
     // MARK: Engines
 
-    private static func chunkLimit(_ kind: TranslatorKind) -> Int {
+    /// Characters per request. Small requests are answered sooner, and several run at once.
+    private nonisolated static func chunkLimit(_ kind: TranslatorKind) -> Int {
         switch kind {
         case .myMemory: 220          // 500 bytes per request; Persian letters are 2 bytes
         case .lingva: 1500           // text travels in the URL path
-        case .bingFree, .azure: 9000
-        default: 4500
+        case .bingFree, .azure: 4000
+        default: 2500
         }
+    }
+
+    /// How many requests run at the same time; the free services are asked more gently.
+    private nonisolated static func atOnce(_ kind: TranslatorKind) -> Int {
+        switch kind {
+        case .azure, .googleCloud, .yandexCloud: 6
+        case .bingFree, .googleFree, .deepL: 4
+        case .libreTranslate: 3
+        default: 2
+        }
+    }
+
+    /// Services that take a list of texts and answer with a list, and how long that list may be. The others get
+    /// the pieces as lines of one text.
+    private nonisolated static func listLimit(_ kind: TranslatorKind) -> Int {
+        switch kind {
+        case .azure, .bingFree, .googleCloud: 100
+        case .deepL: 50
+        case .yandexCloud: 100
+        default: .max
+        }
+    }
+
+    private nonisolated static func takesList(_ kind: TranslatorKind) -> Bool { listLimit(kind) != .max }
+
+    /// A plain text, cut at its line breaks.
+    private nonisolated static func translateText(_ text: String, to target: String, config: TranslatorConfig) async throws -> String {
+        try await inParallel(chunks(text, limit: chunkLimit(config.kind)), limit: atOnce(config.kind)) { chunk in
+            if chunk.trimmed.isEmpty { return chunk }
+            return try await patiently { try await translateChunk(chunk, to: target, config: config) }
+        }.joined(separator: "\n")
+    }
+
+    private nonisolated static func translateGroup(_ texts: [String], to target: String, config: TranslatorConfig) async throws -> [String] {
+        if takesList(config.kind) {
+            let out = try await patiently { try await translateList(texts, to: target, config: config) }
+            guard out.count == texts.count else { throw HTMLTranslation.Failure.mismatch }
+            return out
+        }
+        if texts.count == 1 {
+            // Lines the service made out of one piece belong together.
+            return [try await translateText(texts[0], to: target, config: config).replacingOccurrences(of: "\n", with: " ")]
+        }
+        let out = try await patiently { try await translateChunk(texts.joined(separator: "\n"), to: target, config: config) }
+        if let lines = HTMLTranslation.split(out, count: texts.count) { return lines }
+        // The service merged or split lines: only this group is asked again, in halves.
+        let half = texts.count / 2
+        return try await translateGroup(Array(texts[..<half]), to: target, config: config)
+            + translateGroup(Array(texts[half...]), to: target, config: config)
+    }
+
+    private nonisolated static func address(_ string: String, _ config: TranslatorConfig) throws -> URL {
+        guard let url = URL(string: string), url.scheme != nil, url.host != nil else {
+            throw TranslationError.badAddress(config.name, string)
+        }
+        return url
+    }
+
+    /// One request with many texts, for the services that can do that.
+    private nonisolated static func translateList(_ texts: [String], to target: String, config: TranslatorConfig) async throws -> [String] {
+        let base = config.baseURL.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let key = config.apiKey.trimmed
+        switch config.kind {
+        case .bingFree:
+            let url = try address("https://api-edge.cognitive.microsofttranslator.com/translate?api-version=3.0&to=\(microsoftCode(target))", config)
+            let token = try await BingToken.shared.value()
+            return try await microsoft(url, texts, name: config.name) { $0.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+
+        case .azure:
+            let root = base.isEmpty ? TranslatorKind.azure.defaultBaseURL : base
+            let url = try address("\(root)/translate?api-version=3.0&to=\(microsoftCode(target))", config)
+            // "West Europe" as Azure shows it, or its short name.
+            let region = SpeechReader.azureRegion(config.region) ?? config.region.trimmed
+            return try await microsoft(url, texts, name: config.name) { req in
+                req.setValue(key, forHTTPHeaderField: "Ocp-Apim-Subscription-Key")
+                if !region.isEmpty { req.setValue(region, forHTTPHeaderField: "Ocp-Apim-Subscription-Region") }
+            }
+
+        case .googleCloud:
+            var comps = URLComponents(string: "https://translation.googleapis.com/language/translate/v2")!
+            comps.queryItems = [URLQueryItem(name: "key", value: key)]
+            let body: [String: Any] = ["q": texts, "target": googleCode(target), "format": "text"]
+            let json = try await HTTP.json(try HTTP.request(comps.url!, method: "POST", json: body))
+            return (json.dict("data")?.arr("translations") ?? []).compactMap { $0.str("translatedText")?.decodingHTMLEntities }
+
+        case .deepL:
+            let host = key.hasSuffix(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com"
+            let body: [String: Any] = ["text": texts, "target_lang": deepLCode(target)]
+            var req = try HTTP.request(URL(string: host + "/v2/translate")!, method: "POST", json: body)
+            req.setValue("DeepL-Auth-Key \(key)", forHTTPHeaderField: "Authorization")
+            return try await HTTP.json(req).arr("translations").compactMap { $0.str("text") }
+
+        case .yandexCloud:
+            var body: [String: Any] = ["texts": texts, "targetLanguageCode": target]
+            if !config.region.trimmed.isEmpty { body["folderId"] = config.region.trimmed }
+            var req = try HTTP.request(URL(string: "https://translate.api.cloud.yandex.net/translate/v2/translate")!,
+                                       method: "POST", json: body)
+            req.setValue("Api-Key \(key)", forHTTPHeaderField: "Authorization")
+            return try await HTTP.json(req).arr("translations").compactMap { $0.str("text") }
+
+        default:
+            throw TranslationError.badResponse(config.name)
+        }
+    }
+
+    private nonisolated static func microsoft(_ url: URL, _ texts: [String], name: String,
+                                              sign: (inout URLRequest) -> Void) async throws -> [String] {
+        var req = try HTTP.request(url, method: "POST", json: texts.map { ["Text": $0] }, timeout: 45)
+        sign(&req)
+        let json = try await HTTP.jsonObject(req)
+        guard let list = json as? [[String: Any]] else { throw TranslationError.badResponse(name) }
+        return list.compactMap { $0.arr("translations").first?.str("text") }
     }
 
     private nonisolated static func translateChunk(_ text: String, to target: String,
                                                    config: TranslatorConfig) async throws -> String {
+        if takesList(config.kind) {
+            guard let out = try await translateList([text], to: target, config: config).first else {
+                throw TranslationError.badResponse(config.name)
+            }
+            return out
+        }
         let base = config.baseURL.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let key = config.apiKey.trimmed
         switch config.kind {
@@ -218,20 +388,6 @@ final class TranslationService {
             let json = try await HTTP.jsonObject(req)
             guard let sentences = (json as? [Any])?.first as? [Any] else { throw TranslationError.badResponse(config.name) }
             return sentences.compactMap { ($0 as? [Any])?.first as? String }.joined()
-
-        case .bingFree:
-            // Token from the endpoint Microsoft Edge uses for its built-in page translation.
-            let tokenData = try await HTTP.data(URLRequest(url: URL(string: "https://edge.microsoft.com/translate/auth")!))
-            let token = String(decoding: tokenData, as: UTF8.self).trimmed
-            var req = try microsoftRequest(base: "https://api-edge.cognitive.microsofttranslator.com", text: text, target: target)
-            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            return try await microsoftResult(req, name: config.name)
-
-        case .azure:
-            var req = try microsoftRequest(base: base.isEmpty ? TranslatorKind.azure.defaultBaseURL : base, text: text, target: target)
-            req.setValue(key, forHTTPHeaderField: "Ocp-Apim-Subscription-Key")
-            if !config.region.trimmed.isEmpty { req.setValue(config.region.trimmed, forHTTPHeaderField: "Ocp-Apim-Subscription-Region") }
-            return try await microsoftResult(req, name: config.name)
 
         case .lingva:
             var allowed = CharacterSet.alphanumerics
@@ -259,55 +415,13 @@ final class TranslationService {
             let root = base.isEmpty ? TranslatorKind.libreTranslate.defaultBaseURL : base
             var body: [String: Any] = ["q": text, "source": "auto", "target": target, "format": "text"]
             if !key.isEmpty { body["api_key"] = key }
-            let json = try await HTTP.json(try HTTP.request(URL(string: root + "/translate")!, method: "POST", json: body))
+            let json = try await HTTP.json(try HTTP.request(address(root + "/translate", config), method: "POST", json: body))
             guard let out = json.str("translatedText") else { throw TranslationError.badResponse(config.name) }
             return out
 
-        case .googleCloud:
-            var comps = URLComponents(string: "https://translation.googleapis.com/language/translate/v2")!
-            comps.queryItems = [URLQueryItem(name: "key", value: key)]
-            let body: [String: Any] = ["q": text, "target": googleCode(target), "format": "text"]
-            let json = try await HTTP.json(try HTTP.request(comps.url!, method: "POST", json: body))
-            guard let out = json.dict("data")?.arr("translations").first?.str("translatedText") else {
-                throw TranslationError.badResponse(config.name)
-            }
-            return out.decodingHTMLEntities
-
-        case .deepL:
-            let host = key.hasSuffix(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com"
-            let body: [String: Any] = ["text": [text], "target_lang": deepLCode(target)]
-            var req = try HTTP.request(URL(string: host + "/v2/translate")!, method: "POST", json: body)
-            req.setValue("DeepL-Auth-Key \(key)", forHTTPHeaderField: "Authorization")
-            let json = try await HTTP.json(req)
-            guard let out = json.arr("translations").first?.str("text") else { throw TranslationError.badResponse(config.name) }
-            return out
-
-        case .yandexCloud:
-            var body: [String: Any] = ["texts": [text], "targetLanguageCode": target]
-            if !config.region.trimmed.isEmpty { body["folderId"] = config.region.trimmed }
-            var req = try HTTP.request(URL(string: "https://translate.api.cloud.yandex.net/translate/v2/translate")!,
-                                       method: "POST", json: body)
-            req.setValue("Api-Key \(key)", forHTTPHeaderField: "Authorization")
-            let json = try await HTTP.json(req)
-            guard let out = json.arr("translations").first?.str("text") else { throw TranslationError.badResponse(config.name) }
-            return out
-
-        case .ai, .apple:
+        default:
             throw TranslationError.appleNeedsView
         }
-    }
-
-    private nonisolated static func microsoftRequest(base: String, text: String, target: String) throws -> URLRequest {
-        var comps = URLComponents(string: base + "/translate")!
-        comps.queryItems = [URLQueryItem(name: "api-version", value: "3.0"), URLQueryItem(name: "to", value: microsoftCode(target))]
-        return try HTTP.request(comps.url!, method: "POST", json: [["Text": text]], timeout: 45)
-    }
-
-    private nonisolated static func microsoftResult(_ req: URLRequest, name: String) async throws -> String {
-        let json = try await HTTP.jsonObject(req)
-        guard let first = (json as? [[String: Any]])?.first,
-              let out = first.arr("translations").first?.str("text") else { throw TranslationError.badResponse(name) }
-        return out
     }
 
     // MARK: Language codes

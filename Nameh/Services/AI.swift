@@ -84,7 +84,15 @@ struct AIMessage {
 }
 
 protocol AIClient {
-    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage
+    /// `quick`: work that needs no long thinking (a translation). The model is asked to think as little as it can,
+    /// which is most of the waiting with today's models.
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int, quick: Bool) async throws -> AIMessage
+}
+
+extension AIClient {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+        try await complete(system: system, messages: messages, tools: tools, maxTokens: maxTokens, quick: false)
+    }
 }
 
 enum AIError: LocalizedError {
@@ -124,13 +132,54 @@ private func jsonString(_ object: Any) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
+/// Every provider has its own field for "think less", and older models refuse a field they do not know. Then the
+/// same question goes out without it, and the model is remembered until the app is closed.
+private enum QuickAnswer {
+    private static let lock = NSLock()
+    private static var refused: Set<String> = []
+
+    static func fields(for config: AIProviderConfig) -> [String: Any] {
+        let model = config.model.trimmed.lowercased()
+        switch config.kind {
+        case .anthropic:
+            return ["output_config": ["effort": "low"]]
+        case .gemini:
+            // Gemini 2.5 counts thinking in tokens, the later ones in levels.
+            if model.contains("gemini-2.5") { return model.contains("flash") ? ["thinkingConfig": ["thinkingBudget": 0]] : [:] }
+            if model.contains("gemini-2") || model.contains("gemini-1") { return [:] }
+            return ["thinkingConfig": ["thinkingLevel": "low"]]
+        case .openAICompatible:
+            let host = URL(string: config.baseURL.trimmed)?.host?.lowercased() ?? ""
+            if host.contains("deepseek") { return ["thinking": ["type": "disabled"]] }
+            if host.contains("openrouter") { return ["reasoning": ["effort": "low"]] }
+            if ["openai.com", "groq.com", "x.ai"].contains(where: { host.hasSuffix($0) }) { return ["reasoning_effort": "low"] }
+            return [:]
+        case .appleIntelligence:
+            return [:]
+        }
+    }
+
+    static func send(_ config: AIProviderConfig, quick: Bool, _ ask: ([String: Any]) async throws -> [String: Any]) async throws -> [String: Any] {
+        let name = config.baseURL + "|" + config.model
+        let extra = quick && !lock.withLock({ refused.contains(name) }) ? fields(for: config) : [:]
+        guard !extra.isEmpty else { return try await ask([:]) }
+        do {
+            return try await ask(extra)
+        } catch MailError.http(let code, _) where code == 400 || code == 422 {
+            let json = try await ask([:])
+            _ = lock.withLock { refused.insert(name) }
+            return json
+        }
+    }
+}
+
 // MARK: - Anthropic Messages API
 
 struct AnthropicClient: AIClient {
     let config: AIProviderConfig
     let key: String
 
-    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int, quick: Bool) async throws -> AIMessage {
         var body: [String: Any] = [
             "model": config.model,
             "max_tokens": maxTokens,
@@ -140,11 +189,13 @@ struct AnthropicClient: AIClient {
         if !tools.isEmpty {
             body["tools"] = tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] }
         }
-        var req = try HTTP.request(config.url("/messages"),
-                                   method: "POST", json: body, timeout: 180)
-        req.setValue(key, forHTTPHeaderField: "x-api-key")
-        req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        let json = try await HTTP.json(req)
+        let url = try config.url("/messages")
+        let json = try await QuickAnswer.send(config, quick: quick) { extra in
+            var req = try HTTP.request(url, method: "POST", json: body.merging(extra) { $1 }, timeout: 180)
+            req.setValue(key, forHTTPHeaderField: "x-api-key")
+            req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            return try await HTTP.json(req)
+        }
         let blocks: [AIBlock] = json.arr("content").compactMap { c in
             switch c.str("type") {
             case "text": .text(c.str("text") ?? "")
@@ -179,7 +230,7 @@ struct OpenAICompatibleClient: AIClient {
     let config: AIProviderConfig
     let key: String
 
-    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int, quick: Bool) async throws -> AIMessage {
         var wire: [[String: Any]] = [["role": "system", "content": system]]
         for m in messages {
             switch m.role {
@@ -209,9 +260,11 @@ struct OpenAICompatibleClient: AIClient {
                 ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.schema]]
             }
         }
-        let req = try HTTP.request(config.url("/chat/completions"),
-                                   method: "POST", bearer: key.isEmpty ? nil : key, json: body, timeout: 180)
-        let json = try await HTTP.json(req)
+        let url = try config.url("/chat/completions")
+        let json = try await QuickAnswer.send(config, quick: quick) { extra in
+            try await HTTP.json(try HTTP.request(url, method: "POST", bearer: key.isEmpty ? nil : key,
+                                                 json: body.merging(extra) { $1 }, timeout: 180))
+        }
         guard let message = json.arr("choices").first?.dict("message") else { throw AIError.emptyResponse }
         var blocks: [AIBlock] = []
         if let text = message.str("content"), !text.isEmpty { blocks.append(.text(text)) }
@@ -230,7 +283,7 @@ struct GeminiClient: AIClient {
     let config: AIProviderConfig
     let key: String
 
-    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int, quick: Bool) async throws -> AIMessage {
         let contents: [[String: Any]] = messages.map { m in
             let parts: [[String: Any]] = m.blocks.compactMap { block in
                 switch block {
@@ -247,7 +300,6 @@ struct GeminiClient: AIClient {
         var body: [String: Any] = [
             "systemInstruction": ["parts": [["text": system]]],
             "contents": contents,
-            "generationConfig": ["maxOutputTokens": maxTokens],
         ]
         if !tools.isEmpty {
             body["tools"] = [["functionDeclarations": tools.map {
@@ -255,9 +307,13 @@ struct GeminiClient: AIClient {
             }]]
         }
         let url = try config.url("/models/\(config.model.trimmed):generateContent")
-        var req = try HTTP.request(url, method: "POST", json: body, timeout: 180)
-        req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
-        let json = try await HTTP.json(req)
+        let json = try await QuickAnswer.send(config, quick: quick) { extra in
+            var question = body
+            question["generationConfig"] = extra.merging(["maxOutputTokens": maxTokens]) { $1 }
+            var req = try HTTP.request(url, method: "POST", json: question, timeout: 180)
+            req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+            return try await HTTP.json(req)
+        }
         let parts = json.arr("candidates").first?.dict("content")?.arr("parts") ?? []
         let blocks: [AIBlock] = parts.compactMap { p in
             if let t = p.str("text") { return .text(t) }
@@ -293,7 +349,7 @@ struct GeminiClient: AIClient {
 // MARK: - Apple Intelligence (on-device Foundation Models, iOS 26+)
 
 struct AppleIntelligenceClient: AIClient {
-    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int) async throws -> AIMessage {
+    func complete(system: String, messages: [AIMessage], tools: [AITool], maxTokens: Int, quick: Bool) async throws -> AIMessage {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             return try await AppleIntelligenceRunner.complete(system: system, messages: messages)

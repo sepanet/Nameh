@@ -35,6 +35,21 @@ struct MessageDetailView: View {
     @State private var showLayoutTranslation = false
     /// The pieces of the HTML sent to Apple's translator, to put back into the layout.
     @State private var pendingSegments: HTMLTranslation.Segments?
+    /// The translated text of this e-mail while the earlier e-mails below it are still being translated. It stays on
+    /// screen until those are unfolded, so the page is not loaded a second time while someone reads it.
+    @State private var early: EarlyTranslation?
+
+    private struct EarlyTranslation {
+        let uid: String
+        let target: String
+        let html: String
+        let text: String
+    }
+    private var earlyTranslation: EarlyTranslation? { early?.uid == message.uid ? early : nil }
+    private var translatedHTML: String? {
+        showQuoted ? message.translatedHTML ?? earlyTranslation?.html : earlyTranslation?.html ?? message.translatedHTML
+    }
+    private var translatedText: String { message.translatedText ?? earlyTranslation?.text ?? "" }
     @State private var appleRequest: AppleTranslationRequest?
     @State private var busy: LocalizedStringKey?
     @State private var errorText: String?
@@ -81,13 +96,13 @@ struct MessageDetailView: View {
     /// HTML e-mails always show in their own layout; plain text and a plain translation as text.
     private var effectiveMode: BodyMode {
         if bodyMode == .conversation { return .conversation }
-        if showLayoutTranslation, message.translatedHTML != nil { return .original }
+        if showLayoutTranslation, translatedHTML != nil { return .original }
         if showTranslation || message.htmlBody == nil { return .reading }
         return .original
     }
 
     /// The HTML on screen: the sender's, or its translation in the same layout.
-    private var storedHTML: String? { showLayoutTranslation ? (message.translatedHTML ?? message.htmlBody) : message.htmlBody }
+    private var storedHTML: String? { showLayoutTranslation ? (translatedHTML ?? message.htmlBody) : message.htmlBody }
     private var preparedKey: String { PreparedMails.key(message, html: storedHTML, files: mail.attachments[message.uid]) }
     /// nil for the moment it takes to prepare the e-mail. While its files arrive, the version without them stays.
     private var ready: PreparedMail? {
@@ -531,7 +546,7 @@ struct MessageDetailView: View {
             ReadingView(text: showQuoted ? content.full : content.main, reading: reading)
             if content.hasExtras { quotedToggle(signature: content.signature != nil, quoted: content.quoted != nil) }
         } else if let ready {
-            let rtl = showLayoutTranslation ? Self.rtlLanguages.contains(message.translatedLanguage ?? "") : ready.isRTL
+            let rtl = showLayoutTranslation ? Self.rtlLanguages.contains(earlyTranslation?.target ?? message.translatedLanguage ?? "") : ready.isRTL
             if standardView || reflowed { originalViewButton }
             HTMLMessageView(html: ready.html, reading: reading, theme: theme,
                             dominantRTL: rtl, allowRemoteContent: imagesAllowed,
@@ -567,7 +582,7 @@ struct MessageDetailView: View {
 
     private var isTranslated: Bool { showTranslation || showLayoutTranslation }
 
-    private var sourceText: String { isTranslated ? (message.translatedText ?? "") : message.bodyText }
+    private var sourceText: String { isTranslated ? translatedText : message.bodyText }
     /// The HTML keeps the chain's structure (quote levels, rules, header blocks), so the conversation view reads it first.
     private var conversationSource: String {
         if !isTranslated, let html = message.htmlBody {
@@ -977,7 +992,7 @@ struct MessageDetailView: View {
         }
         Section {
             Button {
-                let content = MailContent(isTranslated ? (message.translatedText ?? "") : message.bodyText)
+                let content = MailContent(isTranslated ? translatedText : message.bodyText)
                 SpeechReader.shared.toggle(showQuoted ? content.full : content.main)
             } label: {
                 Label("Read aloud", systemImage: "speaker.wave.2")
@@ -1114,7 +1129,7 @@ struct MessageDetailView: View {
         }
         header += "<b>\(String(localized: "Date")):</b> \(date.htmlEscaped)</p><hr>"
         let body: String
-        if showLayoutTranslation, let html = message.translatedHTML {
+        if showLayoutTranslation, let html = message.translatedHTML ?? earlyTranslation?.html {
             body = html
         } else if showTranslation, let t = message.translatedText {
             body = "<div style='white-space:pre-wrap'>\(t.htmlEscaped)</div>"
@@ -1158,7 +1173,7 @@ struct MessageDetailView: View {
         }
         let target = settings.data.translationTarget
         if message.htmlBody != nil {
-            if message.translatedHTML != nil, message.translatedLanguage == target {
+            if message.translatedHTML != nil && message.translatedLanguage == target || earlyTranslation?.target == target {
                 withAnimation { showLayoutTranslation = true }
             } else {
                 translateLayout(to: target)
@@ -1170,39 +1185,61 @@ struct MessageDetailView: View {
     }
 
     /// Translates only the text between the HTML tags, so tables, colours and pictures stay where they were.
+    /// The e-mail itself comes first and is shown at once; the earlier e-mails folded away below it follow.
     private func translateLayout(to target: String) {
         guard let html = message.htmlBody else { return }
-        let segments = HTMLTranslation.segments(html)
-        guard !segments.isEmpty else { translatePlain(to: target); return }
         errorText = nil
+        early = nil
         busy = "Translating…"
         let translator = TranslationService.shared.defaultTranslator
-        if translator?.kind == .apple {
-            pendingSegments = segments
-            appleRequest = AppleTranslationRequest(text: HTMLTranslation.joined(segments), target: target)
-            return
-        }
+        let message = message
         Task {
+            let segments = await Task.detached(priority: .userInitiated) { HTMLTranslation.segments(html) }.value
+            guard message.isLive else { return }
+            guard !segments.isEmpty else { translatePlain(to: target); return }
+            if translator?.kind == .apple {
+                pendingSegments = segments
+                appleRequest = AppleTranslationRequest(text: HTMLTranslation.joined(segments), target: target)
+                return
+            }
+            var pieces = segments.texts
+            let first = showQuoted ? pieces.count : HTMLTranslation.visibleCount(segments)
             do {
-                let pieces: [String]
-                if translator == nil || translator?.kind == .ai {
-                    pieces = try await HTMLTranslation.translateWithAI(segments, to: target)
+                let text = try await TranslationService.shared.translate(pieces: Array(segments.texts[..<first]), to: target, using: translator)
+                pieces = text + segments.texts[first...]
+                guard let page = await translatedPage(segments, pieces, target: target), message.isLive else { return }
+                if first < pieces.count {
+                    early = EarlyTranslation(uid: message.uid, target: target, html: page.html, text: page.text)
+                    withAnimation { showLayoutTranslation = true }
+                    busy = "Translating the earlier messages…"
+                    if message.translatedLanguage != target { message.translatedHTML = nil; message.translatedText = nil }
+                    let rest = try await TranslationService.shared.translate(pieces: Array(segments.texts[first...]), to: target, using: translator)
+                    pieces = text + rest
+                    guard let whole = await translatedPage(segments, pieces, target: target), message.isLive else { return }
+                    store(whole, target: target, in: message)
                 } else {
-                    let out = try await TranslationService.shared.translate(HTMLTranslation.joined(segments), to: target, using: translator)
-                    guard let lines = HTMLTranslation.split(out, count: segments.texts.count) else { throw HTMLTranslation.Failure.mismatch }
-                    pieces = lines
+                    store(page, target: target, in: message)
+                    withAnimation { showLayoutTranslation = true }
                 }
-                storeLayoutTranslation(try HTMLTranslation.rebuild(segments, translated: pieces), target: target)
                 busy = nil
-            } catch HTMLTranslation.Failure.mismatch {
-                // The service merged or split lines: the plain translation still works.
-                busy = nil
+            } catch HTMLTranslation.Failure.mismatch where earlyTranslation == nil {
+                // The service gave back more or fewer texts than it got: the plain translation still works.
                 translatePlain(to: target)
             } catch {
                 errorText = error.localizedDescription
                 busy = nil
             }
         }
+    }
+
+    /// Puts the translated pieces into the layout, off the main thread. Pieces that do not fit give nil.
+    private func translatedPage(_ segments: HTMLTranslation.Segments, _ pieces: [String],
+                                target: String) async -> (html: String, text: String)? {
+        await Task.detached(priority: .userInitiated) {
+            guard let html = try? HTMLTranslation.rebuild(segments, translated: pieces) else { return nil }
+            let styled = HTMLTranslation.styled(html, target: target)
+            return (html: styled, text: styled.strippedHTML)
+        }.value
     }
 
     private func translatePlain(to target: String) {
@@ -1226,21 +1263,24 @@ struct MessageDetailView: View {
         guard let segments = pendingSegments else { storeTranslation(text); return }
         pendingSegments = nil
         let target = settings.data.translationTarget
-        if let lines = HTMLTranslation.split(text, count: segments.texts.count),
-           let html = try? HTMLTranslation.rebuild(segments, translated: lines) {
-            storeLayoutTranslation(html, target: target)
-        } else {
-            translatePlain(to: target)
+        let message = message
+        Task {
+            if let lines = HTMLTranslation.split(text, count: segments.texts.count),
+               let page = await translatedPage(segments, lines, target: target) {
+                guard message.isLive else { return }
+                store(page, target: target, in: message)
+                withAnimation { showLayoutTranslation = true }
+            } else {
+                translatePlain(to: target)
+            }
         }
     }
 
-    private func storeLayoutTranslation(_ html: String, target: String) {
-        let styled = HTMLTranslation.styled(html, target: target)
-        message.translatedHTML = styled
-        message.translatedText = styled.strippedHTML
+    private func store(_ page: (html: String, text: String), target: String, in message: MailMessage) {
+        message.translatedHTML = page.html
+        message.translatedText = page.text
         message.translatedLanguage = target
         try? context.save()
-        withAnimation { showLayoutTranslation = true }
     }
 
     private func storeTranslation(_ text: String) {
