@@ -374,6 +374,9 @@ struct ReportsScreen: View {
             .sheet(item: $editing) { entry in
                 JournalEditor(entry: entry, start: entry.start).environment(\.theme, theme).environment(settings).environment(calendarStore)
             }
+            #if NAMEH_DEMO
+            .onChange(of: creating) { _, new in print("DEMO new entry sheet: \(new)") }
+            #endif
             .sheet(isPresented: $creating) {
                 ReportEntrySheet().environment(\.theme, theme).environment(settings).environment(calendarStore)
             }

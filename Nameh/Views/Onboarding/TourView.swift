@@ -100,6 +100,9 @@ struct TourOverlay: View {
             // After the switch to the step's module, when the tab bar has settled.
             try? await Task.sleep(for: .milliseconds(350))
             tabFrames = TabBarLocator.frames(count: tabBar.count + (hasMore ? 1 : 0))
+            // Right after a change of language the bar still has its old direction: look again a little later.
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { tabFrames = TabBarLocator.frames(count: tabBar.count + (hasMore ? 1 : 0)) }
         }
         .onAppear {
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }

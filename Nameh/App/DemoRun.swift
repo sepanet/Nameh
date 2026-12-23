@@ -139,6 +139,19 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
     }
 
+    /// The sheets on screen, from the bottom to the top.
+    @MainActor private static func presented() -> String {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).map { window in
+            var names: [String] = []
+            var next = window.rootViewController
+            while let c = next {
+                names.append(String(describing: type(of: c)).prefix(40) + (c.isBeingDismissed ? " (closing)" : ""))
+                next = c.presentedViewController
+            }
+            return names.joined(separator: " > ")
+        }.joined(separator: " | ")
+    }
+
     /// A new report entry in its three views, each as a span and as a point in time.
     @MainActor static func walkReportEntry(_ prefix: String) async {
         let key = "reports.entryMode"
@@ -146,7 +159,10 @@ extension DemoRun {
         CommandCenter.shared.send(.goReports)
         try? await Task.sleep(for: .seconds(1))
         UserDefaults.standard.set(ReportEntryMode.simple.rawValue, forKey: key)
+        print("DEMO on screen before: \(presented())")
         NotificationRouter.shared.newReport = true
+        try? await Task.sleep(for: .seconds(1))
+        print("DEMO on screen after: \(presented())")
         for mode in ReportEntryMode.allCases {
             UserDefaults.standard.set(mode.rawValue, forKey: key)
             await step("\(prefix)-entry-\(mode)", wait: 2)
@@ -521,6 +537,7 @@ extension DemoRun {
         await step("p00-mail", wait: 4)
         await DemoSpeed.measure(mail: mail)
         await DemoSamples.show()
+        await walkReportEntry("p00r")
         await walkNotes("p00n-")
         CommandCenter.shared.send(.goMail)
         try? await Task.sleep(for: .seconds(1))
