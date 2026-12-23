@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 import Observation
 
 /// What the technical details show about an e-mail: its headers and its digital signature.
