@@ -64,6 +64,8 @@ struct TourOverlay: View {
                             .stroke(theme.accent, lineWidth: 3)
                             .frame(width: local.width + 12, height: local.height + 12)
                             .scaleEffect(pulse ? 1.08 : 1)
+                            // Only the ring: an endless animation around the change itself would reach other views too.
+                            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
                             .contentShape(Rectangle())
                             .onTapGesture { advance() }
                             .position(x: local.midX, y: local.midY)
@@ -105,7 +107,11 @@ struct TourOverlay: View {
             if !Task.isCancelled { tabFrames = TabBarLocator.frames(count: tabBar.count + (hasMore ? 1 : 0)) }
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+            if DemoRun.oldSwap {
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+            } else {
+                pulse = true
+            }
         }
     }
 

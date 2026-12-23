@@ -17,6 +17,10 @@ enum DemoRun {
     static let many = ProcessInfo.processInfo.arguments.contains("-NamehDemoMany")
     /// iPhone simulator: only the change of language while the app runs.
     static let languageOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoLanguage")
+    /// With `languageOnly`: many changes in a row, each together with another change on the screen.
+    static let languageStress = ProcessInfo.processInfo.arguments.contains("-NamehDemoStress")
+    /// The way before 18.0, to compare.
+    static let oldSwap = ProcessInfo.processInfo.arguments.contains("-NamehDemoOldSwap")
     /// With `languageOnly`: the language changes in the middle of the tour, as in the whole walk.
     static let languageInTour = ProcessInfo.processInfo.arguments.contains("-NamehDemoTour")
     #else
@@ -25,6 +29,7 @@ enum DemoRun {
     static let phone = false
     static let many = false
     static let languageOnly = false
+    static let oldSwap = false
     #endif
 
     /// The walk runs once, even if the root view starts its task again.
@@ -155,7 +160,9 @@ extension DemoRun {
             CommandCenter.shared.send(command)
             try? await Task.sleep(for: .seconds(1.2))
         }
-        if languageInTour {
+        if languageStress {
+            await stressLanguage()
+        } else if languageInTour {
             await walkReportEntry("tour-0")
             let onboarding = Onboarding.shared
             onboarding.demoPhase = .tour
@@ -197,6 +204,60 @@ extension DemoRun {
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
+    }
+
+    /// The language changes in the same moment as something else on the screen; afterwards one copy of each screen may be alive.
+    @MainActor private static func stressLanguage() async {
+        let settings = SettingsStore.shared
+        let onboarding = Onboarding.shared
+        let way = oldSwap ? "old" : "new"
+        // E-mails opened before, as in the whole walk.
+        CommandCenter.shared.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        for i in 0..<2 {
+            NotificationCenter.default.post(name: openRow, object: nil, userInfo: ["uid": DemoSamples.uid("many\(i)")])
+            try? await Task.sleep(for: .seconds(2))
+            NotificationCenter.default.post(name: openRow, object: nil)
+            try? await Task.sleep(for: .seconds(1))
+        }
+        var bad = 0, all = 0
+        func check(_ name: String) async {
+            try? await Task.sleep(for: .seconds(2.5))
+            all += 1
+            if DemoProbe.count("RootView") != 1 { bad += 1 }
+            print("DEMO swap \(way) \(name): \(DemoProbe.text)")
+        }
+        for round in 1...3 {
+            onboarding.demoPhase = .tour
+            onboarding.tourStep = 9
+            try? await Task.sleep(for: .seconds(1.5))
+            settings.data.appLanguage = .fa
+            onboarding.tourStep = 1
+            await check("\(round) in the tour")
+            onboarding.tourStep = nil
+            onboarding.demoPhase = .account
+            try? await Task.sleep(for: .seconds(1.5))
+            settings.data.appLanguage = .system
+            onboarding.demoPhase = nil
+            await check("\(round) as the account step closes")
+            CommandCenter.shared.send(.goSettings)
+            try? await Task.sleep(for: .seconds(1))
+            withAnimation { settings.data.appLanguage = .de }
+            await check("\(round) animated, in Settings")
+            CommandCenter.shared.send(.goMail)
+            settings.data.appLanguage = .fa
+            await check("\(round) while the tab changes")
+            settings.data.appLanguage = .de
+            try? await Task.sleep(for: .milliseconds(120))
+            settings.data.appLanguage = .system
+            await check("\(round) twice in a row")
+        }
+        print("DEMO swap \(way) result: \(bad) of \(all) left old screens alive")
+        CommandCenter.shared.send(.goReports)
+        try? await Task.sleep(for: .seconds(1.5))
+        NotificationRouter.shared.newReport = true
+        try? await Task.sleep(for: .seconds(1.5))
+        await step("swap-\(way)-entry", wait: 0.5)
     }
 
     /// The sheets on screen, from the bottom to the top.
@@ -806,6 +867,7 @@ final class DemoProbe {
 
     deinit { Self.lock.withLock { Self.live[name, default: 0] -= 1 } }
 
+    static func count(_ name: String) -> Int { lock.withLock { live[name] ?? 0 } }
     static var text: String { lock.withLock { live.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") } }
 }
 

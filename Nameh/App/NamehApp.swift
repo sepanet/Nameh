@@ -175,8 +175,17 @@ struct LanguageDirectionModifier: ViewModifier {
     func body(content: Content) -> some View {
         // In another language the screen is built anew: views that make their texts in code would keep the old ones, and
         // lists drawn by UIKit the old mirroring. The module on screen stays (`RootView.keptModule`).
+        // The swap is never animated: together with an animation that runs in the same moment (the tour, a sheet) the
+        // old screens stayed alive under the new ones, and both answered to commands.
+        let key = language == .system ? AppStrings.systemLanguage : language.rawValue
         content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
-            .id(language == .system ? AppStrings.systemLanguage : language.rawValue)
+            .id(key)
+            .transition(DemoRun.oldSwap ? .opacity : .identity)
+            .transaction(value: key) { t in
+                guard !DemoRun.oldSwap else { return }
+                t.animation = nil
+                t.disablesAnimations = true
+            }
     }
 }
 
