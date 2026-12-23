@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run one part only: ui (Mac), phone, or language (iPhone, only the change of language); empty runs both"
+        description: "Run one part only: ui (Mac), phone, language (iPhone, only the change of language) or paint (iPhone, only opening e-mails); empty runs both"
         default: ""
 
 permissions:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   ui:
-    if: inputs.only != 'phone' && inputs.only != 'language'
+    if: inputs.only != 'phone' && inputs.only != 'language' && inputs.only != 'paint'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -180,7 +180,9 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl list devices | grep "$UDID"
       - name: Change the language while the app runs
-        if: inputs.only == 'language'
+        if: inputs.only == 'language' || inputs.only == 'paint'
+        env:
+          WAYS: ${{ inputs.only == 'paint' && '-NamehDemoPaint' || '-NamehDemoStress -NamehDemoTour' }}
         run: |
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/Nameh.app)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
@@ -190,7 +192,7 @@ jobs:
           PID=$!
           for i in $(seq 1 150); do sleep 1; kill -0 $PID 2>/dev/null || break; done
           kill $PID 2>/dev/null || true
-          for WAY in -NamehDemoStress -NamehDemoTour; do
+          for WAY in $WAYS; do
             LOG="language$WAY.log"
             xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
             sleep 2
@@ -216,7 +218,7 @@ jobs:
           done
           xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
       - name: Walk through the first start
-        if: inputs.only != 'language'
+        if: inputs.only != 'language' && inputs.only != 'paint'
         run: |
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/Nameh.app)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")

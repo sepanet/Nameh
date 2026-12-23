@@ -19,6 +19,8 @@ enum DemoRun {
     static let languageOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoLanguage")
     /// With `languageOnly`: many changes in a row, each together with another change on the screen.
     static let languageStress = ProcessInfo.processInfo.arguments.contains("-NamehDemoStress")
+    /// With `languageOnly`, instead of it: opens e-mails and takes two pictures of each, to see whether the text is there.
+    static let paintOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoPaint")
     /// With `languageOnly`: the language changes in the middle of the tour, as in the whole walk.
     static let languageInTour = ProcessInfo.processInfo.arguments.contains("-NamehDemoTour")
     #else
@@ -157,7 +159,9 @@ extension DemoRun {
             CommandCenter.shared.send(command)
             try? await Task.sleep(for: .seconds(1.2))
         }
-        if languageStress {
+        if paintOnly {
+            await openAndLook(mail: mail)
+        } else if languageStress {
             await stressLanguage()
         } else if languageInTour {
             await walkReportEntry("tour-0")
@@ -201,6 +205,30 @@ extension DemoRun {
         stage("done")
         try? await Task.sleep(for: .seconds(3))
         exit(0)
+    }
+
+    /// Opens e-mails one after the other, some in the moment the list changes, and names two steps for each: after two
+    /// seconds and a few seconds later, with nothing touched in between.
+    @MainActor private static func openAndLook(mail: MailStore) async {
+        CommandCenter.shared.send(.goMail)
+        try? await Task.sleep(for: .seconds(1))
+        mail.addDemoAccount(MailAccount(id: UUID(), displayName: "Work", email: "work@example.com", kind: .imap,
+                                        incomingHost: host, incomingPort: 993, outgoingHost: host, outgoingPort: 465))
+        await mail.refreshAll()
+        for n in 0..<12 {
+            // Every other one while the list changes to the next inbox, as in the walk through the inboxes.
+            if n % 2 == 0 { MailStore.nextInbox() }
+            pageShown = 0
+            let from = CACurrentMediaTime()
+            NotificationCenter.default.post(name: openRow, object: nil, userInfo: ["row": n])
+            try? await Task.sleep(for: .seconds(2))
+            let ready = pageShown > 0 ? "\(Int((pageShown - from) * 1000)) ms" : "NOT YET"
+            print("DEMO paint \(n): page ready after \(ready)")
+            await step("paint-\(n)-a", wait: 0)
+            await step("paint-\(n)-b", wait: 3)
+            NotificationCenter.default.post(name: openRow, object: nil)
+            try? await Task.sleep(for: .seconds(1))
+        }
     }
 
     /// The language changes in the same moment as something else on the screen; afterwards one copy of each screen may be alive.
