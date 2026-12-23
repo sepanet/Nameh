@@ -277,7 +277,6 @@ final class UniversalSearch {
             if let url = URL(string: DeepLink.mail(uid, subject: subject)) { router.open(url) }
         case .contact(let email):
             router.mailSearch = "from:" + email
-            router.keepMailbox = true
             router.tab = .mail
         case .task(let id):
             if let url = URL(string: DeepLink.task(id)) { router.open(url) }

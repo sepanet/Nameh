@@ -11,6 +11,8 @@ struct MessageTechnical {
 
 enum MailboxSelection: Hashable {
     case allInboxes
+    /// Today's e-mails, and older ones that still need attention (see `RecentMailRules`).
+    case recent
     case flagged
     case mailbox(account: UUID, id: String, role: MailboxRole)
     /// Every message carrying this tag (by MailTag id).
@@ -22,6 +24,7 @@ extension MailboxSelection {
     var stored: String {
         switch self {
         case .allInboxes: "all"
+        case .recent: "recent"
         case .flagged: "flagged"
         case .tag(let id): "tag\u{1F}" + id.uuidString
         case .mailbox(let account, let id, let role): ["box", account.uuidString, role.rawValue, id].joined(separator: "\u{1F}")
@@ -32,6 +35,7 @@ extension MailboxSelection {
         let parts = stored.components(separatedBy: "\u{1F}")
         switch parts.first {
         case "all": self = .allInboxes
+        case "recent": self = .recent
         case "flagged": self = .flagged
         case "tag": guard parts.count == 2, let id = UUID(uuidString: parts[1]) else { return nil }; self = .tag(id)
         case "box":
@@ -47,31 +51,68 @@ extension MailboxSelection {
 @MainActor
 final class MailStore {
     var selection: MailboxSelection? = .allInboxes {
-        didSet { if let selection { UserDefaults.standard.set(selection.stored, forKey: Self.selectionKey) } }
+        didSet { if let selection, !visiting { UserDefaults.standard.set(selection.stored, forKey: Self.selectionKey) } }
     }
     static let selectionKey = "mail.selection"
+    @ObservationIgnored private var visiting = false
+
+    /// Shows another folder for a moment (an e-mail opened from a notification, the drafts): the view the user chose
+    /// stays the one the app opens with.
+    func visit(_ selection: MailboxSelection) {
+        visiting = true
+        self.selection = selection
+        visiting = false
+    }
 
     /// The folder open when the app was last used (an account that is gone gives All Inboxes).
-    func restoreSelection() {
+    func restoreSelection(in context: ModelContext) {
+        // The list can be there before the app has handed over the database.
+        if self.context == nil { attach(context) }
         guard let raw = UserDefaults.standard.string(forKey: Self.selectionKey), let saved = MailboxSelection(stored: raw) else { return }
         if case .mailbox(let account, _, _) = saved, !accounts().contains(where: { $0.id == account }) { return }
         selection = saved
     }
 
-    /// Mail tapped while already in Mail: each visible account's inbox in turn, then all inboxes together.
-    static func cycleInboxes() {
-        guard let mail = AppObjects.mail else { return }
-        let settings = SettingsStore.shared
-        var stops: [MailboxSelection] = []
-        for account in mail.accounts() where !settings.isHidden(account: account.id) {
-            if let inbox = mail.mailboxes[account.id]?.first(where: { $0.role == .inbox }) {
-                stops.append(.mailbox(account: account.id, id: inbox.id, role: .inbox))
-            }
+    /// The views a double tap on Mail goes through: all inboxes, each account that is shown, Recent e-mails.
+    private func inboxStops() -> [MailboxSelection] {
+        let shown = accounts().filter { !SettingsStore.shared.isHidden(account: $0.id) }
+        // With one account its inbox is what "All Inboxes" shows already.
+        let own = shown.count < 2 ? [] : shown.compactMap { account in
+            inboxID(account.id).map { MailboxSelection.mailbox(account: account.id, id: $0, role: .inbox) }
         }
-        stops.append(.allInboxes)
-        guard stops.count > 1 else { mail.selection = .allInboxes; return }
-        let at = mail.selection.flatMap { stops.firstIndex(of: $0) } ?? stops.count - 1
-        mail.selection = stops[(at + 1) % stops.count]
+        return [.allInboxes] + own + [.recent]
+    }
+
+    /// The account's inbox; before the folders were read, as the e-mails on the device name it.
+    private func inboxID(_ accountID: UUID) -> String? {
+        if let box = mailboxes[accountID]?.first(where: { $0.role == .inbox }) { return box.id }
+        let inbox = MailboxRole.inbox.rawValue
+        var one = FetchDescriptor<MailMessage>(predicate: #Predicate { $0.accountID == accountID && $0.mailboxRole == inbox })
+        one.fetchLimit = 1
+        one.propertiesToFetch = Self.listProperties
+        return (try? context?.fetch(one))?.first?.mailbox
+    }
+
+    /// Mail tapped (Mac: clicked) twice: the next inbox. From any other folder it starts with all inboxes.
+    static func nextInbox() {
+        guard let mail = AppObjects.mail else { return }
+        let stops = mail.inboxStops()
+        let at = mail.selection.flatMap { stops.firstIndex(of: $0) }
+        mail.selection = at.map { stops[($0 + 1) % stops.count] } ?? .allInboxes
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    @ObservationIgnored private static var lastTap = Date.distantPast
+
+    /// Called for every tap on Mail; two of them close together switch the inbox. One alone only shows Mail.
+    static func tappedMail() {
+        let now = Date.now
+        if now.timeIntervalSince(lastTap) < 0.45 {
+            lastTap = .distantPast
+            nextInbox()
+        } else {
+            lastTap = now
+        }
     }
     var mailboxes: [UUID: [RemoteMailbox]] = [:]
     var syncing: Set<UUID> = []
@@ -89,6 +130,8 @@ final class MailStore {
     @ObservationIgnored private var providers: [UUID: any MailProvider] = [:]
     @ObservationIgnored private var pendingTags: Set<String> = []
     @ObservationIgnored private var prefetching: Set<String> = []
+    /// How far back an account's inbox was read for "Recent e-mails" since the app started.
+    @ObservationIgnored private var recentSince: [UUID: Date] = [:]
     /// Downloads under way, by e-mail.
     @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
 
@@ -239,6 +282,7 @@ final class MailStore {
     }
 
     func selectionChanged(_ selection: MailboxSelection) async {
+        if selection == .recent { await completeRecent(); return }
         guard case .mailbox(let accountID, let id, _) = selection,
               let box = mailboxes[accountID]?.first(where: { $0.id == id }),
               let provider = provider(for: accountID) else { return }
@@ -281,6 +325,7 @@ final class MailStore {
                 targets += folders(of: box, accountID: accountID)
             }
             for box in targets { try await sync(accountID: accountID, mailbox: box, provider: provider) }
+            if selection == .recent { await completeRecent(accountID: accountID) }
             if errors[accountID] != nil { errors[accountID] = nil }
             if signInProblems[accountID] != nil { signInProblems[accountID] = nil }
         } catch {
@@ -368,7 +413,7 @@ final class MailStore {
         switch selection {
         case .allInboxes:
             return accounts().compactMap { a in mailboxes[a.id]?.first { $0.role == .inbox }.map { (a.id, $0) } }
-        case .flagged, .tag:
+        case .recent, .flagged, .tag:
             return []
         case .mailbox(let accountID, let id, _):
             guard let box = mailboxes[accountID]?.first(where: { $0.id == id }) else { return [] }
@@ -405,6 +450,42 @@ final class MailStore {
             }
         }
         try? context.save()
+    }
+
+    /// "Recent e-mails" looks back a number of days. A sync brings the newest e-mails only, so an account that gets
+    /// many of them is read further back, page by page, until the days are complete.
+    func completeRecent(accountID only: UUID? = nil) async {
+        let rules = SettingsStore.shared.data.recentMail
+        let from = rules.earliest(SettingsStore.shared.calendar)
+        for account in accounts() where only == nil || account.id == only {
+            let id = account.id
+            guard !SettingsStore.shared.isHidden(account: id), !rules.withoutAccounts.contains(id),
+                  recentSince[id].map({ $0 <= from }) != true,
+                  let box = mailboxes[id]?.first(where: { $0.role == .inbox }), let provider = provider(for: id) else { continue }
+            // Set now: a second call while this one waits for the server has nothing to do.
+            let before = recentSince[id]
+            recentSince[id] = from
+            do { try await readBack(to: from, accountID: id, box: box.id, provider: provider) }
+            catch { recentSince[id] = before }
+        }
+    }
+
+    private func readBack(to from: Date, accountID: UUID, box: String, provider: any MailProvider) async throws {
+        guard let context else { return }
+        let newer = #Predicate<MailMessage> { $0.accountID == accountID && $0.mailbox == box && $0.date >= from }
+        for _ in 0..<15 {
+            // Fewer than a sync brings: the sync reached further back than the days asked for.
+            let count = try context.fetchCount(FetchDescriptor<MailMessage>(predicate: newer))
+            guard count >= pageSize else { return }
+            var first = FetchDescriptor<MailMessage>(predicate: newer, sortBy: [SortDescriptor(\.date)])
+            first.fetchLimit = 1
+            first.propertiesToFetch = Self.listProperties
+            let oldest = try context.fetch(first).first?.date
+            let remote = try await provider.messages(in: box, limit: pageSize, offset: count, before: oldest)
+            let added = insert(remote, accountID: accountID)
+            if added > 0 { try context.save() }
+            guard added > 0, remote.count >= pageSize, let last = remote.map(\.date).min(), last >= from else { return }
+        }
     }
 
     /// The assistant's search on the servers, for mail that is not on the device (older than what was synced).
@@ -804,9 +885,8 @@ final class MailStore {
     /// Opens the account's Drafts folder.
     func showDrafts(accountID: UUID) {
         guard let box = mailboxes[accountID]?.first(where: { $0.role == .drafts }) else { return }
-        NotificationRouter.shared.keepMailbox = true
         NotificationRouter.shared.tab = .mail
-        selection = .mailbox(account: accountID, id: box.id, role: .drafts)
+        visit(.mailbox(account: accountID, id: box.id, role: .drafts))
     }
 
     /// A message could not be sent: it waits in the outbox; the bar says why and opens the outbox.

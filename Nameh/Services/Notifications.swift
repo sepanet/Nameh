@@ -51,8 +51,6 @@ final class NotificationRouter {
     var messageUID: String?
     /// Subject of the linked e-mail, to find it again when its id changed (moved to another folder).
     var messageSubject: String?
-    /// Set while a mail link opens, so switching tabs does not reset the mailbox.
-    var keepMailbox = false
     var taskID: UUID?
     var noteID: UUID?
     /// With `tab`: which of Tasks, Notes and Reports to show.
@@ -97,7 +95,6 @@ final class NotificationRouter {
         let value = comps.queryItems?.first { $0.name == "id" || $0.name == "date" }?.value ?? ""
         switch url.host {
         case "mail":
-            keepMailbox = true
             messageSubject = comps.queryItems?.first { $0.name == "s" }?.value
             messageUID = value
             tab = .mail
@@ -387,7 +384,6 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                 case "suggestion": router.tab = .tasks; router.openSuggestions = true
                 case "event": router.eventDate = date ?? .now; router.tab = .calendar
                 default:
-                    router.keepMailbox = uid != nil || account != nil
                     if uid == nil, let account { router.messageHint = .init(account: account, remoteID: hint) }
                     router.tab = .mail
                     router.messageUID = uid

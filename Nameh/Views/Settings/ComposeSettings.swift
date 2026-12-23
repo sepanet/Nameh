@@ -338,6 +338,7 @@ struct MailListSettingsView: View {
                 Toggle("Show tags on each e-mail", isOn: $s.data.showTagsInList)
                 Toggle("Show tags in the folder list", isOn: $s.data.showTagsInSidebar)
                 Toggle("All Inboxes in Favourites", isOn: smart("allInboxes"))
+                Toggle("Recent e-mails in Favourites", isOn: smart("recent"))
                 Toggle("Flagged in Favourites", isOn: smart("flagged"))
                 Picker("Preview", selection: $s.data.listPreviewLines) {
                     Text("None").tag(0)
@@ -345,6 +346,13 @@ struct MailListSettingsView: View {
                     Text("2 lines").tag(2)
                     Text("3 lines").tag(3)
                 }
+            }
+            .listRowBackground(theme.surface)
+
+            Section {
+                NavigationLink { RecentMailSettingsView() } label: { Label("Recent e-mails", systemImage: "clock") }
+            } footer: {
+                Text("One view with today's e-mails and the older ones that still need you: unread, flagged or tagged. You decide what belongs in it.")
             }
             .listRowBackground(theme.surface)
 

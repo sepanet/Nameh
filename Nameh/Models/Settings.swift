@@ -355,6 +355,8 @@ struct SettingsData: Codable, Equatable {
     var listPreviewLines = 2
     /// Accounts and folders ("accountID|mailboxID") left out of lists, search and the assistant.
     var hiddenAccounts: [UUID] = []
+    /// What "Recent e-mails" shows.
+    var recentMail = RecentMailRules()
     /// Buttons at the top of an open e-mail, in order.
     var messageToolbar: [MessageAction] = [.readAloud, .readingMode, .flag, .comments, .task, .report]
     var hiddenMailboxes: [String] = []
@@ -520,7 +522,7 @@ struct SettingsData: Codable, Equatable {
     var defaultSendAccount = ""
     /// Accepted invitations go into this calendar (EventKit identifier); empty: asks every time.
     var invitationCalendarID = ""
-    /// Folder list: the combined mailboxes taken out of Favourites ("allInboxes", "flagged").
+    /// Folder list: the combined mailboxes taken out of Favourites ("allInboxes", "recent", "flagged").
     var sidebarHiddenSmart: [String] = []
     /// Folder list: folders put into Favourites, as "account ID|folder ID", in the user's order.
     var sidebarFavorites: [String] = []
@@ -670,6 +672,7 @@ extension SettingsData {
         d.noteLockCheck = c.value(.noteLockCheck) ?? d.noteLockCheck
         d.noteLockBiometrics = c.value(.noteLockBiometrics) ?? d.noteLockBiometrics
         d.defaultSendAccount = c.value(.defaultSendAccount) ?? d.defaultSendAccount
+        d.recentMail = c.value(.recentMail) ?? d.recentMail
         d.invitationCalendarID = c.value(.invitationCalendarID) ?? d.invitationCalendarID
         d.sidebarHiddenSmart = c.value(.sidebarHiddenSmart) ?? d.sidebarHiddenSmart
         d.sidebarFavorites = c.value(.sidebarFavorites) ?? d.sidebarFavorites

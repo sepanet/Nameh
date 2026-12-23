@@ -7,7 +7,8 @@ struct MailRootView: View {
     @Environment(MailStore.self) private var mail
     @Environment(\.modelContext) private var modelContext
     @State private var selectedMessage: MailMessage?
-    @State private var compactColumn: NavigationSplitViewColumn = .content
+    /// The list is the first page. (iPhone: its split view has no column for the folders, see `columns`.)
+    @State private var compactColumn: NavigationSplitViewColumn = Self.isPhone ? .sidebar : .content
     @State private var search = ""
     /// Picking several e-mails (like Gmail): the list's top bar shows the count and the actions instead.
     @State private var selecting = false
@@ -20,7 +21,8 @@ struct MailRootView: View {
     /// iPhone: the drawer with the folders.
     @State private var showFolders = false
     @MainActor static var restoredFolder = false
-    private var isPhone: Bool { !Platform.isMac && UIDevice.current.userInterfaceIdiom == .phone }
+    private static var isPhone: Bool { !Platform.isMac && UIDevice.current.userInterfaceIdiom == .phone }
+    private var isPhone: Bool { Self.isPhone }
     @Environment(\.theme) private var theme
     @AppStorage("search.history") private var historyRaw = ""
 
@@ -41,12 +43,24 @@ struct MailRootView: View {
         history = [t] + history.filter { $0.caseInsensitiveCompare(t) != .orderedSame }
     }
 
-    var body: some View {
-        @Bindable var mail = mail
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            MailboxSidebar(selection: $mail.selection)
-                .macColumnWidth(min: 200, ideal: 240, max: 340)
-        } content: {
+    /// iPhone: the list and the e-mail. The folders are only in the drawer (the menu button): with a page of their own
+    /// before the list, a tap on Mail while in Mail went back to them.
+    @ViewBuilder private var columns: some View {
+        if isPhone {
+            NavigationSplitView(preferredCompactColumn: $compactColumn) { listColumn } detail: { detailColumn }
+        } else {
+            NavigationSplitView(preferredCompactColumn: $compactColumn) {
+                MailboxSidebar(selection: Bindable(mail).selection)
+                    .macColumnWidth(min: 200, ideal: 240, max: 340)
+            } content: {
+                listColumn
+            } detail: {
+                detailColumn
+            }
+        }
+    }
+
+    private var listColumn: some View {
             MessageListView(selection: mail.selection ?? .allInboxes, selectedMessage: $selectedMessage, search: search,
                             selecting: $selecting, advanced: $advanced, limit: readLimit,
                             readMore: { listLimit += Self.listPage }, setSearch: { search = $0 })
@@ -87,7 +101,9 @@ struct MailRootView: View {
                     }
                     }
                 }
-        } detail: {
+    }
+
+    private var detailColumn: some View {
             Group {
                 if let message = selectedMessage, message.isLive {
                     MessageDetailView(message: message, onClose: { selectedMessage = nil },
@@ -106,7 +122,10 @@ struct MailRootView: View {
             }
             // Mac: the e-mail is a card of its own next to the list.
             .macColumnCard(theme, fill: theme.readingBackground)
-        }
+    }
+
+    var body: some View {
+        columns
         .environment(\.openMailFolders, { withAnimation(.snappy) { showFolders = true } })
         // iPhone: a round button for a new e-mail floats over the list (hold it for one written with AI).
         .overlay(alignment: .bottomTrailing) {
@@ -164,7 +183,7 @@ struct MailRootView: View {
         .onAppear {
             guard !Self.restoredFolder else { return }
             Self.restoredFolder = true
-            mail.restoreSelection()
+            mail.restoreSelection(in: modelContext)
         }
         .composer(item: $composing)
         #if NAMEH_DEMO
@@ -215,9 +234,9 @@ struct MailRootView: View {
             return
         }
         if let box = mail.mailboxes[account]?.first(where: { $0.role == .inbox }) {
-            mail.selection = .mailbox(account: account, id: box.id, role: .inbox)
+            mail.visit(.mailbox(account: account, id: box.id, role: .inbox))
         } else {
-            mail.selection = .allInboxes
+            mail.visit(.allInboxes)
         }
         guard hint.remoteID != nil else { return }
         Task { @MainActor in
@@ -256,13 +275,16 @@ struct MailRootView: View {
             found = try? modelContext.fetch(d).first
         }
         guard let found else { return }
-        // Show the folder that holds the e-mail, so the list and the open e-mail match.
-        if found.mailboxRole != MailboxRole.inbox.rawValue {
-            mail.selection = .mailbox(account: found.accountID, id: found.mailbox,
-                                      role: MailboxRole(rawValue: found.mailboxRole) ?? .other)
+        // Show the folder that holds the e-mail, so the list and the open e-mail match. The view the user chose stays
+        // when the e-mail is in it, and it is the one the app opens with next time in any case.
+        if mail.listOrder.contains(found.uid) && search.isEmpty {
+            // Already in the list on screen.
+        } else if found.mailboxRole != MailboxRole.inbox.rawValue {
+            mail.visit(.mailbox(account: found.accountID, id: found.mailbox,
+                                role: MailboxRole(rawValue: found.mailboxRole) ?? .other))
         } else if mail.selection != .allInboxes
                     && mail.selection != .mailbox(account: found.accountID, id: found.mailbox, role: .inbox) {
-            mail.selection = .allInboxes
+            mail.visit(.allInboxes)
         }
         // A search or sender filter would hide it.
         if !search.isEmpty { search = "" }
@@ -289,6 +311,7 @@ struct MailboxSidebar: View {
     @Query(sort: \MailAccount.sortOrder) private var accounts: [MailAccount]
     @State private var addingAccount = false
     @State private var editingAccount: MailAccount?
+    @State private var showRecentSettings = false
     @AppStorage("sidebar.toggledSections") private var toggledSections = ""
     @Environment(SettingsStore.self) private var settings
 
@@ -298,6 +321,13 @@ struct MailboxSidebar: View {
                 if shows("allInboxes") {
                     Label("All Inboxes", systemImage: "tray.2").tag(MailboxSelection.allInboxes)
                         .contextMenu { removeButton { setShown("allInboxes", false) } }
+                }
+                if shows("recent") {
+                    Label("Recent e-mails", systemImage: "clock").tag(MailboxSelection.recent)
+                        .contextMenu {
+                            Button { showRecentSettings = true } label: { Label("What this view shows…", systemImage: "slider.horizontal.3") }
+                            removeButton { setShown("recent", false) }
+                        }
                 }
                 if shows("flagged") {
                     Label("Flagged", systemImage: "flag").tag(MailboxSelection.flagged)
@@ -328,6 +358,7 @@ struct MailboxSidebar: View {
                     Spacer()
                     Menu {
                         Toggle("All Inboxes", isOn: Binding(get: { shows("allInboxes") }, set: { setShown("allInboxes", $0) }))
+                        Toggle("Recent e-mails", isOn: Binding(get: { shows("recent") }, set: { setShown("recent", $0) }))
                         Toggle("Flagged", isOn: Binding(get: { shows("flagged") }, set: { setShown("flagged", $0) }))
                         if !settings.data.sidebarFavorites.isEmpty {
                             Divider()
@@ -450,6 +481,7 @@ struct MailboxSidebar: View {
         .sheet(isPresented: $addingAccount) {
             AccountSetupView().environment(\.theme, theme).environment(mail).environment(settings)
         }
+        .sheet(isPresented: $showRecentSettings) { RecentMailSettingsSheet(theme: theme, settings: settings, mail: mail) }
         .sheet(item: $editingAccount) { account in
             NavigationStack {
                 AccountEditView(account: account)
@@ -596,6 +628,7 @@ struct MessageListView: View {
     @Environment(\.openMailFolders) private var openFolders
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var filterLoading = false
+    @State private var showRecentSettings = false
     /// The wizard for the first account, from the empty list.
     @State private var addingAccount = false
 
@@ -620,6 +653,10 @@ struct MessageListView: View {
         switch selection {
         case .allInboxes:
             predicate = #Predicate { $0.mailboxRole == "inbox" }
+        case .recent:
+            // The days; what else an e-mail must be is looked at below (`RecentMailRules`).
+            let from = SettingsStore.shared.data.recentMail.earliest(SettingsStore.shared.calendar)
+            predicate = #Predicate { $0.mailboxRole == "inbox" && $0.date >= from }
         case .flagged:
             predicate = #Predicate { $0.isFlagged == true }
         case .mailbox(let accountID, _, .sent):
@@ -634,6 +671,7 @@ struct MessageListView: View {
         }
         var read = limit
         if case .tag = selection { read = nil }
+        if selection == .recent { read = nil }
         self.limit = read
         // The list needs only these: the bodies (often large HTML) load when an e-mail is opened,
         // so refreshing the list stays fast however much mail is stored. To and Cc come along (they are small):
@@ -710,6 +748,19 @@ struct MessageListView: View {
                 q.isEmpty || [m.subject, m.senderDisplay, m.fromAddress, m.preview, m.toAddresses.joined(separator: " ")].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
             }
         }
+        if sender == nil, selection == .recent {
+            // What was in the list stays while the list is open: an unread e-mail does not vanish the moment it is read.
+            let rules = settings.data.recentMail
+            let calendar = settings.calendar
+            var h = Hasher()
+            h.combine(rules)
+            h.combine(calendar.startOfDay(for: .now))
+            let key = h.finalize()
+            if cache.recentKey != key { cache.recentKey = key; cache.recentKept = [] }
+            let belongs = rules.test(calendar)
+            base = base.filter { cache.recentKept.contains($0.uid) || belongs($0) }
+            cache.recentKept.formUnion(base.map(\.uid))
+        }
         guard !q.isEmpty else { return base }
         return base.filter { m in
             [m.subject, m.senderDisplay, m.fromAddress, m.preview, m.toAddresses.joined(separator: " ")].contains { $0.persianNormalized.localizedCaseInsensitiveContains(q) }
@@ -784,10 +835,38 @@ struct MessageListView: View {
     private var folderTitle: Text {
         switch selection {
         case .allInboxes: Text("All Inboxes")
+        case .recent: Text("Recent e-mails")
         case .flagged: Text("Flagged")
         case .tag(let id): Text(verbatim: settings.data.mailTags.first { $0.id == id }?.name ?? "")
         case .mailbox(let accountID, let id, _):
             mail.mailboxes[accountID]?.first { $0.id == id }?.title ?? Text(verbatim: id)
+        }
+    }
+
+    /// The folder and, very small beside it, whose it is: an account, all inboxes together, or Recent e-mails.
+    private var listTitle: (folder: Text, owner: Text?, color: Color?) {
+        if sender != nil { return (title, nil, nil) }
+        switch selection {
+        case .allInboxes: return (Text("Inbox"), Text("All Inboxes"), nil)
+        case .recent: return (Text("Inbox"), Text("Recent e-mails"), nil)
+        case .flagged, .tag: return (folderTitle, accounts.count > 1 ? Text("All accounts") : nil, nil)
+        case .mailbox(let accountID, _, _):
+            guard let account = accounts.first(where: { $0.id == accountID }) else { return (folderTitle, nil, nil) }
+            return (folderTitle, Text(verbatim: account.displayName.isEmpty ? account.email : account.displayName),
+                    accounts.count > 1 ? Color(hex: account.colorHex) : nil)
+        }
+    }
+
+    /// The small part of the title.
+    @ViewBuilder private var ownerLabel: some View {
+        let (_, owner, color) = listTitle
+        if let owner {
+            HStack(spacing: 4) {
+                if let color { Circle().fill(color).frame(width: 6, height: 6) }
+                owner.lineLimit(1).truncationMode(.tail)
+            }
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(theme.secondaryText)
         }
     }
 
@@ -860,6 +939,7 @@ struct MessageListView: View {
         // With a search, a filter or a tag, what is shown depends on texts and marks that change in place.
         var tagged = false
         if case .tag = selection { tagged = true }
+        if selection == .recent { tagged = true }
         let changing = tagged || !searchWords.isEmpty || advanced.isActive || view.listFilter != .all
 
         var h = Hasher()
@@ -868,6 +948,7 @@ struct MessageListView: View {
         h.combine(view.listConversations)
         h.combine(view.listGroupBy)
         h.combine(view.hiddenAccounts)
+        h.combine(view.recentMail)
         h.combine(view.hiddenMailboxes)
         h.combine(mail.hiddenUIDs)
         h.combine(settings.locale.identifier)
@@ -1179,6 +1260,11 @@ struct MessageListView: View {
                                   onClear: { advanced = MailFilter(); settings.data.listFilter = .all })
                 }
                 if selecting { selectAllBar }
+                // iPad: the folder's name is in the bar above.
+                if !phoneLayout && !Platform.isMac && !selecting && listTitle.owner != nil {
+                    HStack { ownerLabel; Spacer(minLength: 0) }
+                        .padding(.horizontal, 20).padding(.vertical, 4)
+                }
                 if !deviceDraftsHere.isEmpty {
                     DeviceDraftsBar(items: deviceDraftsHere)
                 }
@@ -1194,6 +1280,7 @@ struct MessageListView: View {
                 .environment(mail)
                 .environment(settings)
         }
+        .sheet(isPresented: $showRecentSettings) { RecentMailSettingsSheet(theme: theme, settings: settings, mail: mail) }
         // Like search: when the filter finds little, older mail is fetched from the server.
         .task(id: advanced) { await loadForFilter() }
         .navigationTitle(title)
@@ -1242,7 +1329,7 @@ struct MessageListView: View {
                 .environment(mail)
                 .environment(settings)
         }
-        .onChange(of: selection) { done() }
+        .onChange(of: selection) { done(); cache.recentKept = [] }
         // Picking the last one off ends the selection, as in Gmail.
         .onChange(of: picked) { _, new in if new.isEmpty && selecting && !keepEmptySelection { withAnimation { selecting = false } } }
         // Ended from outside (another folder, a sender search): nothing stays picked.
@@ -1256,8 +1343,9 @@ struct MessageListView: View {
             await mail.searchSender(sender)
             if !Task.isCancelled { senderSearching = false }
         }
-        .refreshable { await mail.refreshCurrent() }
+        .refreshable { cache.recentKept = []; await mail.refreshCurrent() }
         .task(id: selection) { await mail.selectionChanged(selection) }
+        .onChange(of: settings.data.recentMail) { if selection == .recent { Task { await mail.completeRecent() } } }
         // The first e-mail opens as fast as the next ones.
         .task { MailWebViews.prepareSoon() }
         // The order on screen, for "previous / next e-mail" in the message view.
@@ -1294,11 +1382,15 @@ struct MessageListView: View {
                     .menuIndicator(.hidden)
                     .padding(.trailing, 6)
             } else {
-                title
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    listTitle.folder
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                    ownerLabel
+                }
                 Spacer(minLength: 8)
                 viewMenu
                     .menuStyle(.borderlessButton)
@@ -1461,6 +1553,9 @@ struct MessageListView: View {
                 Text("3 lines").tag(3)
             } label: { Label("Preview", systemImage: "text.alignleft") }
             .pickerStyle(.menu)
+            if selection == .recent {
+                Button { showRecentSettings = true } label: { Label("What this view shows…", systemImage: "slider.horizontal.3") }
+            }
             Divider()
             Button {
                 let d = SettingsData()
@@ -1525,10 +1620,17 @@ struct MessageListView: View {
                     }
                 }
             }
-            title
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(theme.secondaryText)
-                .padding(.horizontal, 6)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                listTitle.folder
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                ownerLabel
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            .padding(.horizontal, 6)
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)
@@ -1694,6 +1796,9 @@ final class MailListCache {
 
     var key = 0
     var rowsKey = 0
+    /// Recent e-mails: what the list has shown since it was opened, and the conditions and the day that holds for.
+    var recentKey = 0
+    var recentKept: Set<String> = []
     /// The e-mails that pass the search and the filter, newest first.
     var shown: [MailMessage] = []
     private(set) var groups: [MessageGroup] = []

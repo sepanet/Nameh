@@ -423,9 +423,9 @@ struct RootView: View {
     private var phoneSelection: Binding<PhoneTab> {
         Binding(get: { phoneTab }, set: { new in
             if new == .more && phoneTab == .more { moreCurrent = nil }
-            // Mail again: the next account's inbox, then all inboxes together.
-            if new == .mail && phoneTab == .mail { MailStore.cycleInboxes() }
             phoneTab = new
+            // Mail tapped twice: the next inbox (all, each account, recent e-mails).
+            if new == .mail { MailStore.tappedMail() }
         })
     }
 
@@ -580,8 +580,6 @@ struct RootView: View {
             go(new, section: router.tabSection ?? (new == .tasks ? "tasks" : nil))
             if new == .tasks && router.tabSection != "notes" { router.openSuggestions = false }
             router.tabSection = nil
-            if new == .mail && !router.keepMailbox { mail.selection = .allInboxes }
-            router.keepMailbox = false
             router.tab = nil
         }
         .task {

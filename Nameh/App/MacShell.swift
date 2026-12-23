@@ -194,9 +194,9 @@ struct MacRail: View {
             if fromBottom { Spacer(minLength: 0) }
             ForEach(fromBottom ? Array(items.reversed()) : items) { item in
                 MacRailButton(item: item, selected: tab == item, titles: titles) {
-                    // Mail again: the next account's inbox, then all inboxes together.
-                    if item == .mail && tab == .mail { MailStore.cycleInboxes() }
                     tab = item
+                    // Mail clicked twice: the next inbox (all, each account, recent e-mails).
+                    if item == .mail { MailStore.tappedMail() }
                 }
                     .tourTarget(item)
             }
