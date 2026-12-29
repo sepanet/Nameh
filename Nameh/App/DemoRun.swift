@@ -193,6 +193,7 @@ extension DemoRun {
             tv.selectedRange = NSRange(location: quoteAt, length: 0)
             editor.updateState()
             print("DEMO loaded again quote: \(look(quoteAt)), shown as chosen: \(editor.currentTemplate == templates.first { $0.builtIn == .quote }?.id)")
+            print("DEMO why: \(templates.map { editor.explain($0) })")
             print("DEMO loaded again text: \(look((persian as NSString).length + 3))")
         }
         // Old notes: black text on white that was saved with its colours.
@@ -233,6 +234,11 @@ extension DemoRun {
         func tell(_ name: String) {
             for s in lists {
                 let bars = s.subviews.filter { $0.frame.width < 40 && $0.frame.height > 60 || String(describing: type(of: $0)).contains("croll") }
+                let ends = [CGPoint.zero, CGPoint(x: s.bounds.width, y: 0)].map { Int(s.convert($0, to: nil).x) }
+                var up: UIView? = s
+                var flips: [String] = []
+                while let v = up { if !CATransform3DIsIdentity(v.transform3D) { flips.append("\(String(describing: type(of: v)).prefix(30)) \(v.transform)") }; up = v.superview }
+                print("DEMO ends \(name): list from \(ends), bars \(bars.map { $0.convert($0.bounds, to: nil) }), turned: \(flips), inside bar \(bars.first?.subviews.map { "\(type(of: $0)) \($0.frame)" } ?? [])")
                 print("DEMO bars \(name): \(String(describing: type(of: s)).prefix(40)) w \(Int(s.bounds.width)) semantic \(s.semanticContentAttribute.rawValue) runs \(s.effectiveUserInterfaceLayoutDirection.rawValue) trait \(s.traitCollection.layoutDirection.rawValue) insets \(s.verticalScrollIndicatorInsets) auto \(s.automaticallyAdjustsScrollIndicatorInsets) | \(bars.map { "\(type(of: $0)) \($0.frame)" })")
             }
         }
@@ -245,18 +251,12 @@ extension DemoRun {
             await step("13s-" + name, wait: 0.1)
         }
         let collections = lists.filter { $0 is UICollectionView }
-        for s in collections { s.verticalScrollIndicatorInsets.right = 0; s.semanticContentAttribute = .forceRightToLeft }
-        await look("semantic")
-        for s in collections { s.showsVerticalScrollIndicator = false; s.layoutIfNeeded(); s.showsVerticalScrollIndicator = true }
-        await look("semantic-again")
-        for s in collections { s.semanticContentAttribute = .unspecified; s.automaticallyAdjustsScrollIndicatorInsets = false; s.verticalScrollIndicatorInsets.right = s.bounds.width - 14 }
-        await look("insets")
-        for s in collections {
-            s.verticalScrollIndicatorInsets.right = 0
-            for b in s.subviews where b.frame.width < 40 && b.frame.height > 60 { b.frame.origin.x = 2 }
-        }
-        tell("moved")
-        await step("13s-moved", wait: 0.1)
+        for s in collections { s.verticalScrollIndicatorInsets.right = 0; s.verticalScrollIndicatorInsets.left = s.bounds.width - 15 }
+        await look("left-inset")
+        for s in collections { s.verticalScrollIndicatorInsets.left = 0; s.semanticContentAttribute = .forceLeftToRight }
+        await look("semantic-ltr")
+        for s in collections { s.semanticContentAttribute = .forceRightToLeft }
+        await look("back")
         ListScrollBarSide.SideView.paused = false
     }
 

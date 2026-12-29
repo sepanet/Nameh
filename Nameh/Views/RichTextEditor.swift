@@ -693,6 +693,17 @@ final class RichTextController {
         }
     }
 
+    #if NAMEH_DEMO
+    func explain(_ t: NoteTemplate) -> String {
+        guard let tv = textView, tv.selectedRange.location > 0 else { return "-" }
+        let a = tv.textStorage.attributes(at: tv.selectedRange.location - 1, effectiveRange: nil)
+        let f = a[.font] as? UIFont ?? .systemFont(ofSize: 1)
+        let c = a[.foregroundColor] as? UIColor ?? .label
+        let p = a[.paragraphStyle] as? NSParagraphStyle ?? .default
+        return "\(t.builtIn?.rawValue ?? "-"): match \(matches(t, a)) size \(f.pointSize) family \(f.familyName) detected \(ComposeFont.detect(f)) wanted \(ComposeFont.detect((t.font ?? defaultFont).font(size: f.pointSize))) persian \(String(describing: persianFont)) traits \(f.fontDescriptor.symbolicTraits.rawValue) colour \(Self.sameColor(c, t.uiColor)) lines \(p.lineHeightMultiple) of \(t.lineSpacing ?? Double(lineSpacing)) now \(String(describing: currentTemplate))"
+    }
+    #endif
+
     /// The same colour, also after saving, which keeps only its value in light or in dark.
     private static func sameColor(_ a: UIColor, _ b: UIColor) -> Bool {
         if a == b { return true }
