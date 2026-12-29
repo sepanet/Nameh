@@ -222,6 +222,44 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
     }
 
+    /// Ways to bring a list's scroll bar to the left, one after the other.
+    @MainActor static func tryScrollBars() async {
+        var lists: [UIScrollView] = []
+        func walk(_ v: UIView) {
+            if let s = v as? UIScrollView, s.window != nil, s.bounds.height > 200, s.contentSize.height > s.bounds.height { lists.append(s) }
+            v.subviews.forEach(walk)
+        }
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).forEach(walk)
+        func tell(_ name: String) {
+            for s in lists {
+                let bars = s.subviews.filter { $0.frame.width < 40 && $0.frame.height > 60 || String(describing: type(of: $0)).contains("croll") }
+                print("DEMO bars \(name): \(String(describing: type(of: s)).prefix(40)) w \(Int(s.bounds.width)) semantic \(s.semanticContentAttribute.rawValue) runs \(s.effectiveUserInterfaceLayoutDirection.rawValue) trait \(s.traitCollection.layoutDirection.rawValue) insets \(s.verticalScrollIndicatorInsets) auto \(s.automaticallyAdjustsScrollIndicatorInsets) | \(bars.map { "\(type(of: $0)) \($0.frame)" })")
+            }
+        }
+        tell("0")
+        ListScrollBarSide.SideView.paused = true
+        func look(_ name: String) async {
+            for s in lists { s.setNeedsLayout(); s.contentOffset.y -= 3; s.layoutIfNeeded(); s.flashScrollIndicators() }
+            try? await Task.sleep(for: .seconds(0.4))
+            tell(name)
+            await step("13s-" + name, wait: 0.1)
+        }
+        let collections = lists.filter { $0 is UICollectionView }
+        for s in collections { s.verticalScrollIndicatorInsets.right = 0; s.semanticContentAttribute = .forceRightToLeft }
+        await look("semantic")
+        for s in collections { s.showsVerticalScrollIndicator = false; s.layoutIfNeeded(); s.showsVerticalScrollIndicator = true }
+        await look("semantic-again")
+        for s in collections { s.semanticContentAttribute = .unspecified; s.automaticallyAdjustsScrollIndicatorInsets = false; s.verticalScrollIndicatorInsets.right = s.bounds.width - 14 }
+        await look("insets")
+        for s in collections {
+            s.verticalScrollIndicatorInsets.right = 0
+            for b in s.subviews where b.frame.width < 40 && b.frame.height > 60 { b.frame.origin.x = 2 }
+        }
+        tell("moved")
+        await step("13s-moved", wait: 0.1)
+        ListScrollBarSide.SideView.paused = false
+    }
+
     /// Where the scroll bars of the lists stand (Mac).
     @MainActor static func printScrollBars(_ name: String) {
         func walk(_ v: UIView) {
@@ -679,13 +717,14 @@ extension DemoRun {
         await step("13c-mail-fa", wait: 4)
         printScrollBars("fa")
         // E-mails made 600 px wide: a letter and a newsletter with pictures use the room of the window.
-        for (name, row) in [("letter", 14), ("newsletter", 15)] {
+        for (name, row) in [("letter", 13), ("newsletter", 14)] {
             NotificationCenter.default.post(name: openRow, object: nil, userInfo: ["row": row])
             post(scrollList)
             try? await Task.sleep(for: .seconds(2))
             printScrollBars("fa " + name)
             await step("13c-mail-fa-" + name, wait: 0.2)
         }
+        await tryScrollBars()
         await walkWriting("13w")
         center.send(.goReports)
         await step("13d-reports-fa")

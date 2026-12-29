@@ -552,7 +552,14 @@ struct ListScrollBarSide: UIViewRepresentable {
             place()
         }
 
+        #if NAMEH_DEMO
+        static var paused = false
+        #endif
+
         func place() {
+            #if NAMEH_DEMO
+            if Self.paused { return }
+            #endif
             guard window != nil, bounds.width > 60 else { return }
             if list?.window == nil { list = find() }
             guard let list else { return }

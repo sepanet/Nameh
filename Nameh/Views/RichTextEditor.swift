@@ -246,7 +246,17 @@ final class RichTextController {
         updateParagraphState(tv, attrs)
     }
 
-    private func updateParagraphState(_ tv: UITextView, _ attrs: [NSAttributedString.Key: Any]) {
+    private func updateParagraphState(_ tv: UITextView, _ typing: [NSAttributedString.Key: Any]) {
+        var attrs = typing
+        // At a cursor in written text the text itself is asked: what would be typed next can still be the style before.
+        let whole = tv.textStorage.string as NSString
+        if tv.selectedRange.length == 0, whole.length > 0 {
+            let at = min(tv.selectedRange.location, whole.length)
+            let line = whole.paragraphRange(for: NSRange(location: at, length: 0))
+            if line.length > 1 || (line.length == 1 && whole.character(at: line.location) != 10) {
+                attrs = tv.textStorage.attributes(at: at > line.location ? at - 1 : at, effectiveRange: nil)
+            }
+        }
         let p = attrs[.paragraphStyle] as? NSParagraphStyle ?? .default
         var direction = p.baseWritingDirection
         if direction == .natural {
@@ -668,7 +678,8 @@ final class RichTextController {
         let traits = font.fontDescriptor.symbolicTraits
         guard abs(font.pointSize - (t.size.map { CGFloat($0) } ?? fontSize)) < 0.5,
               traits.contains(.traitBold) == t.bold, traits.contains(.traitItalic) == t.italic,
-              ComposeFont.detect(font) == ComposeFont.detect((t.font ?? defaultFont).font(size: font.pointSize)) else { return false }
+              [ComposeFont.detect((t.font ?? defaultFont).font(size: font.pointSize)), persianFont ?? .system]
+                .contains(ComposeFont.detect(font)) else { return false }
         let color = attrs[.foregroundColor] as? UIColor ?? .label
         guard Self.sameColor(color, t.uiColor) else { return false }
         let p = attrs[.paragraphStyle] as? NSParagraphStyle ?? .default
