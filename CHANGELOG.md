@@ -1,5 +1,13 @@
 # Changelog
 
+## 18.1
+- Notes, pasting: text from elsewhere arrives plain and in the note's own font, size and line spacing. Its colour is the default one, so it is readable in light and dark. Links stay links; a picture on its own can still be pasted. The same goes for text dragged into a note. Black or white text in older notes becomes the default colour when the note is opened; other colours stay.
+- Notes, templates (new): Normal text, Title, Heading, Quote and Important stand above the formatting bar. A tap gives the paragraph that look; hold a template (Mac: right-click) to change its font, size, colour, line spacing, direction and alignment. Own templates can be added there or in Settings › Notes. A changed template counts for what is written from then on. Templates are part of the backup and of iCloud.
+- Mac: left-to-right, right-to-left and the three alignments are buttons of their own in the formatting bar (notes, e-mails and signatures). Another click on an active one goes back to automatic.
+- Mac: in right-to-left languages the scroll bar of the mail list and of the mailboxes stands on the left, away from the pictures of the senders.
+- Mac and iPad: e-mails made for a narrow column use the width of the window: text up to about 1000 points, newsletters with pictures up to a quarter larger, both centred. "Original view" shows the sender's layout. The iPhone is unchanged.
+- Removed: the formatting of pasted text in notes, and the alignment menu in the Mac's formatting bar (the buttons replace it).
+
 ## 18.0
 - Mail: a double tap on Mail (Mac: a double click) goes through all inboxes, each account that is shown, and the new view Recent e-mails. It no longer opens the folders; the menu button does. The chosen view stays after the app was closed, and small beside the folder's name stands whose list it is.
 - Recent e-mails (new): everything from today and, from the last ten days, what is still unread, flagged or tagged. How many days and which conditions count is set in Settings › Mail list › Recent e-mails (also attachments, notes and which accounts).
