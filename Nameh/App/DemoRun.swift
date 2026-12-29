@@ -148,8 +148,8 @@ extension DemoRun {
             let font = a[.font] as? UIFont
             let p = a[.paragraphStyle] as? NSParagraphStyle
             let color = a[.foregroundColor] as? UIColor
-            return "\(font?.fontName ?? "-") \(font?.pointSize ?? 0), colour \(color == .label ? "default" : color?.hexString ?? "none"), "
-                + "back \((a[.backgroundColor] as? UIColor)?.hexString ?? "none"), lines \(p?.lineHeightMultiple ?? -1), "
+            return "\(font?.fontName ?? "-") \(font?.pointSize ?? 0), colour \(color == .label ? "default" : color.map { Color(uiColor: $0).hexString } ?? "none"), "
+                + "back \((a[.backgroundColor] as? UIColor).map { Color(uiColor: $0).hexString } ?? "none"), lines \(p?.lineHeightMultiple ?? -1), "
                 + "side \(p?.alignment.rawValue ?? -1), direction \(p?.baseWritingDirection.rawValue ?? -9)"
         }
         // As a browser puts it there: black letters on white, in another font.
