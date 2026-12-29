@@ -538,7 +538,7 @@ struct ListScrollBarSide: UIViewRepresentable {
         var atLeft = false
         private weak var list: UIScrollView?
         /// The room a scroll bar takes.
-        private static let room: CGFloat = 14
+        private static let room: CGFloat = 15
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -552,19 +552,25 @@ struct ListScrollBarSide: UIViewRepresentable {
             place()
         }
 
-        #if NAMEH_DEMO
-        static var paused = false
-        #endif
-
         func place() {
-            #if NAMEH_DEMO
-            if Self.paused { return }
-            #endif
             guard window != nil, bounds.width > 60 else { return }
             if list?.window == nil { list = find() }
             guard let list else { return }
-            let right = atLeft ? max(0, list.bounds.width - Self.room) : 0
-            if abs(list.verticalScrollIndicatorInsets.right - right) > 0.5 { list.verticalScrollIndicatorInsets.right = right }
+            // SwiftUI turns the whole list around for right to left (its zero is at the right), and the system then puts
+            // the bar at that zero. So it is asked where the bar would stand, and pushed across when it is not the left.
+            var (left, right) = (CGFloat(0), CGFloat(0))
+            if atLeft {
+                let turned = list.convert(CGPoint.zero, to: nil).x > list.convert(CGPoint(x: list.bounds.width, y: 0), to: nil).x
+                let startsAtZero = list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+                if startsAtZero == turned {
+                    let across = max(0, list.bounds.width - Self.room)
+                    if startsAtZero { left = across } else { right = across }
+                }
+            }
+            let now = list.verticalScrollIndicatorInsets
+            if abs(now.left - left) > 0.5 || abs(now.right - right) > 0.5 {
+                list.verticalScrollIndicatorInsets = UIEdgeInsets(top: now.top, left: left, bottom: now.bottom, right: right)
+            }
         }
 
         /// The list that covers the same place on the window.

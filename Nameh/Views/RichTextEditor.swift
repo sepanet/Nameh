@@ -676,10 +676,13 @@ final class RichTextController {
     private func matches(_ t: NoteTemplate, _ attrs: [NSAttributedString.Key: Any]) -> Bool {
         guard let font = attrs[.font] as? UIFont else { return false }
         let traits = font.fontDescriptor.symbolicTraits
-        guard abs(font.pointSize - (t.size.map { CGFloat($0) } ?? fontSize)) < 0.5,
-              traits.contains(.traitBold) == t.bold, traits.contains(.traitItalic) == t.italic,
-              [ComposeFont.detect((t.font ?? defaultFont).font(size: font.pointSize)), persianFont ?? .system]
-                .contains(ComposeFont.detect(font)) else { return false }
+        let family = ComposeFont.detect(font), wanted = ComposeFont.detect((t.font ?? defaultFont).font(size: font.pointSize))
+        // Persian letters stand in the font for Persian, which has no italics of its own.
+        let standIn = family != wanted && family == persianFont
+        guard family == wanted || standIn,
+              abs(font.pointSize - (t.size.map { CGFloat($0) } ?? fontSize)) < 0.5,
+              traits.contains(.traitBold) == t.bold,
+              standIn || traits.contains(.traitItalic) == t.italic else { return false }
         let color = attrs[.foregroundColor] as? UIColor ?? .label
         guard Self.sameColor(color, t.uiColor) else { return false }
         let p = attrs[.paragraphStyle] as? NSParagraphStyle ?? .default
@@ -692,17 +695,6 @@ final class RichTextController {
         case .left: return p.alignment == .left
         }
     }
-
-    #if NAMEH_DEMO
-    func explain(_ t: NoteTemplate) -> String {
-        guard let tv = textView, tv.selectedRange.location > 0 else { return "-" }
-        let a = tv.textStorage.attributes(at: tv.selectedRange.location - 1, effectiveRange: nil)
-        let f = a[.font] as? UIFont ?? .systemFont(ofSize: 1)
-        let c = a[.foregroundColor] as? UIColor ?? .label
-        let p = a[.paragraphStyle] as? NSParagraphStyle ?? .default
-        return "\(t.builtIn?.rawValue ?? "-"): match \(matches(t, a)) size \(f.pointSize) family \(f.familyName) detected \(ComposeFont.detect(f)) wanted \(ComposeFont.detect((t.font ?? defaultFont).font(size: f.pointSize))) persian \(String(describing: persianFont)) traits \(f.fontDescriptor.symbolicTraits.rawValue) colour \(Self.sameColor(c, t.uiColor)) lines \(p.lineHeightMultiple) of \(t.lineSpacing ?? Double(lineSpacing)) now \(String(describing: currentTemplate))"
-    }
-    #endif
 
     /// The same colour, also after saving, which keeps only its value in light or in dark.
     private static func sameColor(_ a: UIColor, _ b: UIColor) -> Bool {

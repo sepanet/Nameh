@@ -193,7 +193,6 @@ extension DemoRun {
             tv.selectedRange = NSRange(location: quoteAt, length: 0)
             editor.updateState()
             print("DEMO loaded again quote: \(look(quoteAt)), shown as chosen: \(editor.currentTemplate == templates.first { $0.builtIn == .quote }?.id)")
-            print("DEMO why: \(templates.map { editor.explain($0) })")
             print("DEMO loaded again text: \(look((persian as NSString).length + 3))")
         }
         // Old notes: black text on white that was saved with its colours.
@@ -223,50 +222,15 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
     }
 
-    /// Ways to bring a list's scroll bar to the left, one after the other.
-    @MainActor static func tryScrollBars() async {
-        var lists: [UIScrollView] = []
-        func walk(_ v: UIView) {
-            if let s = v as? UIScrollView, s.window != nil, s.bounds.height > 200, s.contentSize.height > s.bounds.height { lists.append(s) }
-            v.subviews.forEach(walk)
-        }
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).forEach(walk)
-        func tell(_ name: String) {
-            for s in lists {
-                let bars = s.subviews.filter { $0.frame.width < 40 && $0.frame.height > 60 || String(describing: type(of: $0)).contains("croll") }
-                let ends = [CGPoint.zero, CGPoint(x: s.bounds.width, y: 0)].map { Int(s.convert($0, to: nil).x) }
-                var up: UIView? = s
-                var flips: [String] = []
-                while let v = up { if !CATransform3DIsIdentity(v.transform3D) { flips.append("\(String(describing: type(of: v)).prefix(30)) \(v.transform)") }; up = v.superview }
-                print("DEMO ends \(name): list from \(ends), bars \(bars.map { $0.convert($0.bounds, to: nil) }), turned: \(flips), inside bar \(bars.first?.subviews.map { "\(type(of: $0)) \($0.frame)" } ?? [])")
-                print("DEMO bars \(name): \(String(describing: type(of: s)).prefix(40)) w \(Int(s.bounds.width)) semantic \(s.semanticContentAttribute.rawValue) runs \(s.effectiveUserInterfaceLayoutDirection.rawValue) trait \(s.traitCollection.layoutDirection.rawValue) insets \(s.verticalScrollIndicatorInsets) auto \(s.automaticallyAdjustsScrollIndicatorInsets) | \(bars.map { "\(type(of: $0)) \($0.frame)" })")
-            }
-        }
-        tell("0")
-        ListScrollBarSide.SideView.paused = true
-        func look(_ name: String) async {
-            for s in lists { s.setNeedsLayout(); s.contentOffset.y -= 3; s.layoutIfNeeded(); s.flashScrollIndicators() }
-            try? await Task.sleep(for: .seconds(0.4))
-            tell(name)
-            await step("13s-" + name, wait: 0.1)
-        }
-        let collections = lists.filter { $0 is UICollectionView }
-        for s in collections { s.verticalScrollIndicatorInsets.right = 0; s.verticalScrollIndicatorInsets.left = s.bounds.width - 15 }
-        await look("left-inset")
-        for s in collections { s.verticalScrollIndicatorInsets.left = 0; s.semanticContentAttribute = .forceLeftToRight }
-        await look("semantic-ltr")
-        for s in collections { s.semanticContentAttribute = .forceRightToLeft }
-        await look("back")
-        ListScrollBarSide.SideView.paused = false
-    }
-
     /// Where the scroll bars of the lists stand (Mac).
     @MainActor static func printScrollBars(_ name: String) {
         func walk(_ v: UIView) {
             if let list = v as? UICollectionView, list.window != nil, list.contentSize.height > list.bounds.height {
                 list.flashScrollIndicators()
-                let bars = list.subviews.filter { String(describing: type(of: $0)).contains("ScrollIndicator") && $0.frame.height > $0.frame.width }
-                print("DEMO scroll bar \(name): list \(Int(list.bounds.width)) wide, bar at \(bars.map { "\(Int($0.frame.minX))–\(Int($0.frame.maxX))" })")
+                let place = list.convert(list.bounds, to: nil)
+                let bars = list.subviews.filter { String(describing: type(of: $0)).contains("Scroller") || String(describing: type(of: $0)).contains("ScrollIndicator") }
+                    .map { Int($0.convert($0.bounds, to: nil).minX - place.minX) }
+                print("DEMO scroll bar \(name): list \(Int(place.width)) wide, bar \(bars) from its left")
             }
             v.subviews.forEach(walk)
         }
@@ -724,7 +688,6 @@ extension DemoRun {
             printScrollBars("fa " + name)
             await step("13c-mail-fa-" + name, wait: 0.2)
         }
-        await tryScrollBars()
         await walkWriting("13w")
         center.send(.goReports)
         await step("13d-reports-fa")
