@@ -511,6 +511,8 @@ struct SettingsData: Codable, Equatable {
     /// Line height as a multiple of the font's (1 = tight).
     var noteLineSpacing: Double = 1.2
     var noteDirection: NoteDirection = .automatic
+    /// Notes: the ready-made looks above the formatting bar, in the user's order.
+    var noteTemplates: [NoteTemplate] = NoteTemplate.defaults
     /// Contacts: sources that are not shown ("device", "mail", "dav.<account id>"); shown in Contacts and in suggestions.
     var hiddenContactSources: [String] = []
     /// The Contacts module (15.0) was put into the side rail once.
@@ -670,6 +672,7 @@ extension SettingsData {
         d.noteFontSize = c.value(.noteFontSize) ?? d.noteFontSize
         d.noteLineSpacing = c.value(.noteLineSpacing) ?? d.noteLineSpacing
         d.noteDirection = c.value(.noteDirection) ?? d.noteDirection
+        d.noteTemplates = c.value(.noteTemplates) ?? d.noteTemplates
         d.noteLockSalt = c.value(.noteLockSalt) ?? d.noteLockSalt
         d.noteLockCheck = c.value(.noteLockCheck) ?? d.noteLockCheck
         d.noteLockBiometrics = c.value(.noteLockBiometrics) ?? d.noteLockBiometrics

@@ -53,6 +53,8 @@ enum DemoRun {
     /// Opens the e-mail in userInfo["row"] (counted from the top of the list) or with userInfo["uid"]; without either
     /// the open e-mail closes.
     static let openRow = Notification.Name("nameh.demo.openRow")
+    /// Opens the sheet that changes the template in the notification's object; without one it closes.
+    static let editTemplate = Notification.Name("nameh.demo.editTemplate")
     /// Opens the note in userInfo["row"] of the notes list, as a tap on it does.
     static let openNote = Notification.Name("nameh.demo.openNote")
     /// When the page of an open e-mail last reported its height (it is on screen then).
@@ -119,6 +121,118 @@ extension DemoRun {
             print("DEMO notes round \(round + 1): \(shown > 1 ? "opened" : "DID NOT OPEN"), back: \(navigationDepth() == 1 ? "ok" : "STILL OPEN")")
         }
         await step(prefix + "c-notes-after", wait: 0.5)
+    }
+
+    /// Writes in a note: pastes text that brings a look of its own, uses the templates, and prints what became of it.
+    @MainActor static func walkWriting(_ prefix: String) async {
+        let settings = SettingsStore.shared
+        CommandCenter.shared.send(.goNotes)
+        try? await Task.sleep(for: .seconds(1.5))
+        NotificationCenter.default.post(name: openNote, object: nil, userInfo: ["row": 0])
+        try? await Task.sleep(for: .seconds(2))
+        func find(_ view: UIView) -> NoteTextView? {
+            if let v = view as? NoteTextView { return v }
+            for sub in view.subviews { if let v = find(sub) { return v } }
+            return nil
+        }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let tv = windows.lazy.compactMap(find).first, let editor = tv.controller else { print("DEMO writing: NO NOTE OPEN"); return }
+        tv.becomeFirstResponder()
+        let old = tv.attributedText
+        tv.attributedText = NSAttributedString(string: "")
+        editor.changed()
+        func look(_ at: Int, _ s: NSAttributedString? = nil) -> String {
+            let text = s ?? tv.attributedText ?? NSAttributedString()
+            guard at < text.length else { return "nothing at \(at)" }
+            let a = text.attributes(at: at, effectiveRange: nil)
+            let font = a[.font] as? UIFont
+            let p = a[.paragraphStyle] as? NSParagraphStyle
+            let color = a[.foregroundColor] as? UIColor
+            return "\(font?.fontName ?? "-") \(font?.pointSize ?? 0), colour \(color == .label ? "default" : color?.hexString ?? "none"), "
+                + "back \((a[.backgroundColor] as? UIColor)?.hexString ?? "none"), lines \(p?.lineHeightMultiple ?? -1), "
+                + "side \(p?.alignment.rawValue ?? -1), direction \(p?.baseWritingDirection.rawValue ?? -9)"
+        }
+        // As a browser puts it there: black letters on white, in another font.
+        let persian = "یادداشت جلسه", latin = "A second line in English, see https://example.com"
+        let body = "متن این بند از یک صفحهٔ وب آمده است و رنگ و قلم آن صفحه را با خود داشت."
+        let source = NSAttributedString(string: [persian, body, latin].joined(separator: "\n"),
+                                        attributes: [.font: UIFont(name: "Courier", size: 9) ?? .systemFont(ofSize: 9),
+                                                     .foregroundColor: UIColor.black, .backgroundColor: UIColor.white])
+        let rtf = try? source.data(from: NSRange(location: 0, length: source.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        UIPasteboard.general.items = [["public.rtf": rtf ?? Data(), "public.utf8-plain-text": source.string]]
+        tv.paste(nil)
+        try? await Task.sleep(for: .seconds(1))
+        print("DEMO paste, \(tv.attributedText.length) of \(source.length) letters")
+        print("DEMO paste first: \(look(2))")
+        print("DEMO paste last: \(look(tv.attributedText.length - 45))")
+        // The templates on two paragraphs, then Return and a word after the title.
+        let templates = settings.data.noteTemplates
+        tv.selectedRange = NSRange(location: 2, length: 0)
+        if let title = templates.first(where: { $0.builtIn == .title }) { editor.apply(title) }
+        print("DEMO template title: \(look(2)), shown as chosen: \(editor.currentTemplate == templates.first { $0.builtIn == .title }?.id)")
+        tv.undoManager?.undo()
+        print("DEMO template after undo: \(look(2))")
+        tv.undoManager?.redo()
+        print("DEMO template after redo: \(look(2))")
+        tv.selectedRange = NSRange(location: (persian as NSString).length, length: 0)
+        editor.updateState()
+        if let delegate = tv.delegate, delegate.textView?(tv, shouldChangeTextIn: tv.selectedRange, replacementText: "\n") == true {
+            tv.insertText("\n")
+        }
+        tv.insertText("سطر تازه")
+        print("DEMO after the title: \(look((persian as NSString).length + 3))")
+        tv.selectedRange = NSRange(location: (tv.text as NSString).range(of: body).location + 3, length: 0)
+        if let quote = templates.first(where: { $0.builtIn == .quote }) { editor.apply(quote) }
+        let quoteAt = tv.selectedRange.location
+        print("DEMO template quote: \(look(quoteAt))")
+        // Saved and read again: line spacing, colour and size have to survive.
+        if let data = editor.rtfd, let back = RichTextController.attributed(fromRTFD: data) {
+            print("DEMO read from file quote: \(look(quoteAt, back))")
+            print("DEMO read from file text: \(look((persian as NSString).length + 3, back))")
+            editor.setAttributed(back)
+            tv.selectedRange = NSRange(location: quoteAt, length: 0)
+            editor.updateState()
+            print("DEMO loaded again quote: \(look(quoteAt)), shown as chosen: \(editor.currentTemplate == templates.first { $0.builtIn == .quote }?.id)")
+            print("DEMO loaded again text: \(look((persian as NSString).length + 3))")
+        }
+        // Old notes: black text on white that was saved with its colours.
+        let ink = NSMutableAttributedString(attributedString: tv.attributedText)
+        ink.append(NSAttributedString(string: "\nOld black text", attributes: [.font: UIFont.systemFont(ofSize: 17), .foregroundColor: UIColor(white: 0.2, alpha: 1), .backgroundColor: UIColor.white]))
+        editor.setAttributed(ink)
+        print("DEMO old black text: \(look(ink.length - 3))")
+        tv.selectedRange = NSRange(location: quoteAt, length: 0)
+        editor.updateState()
+        // The separate buttons for direction and side.
+        editor.pressDirection(.leftToRight)
+        print("DEMO left to right: \(look(quoteAt))")
+        editor.pressDirection(.leftToRight)
+        print("DEMO automatic again: \(look(quoteAt))")
+        editor.pressAlignment(.center)
+        await step(prefix + "a-writing", wait: 1.5)
+        windows.forEach { $0.overrideUserInterfaceStyle = .dark }
+        await step(prefix + "b-writing-dark", wait: 1.5)
+        windows.forEach { $0.overrideUserInterfaceStyle = .unspecified }
+        NotificationCenter.default.post(name: editTemplate, object: templates.first { $0.builtIn == .quote })
+        await step(prefix + "c-template", wait: 2)
+        NotificationCenter.default.post(name: editTemplate, object: nil)
+        try? await Task.sleep(for: .seconds(1.5))
+        if let old { editor.setAttributed(old) }
+        editor.markLoaded()
+        goBack()
+        try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// Where the scroll bars of the lists stand (Mac).
+    @MainActor static func printScrollBars(_ name: String) {
+        func walk(_ v: UIView) {
+            if let list = v as? UICollectionView, list.window != nil, list.contentSize.height > list.bounds.height {
+                list.flashScrollIndicators()
+                let bars = list.subviews.filter { String(describing: type(of: $0)).contains("ScrollIndicator") && $0.frame.height > $0.frame.width }
+                print("DEMO scroll bar \(name): list \(Int(list.bounds.width)) wide, bar at \(bars.map { "\(Int($0.frame.minX))–\(Int($0.frame.maxX))" })")
+            }
+            v.subviews.forEach(walk)
+        }
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).forEach(walk)
     }
 
     /// The list of all inboxes, of one account and "Recent e-mails" in turn, as a double tap on Mail shows them;
@@ -396,6 +510,27 @@ extension DemoRun {
     }
 
     static func html(_ i: Int) -> String {
+        if i == 14 { return letter }
+        if i == 15 { return newsletter }
+        return plainHTML(i)
+    }
+
+    /// A letter in a column of 600 px at the left, as many services send them.
+    static let letter = "<html><body><div style=\"max-width:600px;padding:24px\"><h2>Office move</h2>"
+        + String(repeating: "<p>The boxes arrive on Monday morning. Please label everything that goes to the second floor, and keep the way to the lift free until noon.</p>", count: 5)
+        + "<p><a href=\"https://example.com\" style=\"display:inline-block;border:1px solid #99a;padding:10px 16px\">Open the plan</a></p></div></body></html>"
+
+    /// A newsletter with pictures in a table of 600 px.
+    static let newsletter: String = {
+        func box(_ w: Int, _ h: Int, _ color: UIColor) -> String {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: w, height: h)).pngData { c in color.setFill(); c.fill(CGRect(x: 0, y: 0, width: w, height: h)) }
+            return "<img width=\"\(w)\" height=\"\(h)\" src=\"data:image/png;base64,\(image.base64EncodedString())\">"
+        }
+        let cells = [UIColor.systemOrange, .systemGreen, .systemPurple].map { "<td width=\"200\">\(box(180, 120, $0))<br>An evening of music</td>" }.joined()
+        return "<html><body><table width=\"600\" align=\"left\"><tr><td colspan=\"3\">\(box(600, 140, .systemPink))</td></tr><tr><td colspan=\"3\"><h2>Shows near you</h2></td></tr><tr>\(cells)</tr><tr>\(cells)</tr></table></body></html>"
+    }()
+
+    static func plainHTML(_ i: Int) -> String {
         "<html><body><h2>\(subjects[i])</h2>"
             + text(i).components(separatedBy: "\n\n").map { "<p>\($0.replacingOccurrences(of: "\n", with: "<br>"))</p>" }.joined()
             + "</body></html>"
@@ -542,6 +677,16 @@ extension DemoRun {
         try? await Task.sleep(for: .seconds(1))
         post(selectFirst)
         await step("13c-mail-fa", wait: 4)
+        printScrollBars("fa")
+        // E-mails made 600 px wide: a letter and a newsletter with pictures use the room of the window.
+        for (name, row) in [("letter", 14), ("newsletter", 15)] {
+            NotificationCenter.default.post(name: openRow, object: nil, userInfo: ["row": row])
+            post(scrollList)
+            try? await Task.sleep(for: .seconds(2))
+            printScrollBars("fa " + name)
+            await step("13c-mail-fa-" + name, wait: 0.2)
+        }
+        await walkWriting("13w")
         center.send(.goReports)
         await step("13d-reports-fa")
         settings.data.macBandColor = .graphite
@@ -686,6 +831,7 @@ extension DemoRun {
         await DemoSamples.show()
         await walkReportEntry("p00r")
         await walkNotes("p00n-")
+        await walkWriting("p00w-")
         CommandCenter.shared.send(.goMail)
         try? await Task.sleep(for: .seconds(1))
         let onboarding = Onboarding.shared
@@ -925,7 +1071,7 @@ struct DemoMailProvider: MailProvider {
                                attachments: fixed?.name == "inline-picture" ? await DemoSamples.pictureFiles : [])
         }
         let i = max(0, (Int(remoteID) ?? 1) - 1) % DemoRun.subjects.count
-        var body = MessageBody(plain: DemoRun.text(i), html: i % 2 == 0 ? DemoRun.html(i) : nil,
+        var body = MessageBody(plain: DemoRun.text(i), html: i % 2 == 0 || i == 15 ? DemoRun.html(i) : nil,
                                attachments: i % 3 == 0 ? [MailAttachment(filename: "plan.txt", mimeType: "text/plain",
                                                                           data: Data("The plan".utf8))] : [])
         // Odd e-mails bring no headers with the text: they come on their own, as with Outlook.

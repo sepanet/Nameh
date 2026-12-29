@@ -226,7 +226,7 @@ struct MessageDetailView: View {
             .padding(.horizontal, Platform.isMac ? 32 : 6)
             .padding(.vertical, 12)
             // On a Mac the e-mail grows with the window.
-            .frame(maxWidth: Platform.isMac ? .infinity : 860)
+            .frame(maxWidth: Platform.isMac ? .infinity : UIDevice.current.userInterfaceIdiom == .pad ? 1060 : 860)
             .frame(maxWidth: .infinity)
             // E-mails are laid out left to right whatever the language of the app (texts in Persian or Arabic
             // still run right to left inside their own lines).

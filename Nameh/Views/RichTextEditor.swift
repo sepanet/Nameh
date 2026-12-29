@@ -114,6 +114,13 @@ final class RichTextController {
     var isStrike = false
     var currentFont: ComposeFont = .system
     var currentSize: CGFloat = baseSize
+    /// The direction the paragraph at the cursor runs in, and the side it sits on (natural: nothing to tell it by).
+    var currentDirection: NSWritingDirection = .natural
+    var currentAlignment: NSTextAlignment = .natural
+    /// The side was chosen, it does not just follow the direction.
+    private(set) var alignmentChosen = false
+    /// Notes: the template the paragraph at the cursor looks like.
+    var currentTemplate: UUID?
 
     var plainText: String {
         (textView?.text ?? "").replacingOccurrences(of: "\u{FFFC}", with: "")
@@ -236,6 +243,26 @@ final class RichTextController {
         isStrike = (attrs[.strikethroughStyle] as? Int ?? 0) != 0
         currentFont = ComposeFont.detect(font)
         currentSize = font.pointSize
+        updateParagraphState(tv, attrs)
+    }
+
+    private func updateParagraphState(_ tv: UITextView, _ attrs: [NSAttributedString.Key: Any]) {
+        let p = attrs[.paragraphStyle] as? NSParagraphStyle ?? .default
+        var direction = p.baseWritingDirection
+        if direction == .natural {
+            let ns = tv.textStorage.string as NSString
+            let range = ns.paragraphRange(for: NSRange(location: min(tv.selectedRange.location, ns.length), length: 0))
+            direction = Self.writingDirection(of: ns.substring(with: NSRange(location: range.location, length: min(range.length, 400)))) ?? .natural
+        }
+        let chosen = p.alignment != .natural && p.alignment != .justified
+        let side: NSTextAlignment = chosen ? p.alignment
+            : direction == .rightToLeft ? .right : direction == .leftToRight ? .left : .natural
+        if currentDirection != direction { currentDirection = direction }
+        if currentAlignment != side { currentAlignment = side }
+        if alignmentChosen != chosen { alignmentChosen = chosen }
+        guard noteRules else { return }
+        let found = SettingsStore.shared.data.noteTemplates.first { matches($0, attrs) }?.id
+        if currentTemplate != found { currentTemplate = found }
     }
 
     // MARK: Formatting
@@ -339,22 +366,40 @@ final class RichTextController {
         if range.length > 0 {
             s.enumerateAttribute(.paragraphStyle, in: range) { v, sub, _ in
                 let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-                p.baseWritingDirection = direction
-                // An explicit side: saved text keeps its alignment but forgets its direction.
-                p.alignment = direction == .rightToLeft ? .right : .left
+                self.turn(p, to: direction)
                 s.addAttribute(.paragraphStyle, value: p, range: sub)
             }
         }
+        if noteRules, range.length > 0 { fixParagraphs(s, in: range, loading: false) }
         let sel = tv.selectedRange
         tv.attributedText = s
         tv.selectedRange = sel
         var t = tv.typingAttributes
         let p = ((t[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
-        p.baseWritingDirection = direction
-        p.alignment = direction == .rightToLeft ? .right : .left
+        turn(p, to: direction)
         t[.paragraphStyle] = p
         tv.typingAttributes = t
         changed()
+    }
+
+    private func turn(_ p: NSMutableParagraphStyle, to direction: NSWritingDirection) {
+        p.baseWritingDirection = direction
+        // An explicit side: saved text keeps its alignment but forgets its direction. Centred text stays centred.
+        if p.alignment != .center {
+            p.alignment = direction == .rightToLeft ? .right : direction == .leftToRight ? .left : .natural
+        }
+    }
+
+    /// The direction buttons: a second press on the one that is on goes back to automatic.
+    func pressDirection(_ direction: NSWritingDirection) {
+        let side: NSTextAlignment = direction == .rightToLeft ? .right : .left
+        let on = currentDirection == direction && alignmentChosen && (currentAlignment == side || currentAlignment == .center)
+        setDirection(on ? .natural : direction)
+    }
+
+    /// The alignment buttons, the same way.
+    func pressAlignment(_ alignment: NSTextAlignment) {
+        setAlignment(alignmentChosen && currentAlignment == alignment ? .natural : alignment)
     }
 
     /// Loads formatted text (a saved note).
@@ -384,8 +429,30 @@ final class RichTextController {
         s.enumerateAttribute(.font, in: full) { v, r, _ in
             if let f = v as? UIFont { s.addAttribute(.font, value: ComposeFont.withPersian(f, self.persianFont), range: r) }
         }
+        freeColors(s, in: full)
         fixParagraphs(s, in: full, loading: true)
         detectLinks(s, in: full)
+    }
+
+    /// Notes: black or white text that was pasted with its colour vanishes when the system changes between light and
+    /// dark. It gets the default colour, which changes with them; so does what stood on a white or black background.
+    /// Real colours stay.
+    private func freeColors(_ s: NSMutableAttributedString, in range: NSRange) {
+        s.enumerateAttribute(.foregroundColor, in: range) { v, r, _ in
+            guard let c = v as? UIColor else { s.addAttribute(.foregroundColor, value: UIColor.label, range: r); return }
+            if c != .label, Self.isPaperOrInk(c) { s.addAttribute(.foregroundColor, value: UIColor.label, range: r) }
+        }
+        s.enumerateAttribute(.backgroundColor, in: range) { v, r, _ in
+            if let c = v as? UIColor, Self.isPaperOrInk(c) { s.removeAttribute(.backgroundColor, range: r) }
+        }
+    }
+
+    /// Black, white, or so close to them that it only reads on one kind of page (#333333 on a dark one).
+    static func isPaperOrInk(_ color: UIColor) -> Bool {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard color.getRed(&r, green: &g, blue: &b, alpha: &a), a > 0.9 else { return false }
+        let (low, high) = (min(r, g, b), max(r, g, b))
+        return high - low < 0.06 && (high <= 0.22 || low >= 0.9)
     }
 
     /// Notes: the style the editor writes in.
@@ -458,7 +525,10 @@ final class RichTextController {
                 let found = Self.writingDirection(of: ns.substring(with: range))
                 s.enumerateAttribute(.paragraphStyle, in: range) { v, sub, _ in
                     let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? self.baseParagraph()
-                    p.lineHeightMultiple = self.lineSpacing > 0 ? self.lineSpacing : 0
+                    // A paragraph with a spacing of its own (from a template) keeps it.
+                    if p.lineHeightMultiple == 0 || abs(p.lineHeightMultiple - CGFloat(old.lineSpacing)) < 0.03 {
+                        p.lineHeightMultiple = self.lineSpacing > 0 ? self.lineSpacing : 0
+                    }
                     if style.direction != old.direction, p.alignment != .center, p.alignment != .justified {
                         switch style.direction {
                         case .rightToLeft: p.alignment = .right; p.baseWritingDirection = .rightToLeft
@@ -492,7 +562,7 @@ final class RichTextController {
             let line = Self.isDrawnLine(text)
             s.enumerateAttribute(.paragraphStyle, in: paragraph) { v, sub, _ in
                 let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? self.baseParagraph()
-                if self.lineSpacing > 0 { p.lineHeightMultiple = self.lineSpacing }
+                if self.lineSpacing > 0, p.lineHeightMultiple == 0 { p.lineHeightMultiple = self.lineSpacing }
                 switch p.alignment {
                 case .right:
                     if loading, hasRTL || self.direction == .rightToLeft { p.baseWritingDirection = .rightToLeft }
@@ -516,6 +586,178 @@ final class RichTextController {
             }
             location = NSMaxRange(paragraph)
         }
+    }
+
+    // MARK: Templates (notes)
+
+    private func characters(_ t: NoteTemplate) -> [NSAttributedString.Key: Any] {
+        let font = makeFont(t.font ?? defaultFont, size: t.size.map { CGFloat($0) } ?? fontSize, traits: t.traits)
+        return [.font: font, .foregroundColor: t.uiColor]
+    }
+
+    /// The paragraph of a template for `text`, whose letters decide what the template leaves open.
+    private func paragraph(_ t: NoteTemplate, for text: String) -> NSMutableParagraphStyle {
+        let p = baseParagraph()
+        if let spacing = t.lineSpacing { p.lineHeightMultiple = CGFloat(spacing) }
+        switch t.direction {
+        case .rightToLeft: turn(p, to: .rightToLeft)
+        case .leftToRight: turn(p, to: .leftToRight)
+        case .automatic: if p.baseWritingDirection == .natural, let found = Self.writingDirection(of: text) { p.baseWritingDirection = found }
+        }
+        switch t.alignment {
+        case .automatic: break
+        case .right: p.alignment = .right
+        case .center: p.alignment = .center
+        case .left: p.alignment = .left
+        }
+        return p
+    }
+
+    /// Gives the selected paragraphs (or the one at the cursor) the look of `t`, and what is typed next.
+    func apply(_ t: NoteTemplate) {
+        guard let tv = textView else { return }
+        let storage = tv.textStorage
+        let ns = storage.string as NSString
+        let sel = tv.selectedRange
+        let range = ns.paragraphRange(for: NSRange(location: min(sel.location, ns.length), length: min(sel.length, ns.length - min(sel.location, ns.length))))
+        let look = characters(t)
+        if range.length > 0 {
+            let before = storage.attributedSubstring(from: range)
+            storage.beginEditing()
+            var location = range.location
+            while location < NSMaxRange(range) {
+                let one = ns.paragraphRange(for: NSRange(location: location, length: 0))
+                let text = ns.substring(with: one)
+                if !Self.isDrawnLine(text) {
+                    for key in [NSAttributedString.Key.backgroundColor, .underlineStyle, .strikethroughStyle] { storage.removeAttribute(key, range: one) }
+                    storage.addAttributes(look, range: one)
+                    storage.addAttribute(.paragraphStyle, value: paragraph(t, for: text), range: one)
+                }
+                location = NSMaxRange(one)
+            }
+            storage.endEditing()
+            registerUndo(of: before, at: range)
+        }
+        tv.selectedRange = sel
+        var typing = look
+        typing[.paragraphStyle] = paragraph(t, for: ns.substring(with: range))
+        tv.typingAttributes = typing
+        tv.invalidateIntrinsicContentSize()
+        changed()
+    }
+
+    /// ⌘Z after a template: the look from before, as long as the text is still the same.
+    private func registerUndo(of before: NSAttributedString, at range: NSRange) {
+        textView?.undoManager?.registerUndo(withTarget: self) { controller in
+            MainActor.assumeIsolated {
+                guard let tv = controller.textView, NSMaxRange(range) <= tv.textStorage.length,
+                      (tv.textStorage.string as NSString).substring(with: range) == before.string else { return }
+                let now = tv.textStorage.attributedSubstring(from: range)
+                let sel = tv.selectedRange
+                tv.textStorage.replaceCharacters(in: range, with: before)
+                tv.selectedRange = sel
+                controller.registerUndo(of: now, at: range)
+                tv.invalidateIntrinsicContentSize()
+                controller.changed()
+            }
+        }
+    }
+
+    private func matches(_ t: NoteTemplate, _ attrs: [NSAttributedString.Key: Any]) -> Bool {
+        guard let font = attrs[.font] as? UIFont else { return false }
+        let traits = font.fontDescriptor.symbolicTraits
+        guard abs(font.pointSize - (t.size.map { CGFloat($0) } ?? fontSize)) < 0.5,
+              traits.contains(.traitBold) == t.bold, traits.contains(.traitItalic) == t.italic,
+              ComposeFont.detect(font) == ComposeFont.detect((t.font ?? defaultFont).font(size: font.pointSize)) else { return false }
+        let color = attrs[.foregroundColor] as? UIColor ?? .label
+        guard Self.sameColor(color, t.uiColor) else { return false }
+        let p = attrs[.paragraphStyle] as? NSParagraphStyle ?? .default
+        let spacing = t.lineSpacing.map { CGFloat($0) } ?? lineSpacing
+        if spacing > 0, p.lineHeightMultiple > 0, abs(p.lineHeightMultiple - spacing) > 0.03 { return false }
+        switch t.alignment {
+        case .automatic: return true
+        case .right: return p.alignment == .right
+        case .center: return p.alignment == .center
+        case .left: return p.alignment == .left
+        }
+    }
+
+    /// The same colour, also after saving, which keeps only its value in light or in dark.
+    private static func sameColor(_ a: UIColor, _ b: UIColor) -> Bool {
+        if a == b { return true }
+        if b == .label { return isPaperOrInk(a) }
+        func parts(_ c: UIColor) -> [CGFloat] {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            c.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return [r, g, b]
+        }
+        return [UIUserInterfaceStyle.light, .dark].contains { style in
+            let trait = UITraitCollection(userInterfaceStyle: style)
+            return zip(parts(a.resolvedColor(with: trait)), parts(b.resolvedColor(with: trait))).allSatisfy { abs($0 - $1) < 0.03 }
+        }
+    }
+
+    /// Return at the end of a title or heading: the next paragraph is normal text, as in Word.
+    func endsHeading(at range: NSRange) -> Bool {
+        guard noteRules, range.length == 0, let tv = textView,
+              let t = SettingsStore.shared.data.noteTemplates.first(where: { $0.id == currentTemplate }),
+              let size = t.size, CGFloat(size) > fontSize + 1 else { return false }
+        let ns = tv.textStorage.string as NSString
+        let atEnd = range.location == ns.length || ns.character(at: range.location) == 10
+        return atEnd && range.location > 0 && ns.character(at: range.location - 1) != 10
+    }
+
+    /// What is typed next is normal text, in the direction of the paragraph before it.
+    func continueInNormalText() {
+        guard let tv = textView else { return }
+        let before = (tv.typingAttributes[.paragraphStyle] as? NSParagraphStyle)?.baseWritingDirection ?? .natural
+        var typing = baseAttributes
+        let p = baseParagraph()
+        if p.baseWritingDirection == .natural { p.baseWritingDirection = before }
+        typing[.paragraphStyle] = p
+        tv.typingAttributes = typing
+        updateState()
+    }
+
+    // MARK: Pasting (notes)
+
+    /// Text from the clipboard without anything of its source: line ends of other systems and picture marks go too.
+    nonisolated static func cleanPaste(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+            .replacingOccurrences(of: "\u{FFFC}", with: "").replacingOccurrences(of: "\u{0}", with: "")
+    }
+
+    /// Writes `raw` in the note's default style. A few words pasted into a line that already has text look like that line.
+    func pastePlain(_ raw: String) {
+        guard let tv = textView else { return }
+        let text = Self.cleanPaste(raw)
+        guard !text.isEmpty else { return }
+        let ns = tv.textStorage.string as NSString
+        let sel = tv.selectedRange
+        let around = ns.paragraphRange(for: sel)
+        let rest = ns.substring(with: NSRange(location: around.location, length: sel.location - around.location))
+            + ns.substring(with: NSRange(location: NSMaxRange(sel), length: NSMaxRange(around) - NSMaxRange(sel)))
+        var attrs = baseAttributes
+        if !text.contains("\n"), !rest.trimmed.isEmpty {
+            attrs = tv.typingAttributes
+            for key in [NSAttributedString.Key.link, .backgroundColor, .attachment] { attrs[key] = nil }
+        }
+        tv.typingAttributes = attrs
+        // Through the text view itself, so ⌘Z takes it back.
+        tv.insertText(text)
+        let storage = tv.textStorage
+        let written = NSRange(location: sel.location, length: (text as NSString).length)
+        guard NSMaxRange(written) <= storage.length, (storage.string as NSString).substring(with: written) == text else { return }
+        storage.beginEditing()
+        storage.setAttributes(attrs, range: written)
+        let paragraphs = (storage.string as NSString).paragraphRange(for: written)
+        fixParagraphs(storage, in: paragraphs, loading: false)
+        detectLinks(storage, in: paragraphs)
+        storage.endEditing()
+        noteEdited()
+        tv.invalidateIntrinsicContentSize()
+        changed()
     }
 
     /// Notes: after each edit, the paragraph at the cursor gets its direction and its links.
@@ -869,6 +1111,7 @@ struct RichTextEditor: UIViewRepresentable {
             tap.delegate = context.coordinator
             tv.addGestureRecognizer(tap)
         }
+        (tv as? NoteTextView)?.controller = controller
         controller.textView = tv
         if let initialAttributed, initialAttributed.length > 0 {
             controller.setAttributed(initialAttributed)
@@ -933,8 +1176,24 @@ struct RichTextEditor: UIViewRepresentable {
             }
         }
 
+        /// Notes: text dragged in from somewhere else comes without its look, like pasted text. Moving text inside the
+        /// note keeps it, and pictures are left to the system.
+        private func droppedText(_ drop: UITextDropRequest) -> NSItemProvider? {
+            guard !drop.isSameView, MainActor.assumeIsolated({ controller.noteRules }), drop.dropSession.items.count == 1,
+                  let provider = drop.dropSession.items.first?.itemProvider,
+                  !provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
+                  !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+                  provider.canLoadObject(ofClass: NSString.self) else { return nil }
+            return provider
+        }
+
         func textDroppableView(_ textDroppableView: UIView & UITextDroppable,
                                proposalForDrop drop: UITextDropRequest) -> UITextDropProposal {
+            if droppedText(drop) != nil {
+                let proposal = UITextDropProposal(operation: .copy)
+                proposal.dropPerformer = .delegate
+                return proposal
+            }
             let handlesFiles = MainActor.assumeIsolated { controller.onDropFiles != nil }
             guard handlesFiles, carriesFiles(drop.dropSession) else { return drop.suggestedProposal }
             let proposal = UITextDropProposal(operation: .copy)
@@ -943,17 +1202,32 @@ struct RichTextEditor: UIViewRepresentable {
         }
 
         func textDroppableView(_ textDroppableView: UIView & UITextDroppable, willPerformDrop drop: UITextDropRequest) {
+            if let provider = droppedText(drop) {
+                let position = drop.dropPosition
+                _ = provider.loadObject(ofClass: NSString.self) { [weak controller] text, _ in
+                    guard let text = (text as? NSString) as String? else { return }
+                    DispatchQueue.main.async {
+                        guard let controller, let tv = controller.textView else { return }
+                        tv.selectedTextRange = tv.textRange(from: position, to: position)
+                        controller.pastePlain(text)
+                    }
+                }
+                return
+            }
             guard carriesFiles(drop.dropSession) else { return }
             let providers = drop.dropSession.items.map(\.itemProvider)
             MainActor.assumeIsolated { controller.onDropFiles?(providers) }
         }
 
+        /// Return was pressed at the end of a heading.
+        private var leavesHeading = false
         /// Where the page was scrolled before the last edit (notes).
         private var offsetBeforeEdit: CGPoint?
 
         func textViewDidChange(_ textView: UITextView) {
             MainActor.assumeIsolated {
                 controller.noteEdited()
+                if leavesHeading { leavesHeading = false; controller.continueInNormalText() }
                 controller.changed()
                 textView.invalidateIntrinsicContentSize()
                 if controller.noteRules { keepCaretInView(textView) }
@@ -1010,6 +1284,7 @@ struct RichTextEditor: UIViewRepresentable {
                 while let v = view, !(v is UIScrollView) { view = v.superview }
                 offsetBeforeEdit = (view as? UIScrollView)?.contentOffset
             }
+            leavesHeading = false
             guard text == "\n" else { return true }
             let ns = textView.text as NSString
             let paragraph = ns.substring(with: ns.paragraphRange(for: NSRange(location: range.location, length: 0)))
@@ -1021,7 +1296,10 @@ struct RichTextEditor: UIViewRepresentable {
                 MainActor.assumeIsolated { controller.drawLine(replacing: content) }
                 return false
             }
-            guard let prefix = RichTextController.listPrefix(paragraph) else { return true }
+            guard let prefix = RichTextController.listPrefix(paragraph) else {
+                leavesHeading = MainActor.assumeIsolated { controller.endsHeading(at: range) }
+                return true
+            }
             if paragraph == prefix {
                 // Empty item: end the list.
                 let start = ns.paragraphRange(for: NSRange(location: range.location, length: 0)).location
@@ -1041,6 +1319,22 @@ struct RichTextEditor: UIViewRepresentable {
 /// The text view of notes (TextKit 1). After a Return at the very end, the caret sits on the "extra line" below the
 /// text, for which TextKit 1 can report the top of the text; the page around it then scrolled to the top.
 final class NoteTextView: UITextView {
+    weak var controller: RichTextController?
+
+    /// Only the words are pasted, in the note's own style. A picture on its own still goes in as a picture (browsers put
+    /// its address beside it).
+    override func paste(_ sender: Any?) {
+        let board = UIPasteboard.general
+        guard let controller, let text = board.string, !text.trimmed.isEmpty,
+              !(board.hasImages && URL(string: text.trimmed)?.scheme?.hasPrefix("http") == true) else {
+            super.paste(sender)
+            return
+        }
+        controller.pastePlain(text)
+    }
+
+    override func pasteAndMatchStyle(_ sender: Any?) { paste(sender) }
+
     override func caretRect(for position: UITextPosition) -> CGRect {
         var rect = super.caretRect(for: position)
         let length = textStorage.length
@@ -1122,6 +1416,7 @@ struct FormattingBar<Leading: View>: View {
                 divider
                 Button { controller.toggleList(numbered: false) } label: { icon("list.bullet", "Bulleted list") }
                 Button { controller.toggleList(numbered: true) } label: { icon("list.number", "Numbered list") }
+                if Platform.isMac { paragraphButtons } else {
                 Menu {
                     Button { controller.setAlignment(.natural) } label: { Label("Automatic", systemImage: "text.alignleft") }
                     Button { controller.setAlignment(.right) } label: { Label("Right", systemImage: "text.alignright") }
@@ -1131,6 +1426,7 @@ struct FormattingBar<Leading: View>: View {
                     Button { controller.setDirection(.rightToLeft) } label: { Label("Right to left", systemImage: "arrow.left") }
                     Button { controller.setDirection(.leftToRight) } label: { Label("Left to right", systemImage: "arrow.right") }
                 } label: { icon("text.justify", "Alignment") }
+                }
                 if controller.noteRules {
                     // Notes: the space between lines, for this note.
                     Menu {
@@ -1147,6 +1443,46 @@ struct FormattingBar<Leading: View>: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
         }
+    }
+
+    /// Mac: a button of its own for each direction and each side. The order is the one on the page (left on the left)
+    /// in every language.
+    @ViewBuilder
+    private var paragraphButtons: some View {
+        divider
+        HStack(spacing: 4) {
+            directionButton(.leftToRight, "Left to right")
+            directionButton(.rightToLeft, "Right to left")
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        divider
+        HStack(spacing: 4) {
+            alignmentButton(.left, "text.alignleft", "Align left")
+            alignmentButton(.center, "text.aligncenter", "Center")
+            alignmentButton(.right, "text.alignright", "Align right")
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        divider
+    }
+
+    private func directionButton(_ direction: NSWritingDirection, _ label: LocalizedStringKey) -> some View {
+        let on = controller.currentDirection == direction
+        return Button { controller.pressDirection(direction) } label: {
+            HStack(spacing: 1) {
+                if direction == .leftToRight { Image(systemName: "arrowtriangle.right.fill").font(.system(size: 8)) }
+                Image(systemName: "paragraphsign").font(.system(size: 16, weight: .semibold))
+                if direction == .rightToLeft { Image(systemName: "arrowtriangle.left.fill").font(.system(size: 8)) }
+            }
+            .modifier(BarToggleLook(on: on, theme: theme))
+        }
+        .help(Text(label))
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func alignmentButton(_ alignment: NSTextAlignment, _ symbol: String, _ label: LocalizedStringKey) -> some View {
+        toggle(symbol, controller.currentAlignment == alignment, label) { controller.pressAlignment(alignment) }
+            .help(Text(label))
     }
 
     private var divider: some View {
@@ -1166,12 +1502,22 @@ struct FormattingBar<Leading: View>: View {
         Button(action: action) {
             Image(systemName: name)
                 .font(.system(size: 17, weight: .semibold))
-                .frame(width: 38, height: 36)
-                .foregroundStyle(on ? Color.white : theme.text)
-                .background(on ? theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(Rectangle())
+                .modifier(BarToggleLook(on: on, theme: theme))
         }
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A button of the formatting bar that is on or off.
+private struct BarToggleLook: ViewModifier {
+    let on: Bool
+    let theme: Theme
+    func body(content: Content) -> some View {
+        content
+            .frame(width: 38, height: 36)
+            .foregroundStyle(on ? Color.white : theme.text)
+            .background(on ? theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
     }
 }

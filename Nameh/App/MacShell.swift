@@ -508,6 +508,80 @@ final class MessageWindowChrome {
 
 #endif
 
+// MARK: - The scroll bar of a list (Mac)
+
+extension View {
+    /// Mac: the scroll bar of this list stands at the end of the rows, also from right to left. A list keeps it on the
+    /// right in every language, where in Persian it lay over the senders' pictures.
+    @ViewBuilder
+    func macScrollBarAtEnd() -> some View {
+        if Platform.isMac { background(ListScrollBarSide()) } else { self }
+    }
+}
+
+struct ListScrollBarSide: UIViewRepresentable {
+    @Environment(\.layoutDirection) private var direction
+
+    func makeUIView(context: Context) -> SideView {
+        let view = SideView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: SideView, context: Context) {
+        view.atLeft = direction == .rightToLeft
+        view.place()
+    }
+
+    /// Lies behind the list, as large as it, so it is told when the column gets another width.
+    final class SideView: UIView {
+        var atLeft = false
+        private weak var list: UIScrollView?
+        /// The room a scroll bar takes.
+        private static let room: CGFloat = 14
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            place()
+            // The list itself can come into the window a moment later.
+            DispatchQueue.main.async { [weak self] in self?.place() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            place()
+        }
+
+        func place() {
+            guard window != nil, bounds.width > 60 else { return }
+            if list?.window == nil { list = find() }
+            guard let list else { return }
+            let right = atLeft ? max(0, list.bounds.width - Self.room) : 0
+            if abs(list.verticalScrollIndicatorInsets.right - right) > 0.5 { list.verticalScrollIndicatorInsets.right = right }
+        }
+
+        /// The list that covers the same place on the window.
+        private func find() -> UIScrollView? {
+            let mine = convert(bounds, to: nil)
+            func search(_ view: UIView) -> UIScrollView? {
+                if view is UICollectionView || view is UITableView, let scroll = view as? UIScrollView {
+                    let its = scroll.convert(scroll.bounds, to: nil)
+                    let shared = its.intersection(mine)
+                    if !shared.isNull, shared.width > mine.width * 0.8, shared.height > mine.height * 0.5 { return scroll }
+                }
+                for sub in view.subviews { if let hit = search(sub) { return hit } }
+                return nil
+            }
+            var parent = superview
+            while let p = parent {
+                if let hit = search(p) { return hit }
+                parent = p.superview
+            }
+            return nil
+        }
+    }
+}
+
 // MARK: - Double click (Mac)
 
 /// Mac: runs `action` on a double click on the list row it sits in; a single click still selects the row.

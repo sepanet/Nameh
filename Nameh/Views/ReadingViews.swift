@@ -240,6 +240,8 @@ struct HTMLMessageView: UIViewRepresentable {
     /// Most newsletters are made 600 to 800 px wide. Shrunk to a phone their text is half its size, whatever the
     /// reader chose. So: fixed widths go, columns are stacked, tables of data stay tables with tighter cells, and only
     /// what still does not fit is made smaller, within a limit. The original view shrinks the page as a whole.
+    /// The other way round on the Mac and the iPad (`namehWide`): senders fix their e-mails at about 600 px, a narrow
+    /// strip in a big window. There a letter grows up to 1000 px, and a newsletter made of pictures gets a little bigger.
     static let fitScript = """
     (function(){
       var root = document.documentElement, mode = root.getAttribute('data-nameh') || 'fit';
@@ -262,6 +264,103 @@ struct HTMLMessageView: UIViewRepresentable {
           var tw = t.getBoundingClientRect().width;
           if (tw > 240 && tw < vw * 0.92) { keep(t); t.style.marginLeft = 'auto'; t.style.marginRight = 'auto'; }
         });
+      }
+      // Big screens. Everything done here is taken back first when the page is measured again.
+      var grown = [];
+      function grow(e, name, value){
+        grown.push([e, name, e.style.getPropertyValue(name), e.style.getPropertyPriority(name)]);
+        set(e, name, value);
+      }
+      function ungrow(){
+        while (grown.length) {
+          var g = grown.pop();
+          if (g[2]) g[0].style.setProperty(g[1], g[2], g[3]); else g[0].style.removeProperty(g[1]);
+        }
+        root.removeAttribute('data-nameh-grown');
+      }
+      // The width the sender fixed, 0 when there is none.
+      function fixedWidth(e){
+        var most = getComputedStyle(e).maxWidth;
+        return px(e.getAttribute('width')) || px(e.style.width) || px(e.style.maxWidth) || (/px$/.test(most) ? parseFloat(most) : 0);
+      }
+      // The columns the e-mail stands in: the outermost blocks of a fixed width with nothing beside them.
+      function columns(vw){
+        var found = [];
+        function beside(e, r){
+          return Array.prototype.some.call(e.parentElement.children, function(o){
+            if (o === e || !shown(o) || !(textLength(o) || o.querySelector('img'))) return false;
+            var q = o.getBoundingClientRect();
+            return Math.min(q.bottom, r.bottom) - Math.max(q.top, r.top) > Math.min(q.height, r.height) / 2;
+          });
+        }
+        function walk(e, depth){
+          each(e.children, function(c){
+            if (!shown(c) || /^(IMG|A|SPAN|P|H[1-6]|UL|OL|PRE|BUTTON)$/.test(c.tagName)) return;
+            var r = c.getBoundingClientRect(), css = getComputedStyle(c);
+            if (css.display === 'inline') return;
+            var own = fixedWidth(c);
+            if (r.width >= 320 && (r.width < vw * 0.92 || (own >= 320 && own < r.width))) {
+              if ((own >= 320 || css.display === 'table') && !beside(c, r)) found.push(c);
+            } else if (r.width >= vw * 0.92 && depth < 14) { walk(c, depth + 1); }
+          });
+        }
+        walk(document.body, 0);
+        return found;
+      }
+      // Made of pictures or of columns beside each other: its proportions belong to it.
+      function designed(list){
+        return list.some(function(col){
+          var box = col.getBoundingClientRect(), area = 0, big = false;
+          each(col.querySelectorAll('img'), function(i){
+            var r = i.getBoundingClientRect();
+            if (r.width < 40 || r.height < 24) return;
+            area += r.width * r.height;
+            if (r.width > box.width * 0.5) big = true;
+          });
+          if (big || area > box.width * box.height * 0.12) return true;
+          return Array.prototype.some.call(col.querySelectorAll('tr'), function(r){
+            var full = Array.prototype.filter.call(r.cells, function(c){
+              return shown(c) && c.getBoundingClientRect().width > 90 && (c.querySelector('img') || textLength(c) > 60);
+            });
+            return full.length > 1 && !isData(r.closest('table'));
+          });
+        });
+      }
+      function enlarge(){
+        var vw = width();
+        if (!window.namehWide || mode !== 'reflow' || done || vw < 700 || needed() > vw + 4) return;
+        var list = columns(vw), most = Math.min(vw, 1000);
+        if (!list.length) return;
+        var pictures = designed(list);
+        list.forEach(function(col){
+          var w = col.getBoundingClientRect().width, cell = col.tagName === 'TD' || col.tagName === 'TH';
+          if (!cell) {
+            if (getComputedStyle(col).float !== 'none') grow(col, 'float', 'none');
+            grow(col, 'margin-left', 'auto'); grow(col, 'margin-right', 'auto');
+          }
+          // The app's own style sheet lets every table fill the page: back to the sender's width first.
+          var own = fixedWidth(col);
+          if (!cell && own >= 320 && own < w) { grow(col, 'max-width', own + 'px'); w = own; }
+          if (pictures) {
+            var z = down(Math.min(1.25, most / w));
+            if (z > 1.02) grow(col, 'zoom', String(z));
+            return;
+          }
+          if (w >= most) return;
+          // What is as wide as the column grows with it; buttons, logos and small boxes stay as they are.
+          each(col.querySelectorAll('table, tbody, tr, td, th, div, p, section, article, center'), function(e){
+            var own = fixedWidth(e);
+            if (own < w * 0.7 || own > w * 1.1) return;
+            grow(e, 'width', e.tagName === 'DIV' || e.tagName === 'P' ? 'auto' : '100%');
+            grow(e, 'max-width', '100%');
+          });
+          grow(col, 'box-sizing', 'border-box');
+          grow(col, 'max-width', most + 'px');
+          grow(col, 'width', cell ? most + 'px' : '100%');
+        });
+        // It must never push the page wider than the window.
+        if (needed() > vw + 4) { ungrow(); return; }
+        if (grown.length) root.setAttribute('data-nameh-grown', '');
       }
       // Rounded down, so the last line of a table is not cut off.
       function down(z){ return Math.floor(z * 1000) / 1000; }
@@ -420,18 +519,25 @@ struct HTMLMessageView: UIViewRepresentable {
       function fit(){
         // Not on screen yet: the resize that follows starts it again.
         if (!document.body || width() < 100) return;
+        ungrow();
         spacers();
         if (mode === 'reflow') { if (!read) { read = true; lines(); } reflow(); } else { shrink(0.3); }
         centre();
+        enlarge();
+      }
+      // The sender's page again, as it came.
+      function restore(){
+        touched.forEach(function(old, e){ if (old === null) e.removeAttribute('style'); else e.setAttribute('style', old); });
+        touched.clear(); grown = [];
+        done = false; read = false;
+        root.removeAttribute('data-nameh-reflowed'); root.removeAttribute('data-nameh-grown');
       }
       // Another reading style, theme or layout for the page on screen, without loading it again.
       window.namehRestyle = function(css, layout){
         var style = document.getElementById('nameh-style');
         if (!style || !document.body) return false;
-        touched.forEach(function(old, e){ if (old === null) e.removeAttribute('style'); else e.setAttribute('style', old); });
-        touched.clear();
-        done = false; read = false; mode = layout;
-        root.removeAttribute('data-nameh-reflowed');
+        restore();
+        mode = layout;
         root.setAttribute('data-nameh', layout);
         style.textContent = css;
         fit();
@@ -443,12 +549,28 @@ struct HTMLMessageView: UIViewRepresentable {
       try {
         fit();
         window.addEventListener('load', fit);
-        var last = width();
+        var last = width(), reflowedAt = done ? last : 0, wider = 0;
         window.addEventListener('resize', function(){
           var now = width();
-          if (Math.abs(now - last) > 2) { last = now; fit(); }
+          if (Math.abs(now - last) <= 2) return;
+          last = now; fit();
+          if (!done) return;
+          if (!reflowedAt || now < reflowedAt) reflowedAt = now;
+          // Laid out for a narrow window that has become wide: once it stays that size, start from the sender's page.
+          clearTimeout(wider);
+          if (now > reflowedAt + 40) wider = setTimeout(function(){
+            restore(); reflowedAt = 0; fit();
+            if (done) reflowedAt = width();
+            if (window.namehPost) window.namehPost();
+          }, 150);
         });
-        each(document.images, function(img){ if (!img.complete) img.addEventListener('load', fit); });
+        // Several pictures that arrive together are one change on a big screen.
+        var soon = 0;
+        function arrived(){
+          if (!window.namehWide) { fit(); return; }
+          clearTimeout(soon); soon = setTimeout(function(){ fit(); if (window.namehPost) window.namehPost(); }, 40);
+        }
+        each(document.images, function(img){ if (!img.complete) img.addEventListener('load', arrived); });
       } catch (e) {}
     })();
     """
@@ -483,7 +605,7 @@ struct HTMLMessageView: UIViewRepresentable {
             if (whole <= root.clientHeight + 1) {
               whole = Math.max(root.getBoundingClientRect().height, document.body.getBoundingClientRect().bottom);
             }
-            h.postMessage({height: Math.ceil(whole), reflowed: root.hasAttribute('data-nameh-reflowed')});
+            h.postMessage({height: Math.ceil(whole), reflowed: root.hasAttribute('data-nameh-reflowed') || root.hasAttribute('data-nameh-grown')});
           }
           window.namehPost = post;
           new ResizeObserver(post).observe(document.body);
@@ -493,6 +615,11 @@ struct HTMLMessageView: UIViewRepresentable {
         """
         config.userContentController.addUserScript(
             WKUserScript(source: Self.directionScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        // The Mac and the iPad have room for more than the 600 px most e-mails are made for.
+        if Platform.isMac || UIDevice.current.userInterfaceIdiom == .pad {
+            config.userContentController.addUserScript(
+                WKUserScript(source: "window.namehWide = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        }
         config.userContentController.addUserScript(
             WKUserScript(source: Self.fitScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         config.userContentController.addUserScript(

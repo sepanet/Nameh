@@ -30,6 +30,8 @@ struct NoteSettingsView: View {
             }
             .listRowBackground(theme.surface)
 
+            NoteTemplateSection()
+
             Section {
                 Label {
                     Text(NoteLock.shared.biometryName.map { String(app: "Locked notes open with \($0)") }

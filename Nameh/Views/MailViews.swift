@@ -471,6 +471,7 @@ struct MailboxSidebar: View {
         }
         .listStyle(.sidebar)
         .macSidebarList(theme)
+        .macScrollBarAtEnd()
         .navigationTitle("Mailboxes")
         .toolbar {
             // The Mac adds accounts in Settings › Accounts only.
@@ -1206,6 +1207,7 @@ struct MessageListView: View {
         // Mac: the whole column is white like its rows (and the e-mail beside it), not the window's gray.
         .background(Platform.isMac ? theme.surface : Color.clear)
         .macNoScrollEdgeEffect()
+        .macScrollBarAtEnd()
         .overlay {
             if isEmpty {
                 if accounts.isEmpty {

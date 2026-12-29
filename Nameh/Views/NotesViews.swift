@@ -430,6 +430,9 @@ struct NoteEditorView: View {
     @State private var showPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showStyle = false
+    /// The template being changed, and whether the note was being written in then.
+    @State private var editingTemplate: NoteTemplate?
+    @State private var writingBefore = false
     /// Locked notes: open (decrypted) in this editor, the text as last saved, and the key to save with.
     @State private var unlocked: Bool
     @State private var loaded: LoadedText
@@ -523,7 +526,11 @@ struct NoteEditorView: View {
                 Divider()
                 if !unlocked {
                     EmptyView()
-                } else if editor.isFocused {
+                } else if editor.isFocused || showsBars {
+                    NoteTemplateBar(controller: editor) { template in
+                        writingBefore = true
+                        editingTemplate = template
+                    }
                     FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showPhotos = true }) {
                         if settings.data.aiInNotes { aiMenu }
                         if settings.data.dictationEnabled { DictationLiveButton(size: 18, editor: editor) }
@@ -574,6 +581,17 @@ struct NoteEditorView: View {
         }
         .sheet(isPresented: $showProperties) {
             NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
+        }
+        #if NAMEH_DEMO
+        .onReceive(NotificationCenter.default.publisher(for: DemoRun.editTemplate)) { n in
+            editingTemplate = n.object as? NoteTemplate
+        }
+        #endif
+        .sheet(item: $editingTemplate, onDismiss: {
+            // Back to writing where the cursor was.
+            if writingBefore { writingBefore = false; editor.updateState(); editor.textView?.becomeFirstResponder() }
+        }) { template in
+            NoteTemplateEditor(template: template).environment(\.theme, theme).environment(settings)
         }
         .sheet(isPresented: $showStyle) {
             NoteStyleSheet(style: editor.style, custom: note.hasOwnStyle) { style, custom in
@@ -672,6 +690,9 @@ struct NoteEditorView: View {
     }
 
     // MARK: Bars
+
+    /// The formatting bars stay under the sheet of a template, which is opened from them.
+    private var showsBars: Bool { editingTemplate != nil }
 
     private var bottomBar: some View {
         HStack(spacing: 22) {
