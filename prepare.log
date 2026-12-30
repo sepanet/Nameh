@@ -1,0 +1,22 @@
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 4526 checkpointed: 4526
+CoreData: debug: PostSaveMaintenance: fileSize 18647152 greater than prune threshold
+CoreData: annotation: PostSaveMaintenance: wal_checkpoint(TRUNCATE) 
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 0 checkpointed: 0
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 4554 checkpointed: 4554
+CoreData: debug: PostSaveMaintenance: fileSize 18762512 greater than prune threshold
+CoreData: annotation: PostSaveMaintenance: wal_checkpoint(TRUNCATE) 
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 0 checkpointed: 0
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 4559 checkpointed: 4559
+CoreData: debug: PostSaveMaintenance: fileSize 18783112 greater than prune threshold
+CoreData: annotation: PostSaveMaintenance: wal_checkpoint(TRUNCATE) 
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 0 checkpointed: 0
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 4572 checkpointed: 4572
+CoreData: debug: PostSaveMaintenance: fileSize 18836672 greater than prune threshold
+CoreData: annotation: PostSaveMaintenance: wal_checkpoint(TRUNCATE) 
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 0 checkpointed: 0
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 4562 checkpointed: 4562
+CoreData: debug: PostSaveMaintenance: fileSize 18795472 greater than prune threshold
+CoreData: annotation: PostSaveMaintenance: wal_checkpoint(TRUNCATE) 
+CoreData: debug: WAL checkpoint: Database did checkpoint. Log size: 0 checkpointed: 0
+DEMO prepared: [:]
+app.nameh.ios: 21257

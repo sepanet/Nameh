@@ -1,0 +1,293 @@
+DEMO step p00-mail
+DEMO alive at p00-mail: MailRootView 1, RootView 1
+DEMO speed scroll down: 337 frames in 6.1 s, 36 late, 592 ms lost, longest pause 100 ms
+DEMO speed scroll up during a sync: 315 frames in 6.4 s, 16 late, 1112 ms lost, longest pause 359 ms
+DEMO speed back to the top: 87 frames in 1.5 s, 3 late, 100 ms lost, longest pause 50 ms
+DEMO speed one sync, nothing touched: 28 frames in 0.5 s, 0 late, 0 ms lost, longest pause 18 ms
+DEMO selected: Meeting room bookings (wide table)
+DEMO selected: -
+DEMO selected: Logo inside the text
+DEMO download |many4: 2 files
+DEMO pictures: data:image/png;base64, true 960
+DEMO selected: -
+DEMO selected: Lunch next week? #1
+DEMO selected: -
+DEMO selected: Build 214 passed #2
+DEMO selected: -
+DEMO selected: Re: Contract renewal – questions #2
+DEMO download |many7: 0 files
+DEMO selected: -
+DEMO selected: New comment on your document #2
+DEMO selected: -
+DEMO selected: Welcome to the team! #3
+DEMO selected: -
+DEMO selected: Reminder: dentist appointment #3
+DEMO selected: -
+DEMO speed opening 8 e-mails: 953 frames in 23.0 s, 96 late, 7130 ms lost, longest pause 882 ms
+DEMO speed e-mail on screen after (ms): 1764, 1798, 244, 327, 242, 289, 391, 326
+DEMO selected: Your invoice for December
+DEMO tap on a row: an e-mail opened
+DEMO selected: -
+DEMO selected: Winter offers – fixed 700 px layout
+DEMO step p00-wide-newsletter
+DEMO alive at p00-wide-newsletter: MailRootView 1, RootView 1
+DEMO selected: -
+DEMO selected: Your order has been shipped
+DEMO step p00-wide-order
+DEMO alive at p00-wide-order: MailRootView 1, RootView 1
+DEMO selected: -
+DEMO selected: گزارش ماهانه و خلاصه جلسه
+DEMO step p00-wide-persian
+DEMO alive at p00-wide-persian: MailRootView 1, RootView 1
+DEMO selected: -
+DEMO selected: Meeting room bookings (wide table)
+DEMO step p00-wide-table
+DEMO alive at p00-wide-table: MailRootView 1, RootView 1
+DEMO selected: -
+DEMO selected: Logo inside the text
+DEMO pictures: data:image/png;base64, true 960
+DEMO step p00-inline-picture
+DEMO alive at p00-inline-picture: MailRootView 1, RootView 1
+DEMO selected: -
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+DEMO on screen before: UIHostingController<Modified y=0
+DEMO new entry sheet: true
+DEMO on screen after: UIHostingController<Modified y=0 > PresentationHostingControlle y=62 | UITrackingElementWindowContr y=0
+DEMO step p00r-entry-simple
+DEMO alive at p00r-entry-simple: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p00r-entry-simple-point
+DEMO alive at p00r-entry-simple-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p00r-entry-medium
+DEMO alive at p00r-entry-medium: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p00r-entry-medium-point
+DEMO alive at p00r-entry-medium-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p00r-entry-detailed
+DEMO alive at p00r-entry-detailed: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p00r-entry-detailed-point
+DEMO alive at p00r-entry-detailed-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO new entry sheet: false
+DEMO notes: list
+DEMO step p00n-a-notes
+DEMO alive at p00n-a-notes: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO notes: list
+DEMO notes round 1: opened, back: ok
+DEMO notes: note open
+DEMO step p00n-b-note-open
+DEMO alive at p00n-b-note-open: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO notes: list
+DEMO notes round 2: opened, back: ok
+DEMO notes: note open
+DEMO notes: note open
+DEMO notes: list
+DEMO notes round 3: opened, back: ok
+DEMO step p00n-c-notes-after
+DEMO alive at p00n-c-notes-after: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO paste, 134 of 134 letters
+DEMO paste first: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO paste last: .SFUI-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 0
+DEMO template title: Vazirmatn-Bold 28.0, colour default, back none, lines 1.2, side 4, direction 1, shown as chosen: true
+DEMO template after undo: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO template after redo: Vazirmatn-Bold 28.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO after the title: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO template quote: .SFUI-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 4, direction 1
+DEMO read from file quote: .SFUI-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 2, direction 1
+DEMO read from file text: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 2, direction 1
+DEMO loaded again quote: .SFUI-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 2, direction 1, shown as chosen: true
+DEMO loaded again text: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 2, direction 1
+DEMO old black text: .SFUI-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 0
+DEMO left to right: .SFUI-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 0, direction 0
+DEMO automatic again: .SFUI-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 4, direction 1
+DEMO step p00w-a-writing
+DEMO alive at p00w-a-writing: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p00w-b-writing-dark
+DEMO alive at p00w-b-writing-dark: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p00w-c-template
+DEMO alive at p00w-c-template: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO notes: list
+DEMO notes: note open
+DEMO pictures put in: picture w368 side 2 line 1.0 @58 | file برنامهٔ سفر.pdf 5979 @103
+DEMO picture stands 368x245 at 17,64 of 402, card 300x55 at 17,369 of 402
+DEMO picture smaller and centred: 300x200 at 51,64 of 402, found under its middle: true
+DEMO step p00x-a-picture
+DEMO alive at p00x-a-picture: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO saved 35726 bytes
+DEMO read again: picture w300 side 1 line 1.0 @58 | file برنامهٔ سفر.pdf 5979 @103
+DEMO card opens: برنامهٔ سفر.pdf
+DEMO step p00x-d-file-open
+DEMO alive at p00x-d-file-open: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO removed: file برنامهٔ سفر.pdf 5979 @101; back with undo: picture w300 side 1 line 1.0 @58 | file برنامهٔ سفر.pdf 5979 @103
+DEMO step p00x-e-read-again
+DEMO alive at p00x-e-read-again: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p00y-j-assistant
+DEMO alive at p00y-j-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p01-terms
+DEMO alive at p01-terms: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p01b-icloud
+DEMO alive at p01b-icloud: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p02-account
+DEMO alive at p02-account: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p03-tour-start
+DEMO alive at p03-tour-start: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p04-tour-mail
+DEMO alive at p04-tour-mail: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO tab bar:
+UITabBar 0,791 402x83
+_UITabBarItemPlatterView 21,791 360x62
+SelectedContentView 21,791 360x62
+_UILiquidLensView 25,795 84x54
+ContentView 21,791 360x62
+DestOutView 21,791 84x54
+BadgeContainerView 21,791 360x62
+_UITabButton 25,795 84x54 control ax=
+_UITabButton 89,795 87x54 control ax=
+_UITabButton 156,795 87x54 control ax=
+_UITabButton 223,795 84x54 control ax=
+_UITabButton 287,795 89x54 control ax=
+UIImageView 50,803 33x23
+TitleWrapperView 25,795 84x54
+Label 56,830 21x12
+UIImageView 118,802 29x25
+TitleWrapperView 89,795 87x54
+Label 110,830 45x12
+UIImageView 181,802 37x26
+TitleWrapperView 156,795 87x54
+Label 177,830 45x12
+UIImageView 249,801 32x27
+TitleWrapperView 223,795 84x54
+Label 251,830 28x12
+UIImageView 319,799 26x30
+TitleWrapperView 287,795 89x54
+Label 308,830 47x12
+UIView 25,795 84x54
+_UITabSelectionView 25,795 84x54
+ClearGlassView 25,795 84x54
+UIView 25,795 84x54
+UIView 25,795 84x54
+SDFView 25,795 84x54
+_UIPortalView 25,795 84x54
+SDFElementView 25,795 84x54
+_UITabButton 25,795 84x54 control ax=
+_UITabButton 89,795 87x54 control ax=
+_UITabButton 156,795 87x54 control ax=
+_UITabButton 223,795 84x54 control ax=
+_UITabButton 287,795 89x54 control ax=
+UIImageView 50,803 33x23
+TitleWrapperView 25,795 84x54
+Label 57,830 20x12
+UIImageView 118,802 29x25
+TitleWrapperView 89,795 87x54
+Label 110,830 44x12
+UIImageView 181,802 37x26
+TitleWrapperView 156,795 87x54
+Label 177,830 44x12
+UIImageView 249,801 32x27
+TitleWrapperView 223,795 84x54
+Label 251,830 28x12
+UIImageView 319,799 26x30
+TitleWrapperView 287,795 89x54
+Label 309,830 46x12
+DEMO tab frames: Optional([(25.0, 795.0, 84.25806451612902, 54.0), (89.25806451612902, 795.0, 87.03464755077658, 54.0), (156.2927120669056, 795.0, 87.43130227001194, 54.0), (223.72401433691755, 795.0, 84.25806451612902, 54.0), (287.9820788530466, 795.0, 89.01792114695343, 54.0)])
+DEMO step p05-tour-calendar
+DEMO alive at p05-tour-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO step p06-tour-notes
+DEMO alive at p06-tour-notes: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p06b-tour-reports
+DEMO alive at p06b-tour-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p07-tour-assistant
+DEMO alive at p07-tour-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p08-tour-settings
+DEMO alive at p08-tour-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p08b-tour-menus
+DEMO alive at p08b-tour-menus: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p09-tour-end
+DEMO alive at p09-tour-end: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p10-tour-mail-fa
+DEMO alive at p10-tour-mail-fa: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p11-tour-assistant-fa
+DEMO alive at p11-tour-assistant-fa: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p12-terms-fa
+DEMO alive at p12-terms-fa: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p12b-icloud-fa
+DEMO alive at p12b-icloud-fa: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p13-account-fa
+DEMO alive at p13-account-fa: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p14-ai-setup
+DEMO alive at p14-ai-setup: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p15-ai-guide-openai
+DEMO alive at p15-ai-guide-openai: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p16-select
+DEMO alive at p16-select: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p17-sender
+DEMO alive at p17-sender: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p18-sender-select-all
+DEMO alive at p18-sender-select-all: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO inbox stops: 4
+DEMO step p19a-inbox
+DEMO alive at p19a-inbox: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO inbox a: Optional(Nameh.MailboxSelection.allInboxes)
+DEMO step p19b-inbox
+DEMO alive at p19b-inbox: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO inbox b: Optional(Nameh.MailboxSelection.mailbox(account: 6D3C1F00-0000-4000-8000-00000000DE70, id: "INBOX", role: Nameh.MailboxRole.inbox))
+DEMO step p19c-inbox
+DEMO alive at p19c-inbox: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO inbox c: Optional(Nameh.MailboxSelection.mailbox(account: 529D5B6E-39D2-499B-9B1B-8DA371658311, id: "INBOX", role: Nameh.MailboxRole.inbox))
+DEMO step p19d-inbox
+DEMO alive at p19d-inbox: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO inbox d: Optional(Nameh.MailboxSelection.recent)
+DEMO selected: Agenda for Monday's planning meeting
+DEMO download NBOX|1: 1 files
+DEMO reader: text after 2741 ms
+DEMO step p19e-reader
+DEMO alive at p19e-reader: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p19f-reading-style
+DEMO alive at p19f-reading-style: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: -
+DEMO on screen before: UIHostingController<Modified y=0 | UITrackingElementWindowContr y=0 | UITrackingElementWindowContr y=0
+DEMO new entry sheet: true
+DEMO on screen after: UIHostingController<Modified y=0 > PresentationHostingControlle y=62 | UITrackingElementWindowContr y=0 | UITrackingElementWindowContr y=0
+DEMO step p20-entry-simple
+DEMO alive at p20-entry-simple: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p20-entry-simple-point
+DEMO alive at p20-entry-simple-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p20-entry-medium
+DEMO alive at p20-entry-medium: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p20-entry-medium-point
+DEMO alive at p20-entry-medium-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p20-entry-detailed
+DEMO alive at p20-entry-detailed: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p20-entry-detailed-point
+DEMO alive at p20-entry-detailed-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO new entry sheet: false
+DEMO language fa: فهرست ایمیل‌ها | همهٔ صندوق‌های ورودی | ساده | en_US, week starts on 7, ۲ ساعت،‏ ۳۰ دقیقه, ۱۲۰ kB, ۴۲٪
+DEMO step p21-fa-mail
+DEMO alive at p21-fa-mail: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p21-fa-calendar
+DEMO alive at p21-fa-calendar: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p21-fa-reports
+DEMO alive at p21-fa-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p21-fa-settings
+DEMO alive at p21-fa-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO language de: E-Mail-Liste | Alle Eingänge | Einfach | en_US, week starts on 2, 2h 30min, 120 kB, 42 %
+DEMO step p21-de-mail
+DEMO alive at p21-de-mail: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p21-de-calendar
+DEMO alive at p21-de-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p21-de-reports
+DEMO alive at p21-de-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p21-de-settings
+DEMO alive at p21-de-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO language system: Mail list | All Inboxes | Simple | en_US, week starts on 1, 2h 30m, 120 kB, 42%
+DEMO step p21-system-mail
+DEMO alive at p21-system-mail: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p21-system-calendar
+DEMO alive at p21-system-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step p21-system-reports
+DEMO alive at p21-system-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step p21-system-settings
+DEMO alive at p21-system-settings: MailRootView 1, ReportsScreen 0, RootView 1
+app.nameh.ios: 22939
