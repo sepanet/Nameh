@@ -66,7 +66,7 @@ final class SheetCloser {
 
     func close(_ ask: () -> Void) {
         ask()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let view = self?.view, view.window != nil else {
                 #if NAMEH_DEMO
                 print("DEMO sheet: closed by itself")
@@ -79,6 +79,8 @@ final class SheetCloser {
             #if NAMEH_DEMO
             print("DEMO sheet: STILL THERE after its button, closed through UIKit \(controller?.isBeingDismissed ?? false)")
             #endif
+            // On its way out already: nothing to do.
+            if controller?.isBeingDismissed == true || controller?.presentingViewController?.presentedViewController?.isBeingDismissed == true { return }
             if controller?.presentingViewController != nil { controller?.presentingViewController?.dismiss(animated: true) }
         }
     }
