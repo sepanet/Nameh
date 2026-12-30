@@ -6,6 +6,12 @@ import UIKit
 /// with a screenshot of each step. Only builds made with the NAMEH_DEMO flag have it; TestFlight and the
 /// App Store builds never do, so `isOn` is a constant false there and every demo branch is left out.
 enum DemoRun {
+    /// A line for the log of the scripted run; nothing in the app itself.
+    static func note(_ text: @autoclosure () -> String) {
+        #if NAMEH_DEMO
+        print("DEMO \(text())")
+        #endif
+    }
     #if NAMEH_DEMO
     static let isOn = ProcessInfo.processInfo.arguments.contains("-NamehDemo")
     /// First launch: sample data and a first sync from the sample mail server, then the app quits.

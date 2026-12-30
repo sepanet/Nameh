@@ -273,6 +273,8 @@ extension RichTextController {
         p.paragraphSpacing = 4
         p.lineHeightMultiple = 1
         let piece = NSMutableAttributedString()
+        // At the end of a line the picture takes over its line break: no empty line is left below it.
+        if range.length == 0, range.location > line.location, range.location < ns.length, ns.character(at: range.location) == 10 { range.length = 1 }
         if range.location > line.location { piece.append(NSAttributedString(string: "\n", attributes: baseAttributes)) }
         var look = baseAttributes
         look[.paragraphStyle] = p

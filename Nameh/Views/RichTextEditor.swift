@@ -1198,9 +1198,20 @@ struct RichTextEditor: UIViewRepresentable {
         /// A picture gets its frame, a file opens.
         @MainActor @objc func tapAttachment(_ g: UITapGestureRecognizer) {
             guard g.state == .ended, let tv = g.view as? UITextView else { return }
-            switch controller.attachment(at: g.location(in: tv)) {
+            DemoRun.note("tap on an attachment")
+            clicked(controller.attachment(at: g.location(in: tv)))
+        }
+
+        private var lastOpened = Date.distantPast
+
+        /// Reached by the tap and by the system's own action for a picture in the text, whichever comes; twice does no harm.
+        @MainActor private func clicked(_ attachment: NSTextAttachment?) {
+            switch attachment {
             case let picture as MailImageAttachment: controller.selectedPicture = picture
-            case let file as NoteFileAttachment: controller.open(file)
+            case let file as NoteFileAttachment:
+                guard lastOpened.timeIntervalSinceNow < -1 else { return }
+                lastOpened = .now
+                controller.open(file)
             default: break
             }
         }
@@ -1227,9 +1238,16 @@ struct RichTextEditor: UIViewRepresentable {
             return !view.isDescendant(of: frame)
         }
 
-        /// A click on a picture or a file is handled by `tapAttachment`.
+        /// The system's click on a picture or a file does the same as `tapAttachment`.
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-            if case .textAttachment = textItem.content { return nil }
+            if case .textAttachment(let attachment) = textItem.content {
+                return UIAction { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        DemoRun.note("system action on an attachment")
+                        self?.clicked(attachment)
+                    }
+                }
+            }
             return defaultAction
         }
 
@@ -1344,6 +1362,7 @@ struct RichTextEditor: UIViewRepresentable {
                 if let picture = controller.selectedPicture {
                     let sel = textView.selectedRange
                     if let at = controller.location(of: picture), sel.length <= 1, abs(sel.location - at) <= 1 { return }
+                    DemoRun.note("frame off, selection \(sel)")
                     controller.selectedPicture = nil
                 }
             }

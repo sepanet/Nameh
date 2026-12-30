@@ -101,9 +101,14 @@ extension DemoRun {
             // With the mouse: the corner on the lower right is pulled out by 60 points, a click on the first line takes the frame off.
             func at(_ p: CGPoint) -> String { onScreen(tv.convert(p, to: nil), window) }
             let corner = CGPoint(x: r.maxX, y: r.maxY)
-            await hands("c:\(at(CGPoint(x: r.midX, y: r.midY)))")
+            // The first click of the run only brings the app forward.
+            await hands("c:\(onScreen(CGPoint(x: window.bounds.midX, y: 20), window))")
             try? await Task.sleep(for: .seconds(1))
-            print("DEMO clicked picture has its frame: \(c.selectedPicture === a)")
+            for n in 1...2 where c.selectedPicture !== a {
+                await hands("c:\(at(CGPoint(x: r.midX, y: r.midY)))")
+                try? await Task.sleep(for: .seconds(1))
+                print("DEMO clicked picture has its frame, click \(n): \(c.selectedPicture === a), cursor \(tv.selectedRange), app in front \(UIApplication.shared.applicationState == .active)")
+            }
             await hands("dd:\(at(corner)) dm:\(at(CGPoint(x: corner.x + 20, y: corner.y + 10))) dm:\(at(CGPoint(x: corner.x + 40, y: corner.y + 20))) dm:\(at(CGPoint(x: corner.x + 60, y: corner.y + 30))) du:\(at(CGPoint(x: corner.x + 60, y: corner.y + 30)))")
             try? await Task.sleep(for: .seconds(1))
             print("DEMO corner pulled with the mouse: \(frame(a)), width \(Int(a.width ?? 0))")
@@ -172,7 +177,7 @@ extension DemoRun {
         guard let tv = editor(in: [window]) else { print("DEMO sheet: no note"); return }
         tv.becomeFirstResponder()
         try? await Task.sleep(for: .seconds(1))
-        let chip = CGPoint(x: window.bounds.width - 98, y: window.bounds.height - 53)
+        let chip = CGPoint(x: window.bounds.width - 127, y: window.bounds.height - 69)
         for button in ["cancel", "save"] {
             await hands("rc:\(onScreen(chip, window)) w:900 kp:arrow-down w:300 kp:return")
             await step(prefix + "g-sheet-" + button, wait: 1.5)
