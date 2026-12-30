@@ -1,5 +1,18 @@
 # Changelog
 
+## 19.0
+- Notes, pictures: a picture dragged into a note stays where it was dropped. A click shows its corners to pull it larger or smaller (always in proportion) and buttons for left, centre, right and delete. Size and position are saved with the note and look the same on iPhone, iPad and Mac.
+- Notes, files (new): a PDF, a Word file or any other file becomes a small card with its name in the text and opens with a click, up to 20 MB each. Files are part of the note, so also of the backup and of iCloud.
+- Mac: a note can be opened in a window of its own, with the button above it or a double click in the list, several at once. What is written in one window appears in the other.
+- Mac: the picture button opens a Finder panel for pictures and the paperclip one for any file, in notes, e-mails, signatures and the assistant.
+- Writing an e-mail: a picture dragged into the text is put there, other files are attached.
+- Assistant: Copy and Read aloud (Stop while it speaks) stand under every message, your own and the answers.
+- Fixed: a picture that came with a height only, such as a logo, could fill the whole page of an e-mail, in the original and in the readable view.
+- Fixed: Cancel, Save and Delete in the template window of the notes close it on the Mac and leave the note open for writing. Windows of this kind run right to left in Persian.
+- Fixed: the app could stop by itself when a connection was cut while it was in the background.
+- Undo takes back a template or a change to a picture on its own, not the text written just before it.
+- Removed: the photo library behind the picture button on the Mac (the Finder panel replaces it).
+
 ## 18.1
 - Notes, pasting: text from elsewhere arrives plain and in the note's own font, size and line spacing. Its colour is the default one, so it is readable in light and dark. Links stay links; a picture on its own can still be pasted. The same goes for text dragged into a note. Black or white text in older notes becomes the default colour when the note is opened; other colours stay.
 - Notes, templates (new): Normal text, Title, Heading, Quote and Important stand above the formatting bar. A tap gives the paragraph that look; hold a template (Mac: right-click) to change its font, size, colour, line spacing, direction and alignment. Own templates can be added there or in Settings › Notes. A changed template counts for what is written from then on. Templates are part of the backup and of iCloud.
