@@ -84,13 +84,19 @@ extension DemoRun {
         look()
         guard let a = attachment, let f = card else { print("DEMO pictures: MISSING"); return }
         print("DEMO picture stands \(frame(a)), card \(frame(f))")
-        c.resize(a, to: 300)
-        c.resized(a, from: 700)
-        c.align(a, .center)
-        c.selectedPicture = a
+        // Each step of the run is one step for undo, as separate clicks are.
+        func single(_ work: () -> Void) {
+            tv.undoManager?.groupsByEvent = false
+            tv.undoManager?.beginUndoGrouping(); work(); tv.undoManager?.endUndoGrouping()
+            tv.undoManager?.groupsByEvent = true
+        }
+        tv.undoManager?.removeAllActions()
+        single { c.resize(a, to: 300); c.resized(a, from: 700) }
+        single { c.align(a, .center) }
+        if !Platform.isMac { c.selectedPicture = a }
         try? await Task.sleep(for: .seconds(1))
         print("DEMO picture smaller and centred: \(frame(a)), found under its middle: \(c.frame(of: a).map { c.attachment(at: CGPoint(x: $0.midX, y: $0.midY)) === a } ?? false)")
-        await step(prefix + "a-picture", wait: 0.5)
+        if !Platform.isMac { await step(prefix + "a-picture", wait: 0.5) }
         if Platform.isMac, let r = c.frame(of: a) {
             // With the mouse: the corner on the lower right is pulled out by 60 points, a click on the first line takes the frame off.
             func at(_ p: CGPoint) -> String { onScreen(tv.convert(p, to: nil), window) }
@@ -111,7 +117,8 @@ extension DemoRun {
             await hands("finder")
             try? await Task.sleep(for: .seconds(1))
             for (name, x) in [("picture", 1500), ("pdf", 1660)] {
-                let end = c.attachment(at: .zero) == nil ? CGPoint(x: tv.bounds.width - 60, y: 24) : .zero
+                // In the middle of the first line, nearer to its end: the picture goes below that line.
+                let end = CGPoint(x: tv.bounds.width - 300, y: 24)
                 let to = tv.convert(end, to: nil)
                 await hands("dd:\(x),218 dm:\(x - 20),240 dm:\(x - 60),260 dm:\(onScreen(CGPoint(x: to.x - 60, y: to.y + 60), window)) dm:\(onScreen(CGPoint(x: to.x - 10, y: to.y + 6), window)) dm:\(onScreen(to, window)) w:600 du:\(onScreen(to, window))")
                 try? await Task.sleep(for: .seconds(2.5))
@@ -143,9 +150,12 @@ extension DemoRun {
             for kind in ["pictures", "files"] {
                 NotificationCenter.default.post(name: askFiles, object: kind)
                 await step(prefix + "f-panel-" + kind, wait: 2)
-                await hands("kp:esc")
+                // The panel's own Cancel button (the panel is always this size on the runner).
+                await hands("c:500,640 w:300 kp:esc")
                 try? await Task.sleep(for: .seconds(1.5))
+                print("DEMO panel \(kind): \(window.rootViewController?.presentedViewController == nil ? "closed" : "STILL OPEN")")
             }
+            await hands("c:\(onScreen(CGPoint(x: window.bounds.midX, y: 20), window))")
             await templateSheet(prefix, window: window)
             await noteWindow(prefix, window: window)
         }
@@ -195,10 +205,11 @@ extension DemoRun {
         }
         walk(window)
         cells.sort { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
+        for c in cells.prefix(3) { print("DEMO row \(c.convert(c.bounds, to: nil))") }
         guard cells.count > 1 else { print("DEMO note window: no rows"); return }
         let row = cells[1].convert(cells[1].bounds, to: nil)
         // The Finder was in front: the first click only brings the app forward.
-        await hands("c:\(onScreen(CGPoint(x: window.bounds.midX, y: 60), window)) w:800 dc:\(onScreen(CGPoint(x: row.midX, y: row.midY), window))")
+        await hands("c:\(onScreen(CGPoint(x: window.bounds.midX, y: 20), window)) w:800 dc:\(onScreen(CGPoint(x: row.midX, y: row.midY), window))")
         try? await Task.sleep(for: .seconds(3))
         guard let scene = noteScene else { print("DEMO note window: DID NOT OPEN"); await step(prefix + "h-window", wait: 0.5); return }
         print("DEMO note window: open, \"\(scene.title ?? "")\"")

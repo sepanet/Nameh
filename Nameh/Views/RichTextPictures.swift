@@ -214,6 +214,7 @@ extension RichTextController {
         Task { @MainActor in
             let files = await DroppedFiles.load(providers)
             guard textView != nil, !files.isEmpty else { return }
+            let location = edge(near: location)
             if noteRules {
                 let tooLarge = insert(files, at: location)
                 if !tooLarge.isEmpty { onTooLarge?(tooLarge) }
@@ -224,6 +225,18 @@ extension RichTextController {
                 if !others.isEmpty { onDropFiles?(others) }
             }
         }
+    }
+
+    /// A drop in the middle of a line goes before or after that line, whichever is nearer: no sentence is cut in two.
+    private func edge(near location: Int) -> Int {
+        guard let tv = textView, location > 0, location < tv.textStorage.length else { return location }
+        var glyphs = NSRange()
+        _ = tv.layoutManager.lineFragmentRect(forGlyphAt: tv.layoutManager.glyphIndexForCharacter(at: location), effectiveRange: &glyphs)
+        let line = tv.layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        guard line.length > 0, NSLocationInRange(location, line) else { return location }
+        var end = NSMaxRange(line)
+        if (tv.textStorage.string as NSString).character(at: end - 1) == 10 { end -= 1 }
+        return location - line.location <= end - location ? line.location : end
     }
 
     /// After an edit: a picture that was pasted or moved by the system can be resized like the others.

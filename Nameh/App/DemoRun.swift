@@ -1006,7 +1006,9 @@ extension DemoRun {
         #else
         let frame = CGRect.zero
         #endif
-        return "\(Int(frame.minX + p.x)),\(Int(frame.minY + p.y))"
+        // The Mac shows the app's points a little smaller (77 %).
+        let scale = frame.width > 0 && window.bounds.width > 0 ? frame.width / window.bounds.width : 1
+        return "\(Int(frame.minX + p.x * scale)),\(Int(frame.minY + p.y * scale))"
     }
 
     /// The e-mail window of the run and the scope its toolbar sends with.
