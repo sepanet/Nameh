@@ -1,0 +1,397 @@
+2026-12-30 13:52:23.531 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+DEMO safe area top 0.0
+DEMO window top 0.0
+DEMO dblclick recogniser on UpdateCoalescingCollectionView
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO step 01-mail
+DEMO alive at 01-mail: MailRootView 1, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO download NBOX|1: 1 files
+DEMO step 02-message
+DEMO alive at 02-message: MailRootView 1, RootView 1
+DEMO step 03-details
+DEMO alive at 03-details: MailRootView 1, RootView 1
+DEMO selected: Your invoice for December
+DEMO step 03b-details-second
+DEMO alive at 03b-details-second: MailRootView 1, RootView 1
+DEMO step 03c-technical
+DEMO alive at 03c-technical: MailRootView 1, RootView 1
+DEMO step 03d-technical-after-sync
+DEMO alive at 03d-technical-after-sync: MailRootView 1, RootView 1
+DEMO selected: Agenda for Monday's planning meeting
+DEMO selected: Your invoice for December
+DEMO step 03e-technical-headers
+DEMO alive at 03e-technical-headers: MailRootView 1, RootView 1
+DEMO technical details: no crash
+DEMO step 04-scrolled
+DEMO alive at 04-scrolled: MailRootView 1, RootView 1
+DEMO dblclick touch type 3 taps 1 at 184,1677 t 642.341
+DEMO selected: Fwd: Conference tickets
+DEMO download BOX|13: 1 files
+DEMO single click: made, no new window
+DEMO step 04b-click
+DEMO alive at 04b-click: MailRootView 1, RootView 1
+DEMO dblclick touch type 3 taps 1 at 184,1677 t 649.234
+DEMO dblclick touch type 3 taps 2 at 184,1677 t 649.447
+DEMO dblclick open, row found: true
+DEMO safe area top 0.0
+DEMO safe area top 41.0
+DEMO message window max size before (920.0, 861.0)
+DEMO window top 41.0
+DEMO safe area top 107.0
+DEMO window top 107.0
+DEMO message window max size (1.7976931348623157e+308, 1.7976931348623157e+308) frame (1050.0, 31.0, 860.0, 780.0)
+DEMO double click: made, a window opened
+DEMO step 04c-double-click
+DEMO alive at 04c-double-click: MailRootView 1, RootView 1
+DEMO message window widen 860.0 -> 1110.0 OK
+DEMO safe area top 0.0
+DEMO safe area top 41.0
+DEMO message window max size before (920.0, 861.0)
+DEMO window top 41.0
+DEMO safe area top 107.0
+DEMO window top 107.0
+DEMO message window max size (1.7976931348623157e+308, 1.7976931348623157e+308) frame (1050.0, 31.0, 860.0, 780.0)
+DEMO step 05-window
+DEMO alive at 05-window: MailRootView 1, RootView 1
+DEMO message window widen 860.0 -> 1110.0 OK
+DEMO step 05b-window-flagged
+DEMO alive at 05b-window-flagged: MailRootView 1, RootView 1
+DEMO step 05c-window-technical
+DEMO alive at 05c-window-technical: MailRootView 1, RootView 1
+DEMO technical details in the e-mail window: no crash
+DEMO step 06-calendar
+DEMO alive at 06-calendar: MailRootView 1, RootView 1
+DEMO step 07-tasks
+DEMO alive at 07-tasks: MailRootView 1, RootView 1
+DEMO notes: list
+DEMO step 08-notes
+DEMO alive at 08-notes: MailRootView 1, RootView 1
+Charts: Falling back to a fixed dimension size for a mark. Consider adding unit to the data or specifying an exact dimension size.
+Charts: Custom UnitPoint values are not supported in AxisValueLabel's anchor property. Please use leading, topLeading, center, etc.
+DEMO step 09-reports
+DEMO alive at 09-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 10-assistant
+DEMO alive at 10-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 11-settings
+DEMO alive at 11-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 11b-rail-settings
+DEMO alive at 11b-rail-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Fwd: Conference tickets
+DEMO step 12-mail
+DEMO alive at 12-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 13-rail-right
+DEMO alive at 13-rail-right: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 13b-search
+DEMO alive at 13b-search: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Fwd: Conference tickets
+DEMO window top 41.0
+DEMO selected: Agenda for Monday's planning meeting
+DEMO step 13c-mail-fa
+DEMO alive at 13c-mail-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO scroll bar fa: list 370 wide, bar [0] from its left
+DEMO selected: Re: Re: Office move
+DEMO pictures: data:image/png;base64, true 1000
+DEMO s2026-12-30 13:55:19.128 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:20.528 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.600 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.609 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.614 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.649 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.650 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.657 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.662 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.668 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.673 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.679 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.684 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.690 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:21.695 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:26.223 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:37.206 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:40.175 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:42.039 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:55:57.599 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:56:05.241 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:56:13.735 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:56:14.089 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+croll bar fa letter: list 370 wide, bar [0] from its left
+DEMO step 13c-mail-fa-letter
+DEMO alive at 13c-mail-fa-letter: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO download BOX|16: 1 files
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO scroll bar fa newsletter: list 370 wide, bar [0] from its left
+DEMO step 13c-mail-fa-newsletter
+DEMO alive at 13c-mail-fa-newsletter: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO notes: note open
+DEMO paste, 134 of 134 letters
+DEMO paste first: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO paste last: .SFNS-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 0
+DEMO template title: Vazirmatn-Bold 28.0, colour default, back none, lines 1.2, side 4, direction 1, shown as chosen: true
+DEMO template after undo: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO template after redo: Vazirmatn-Bold 28.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO after the title: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 1
+DEMO template quote: .SFNS-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 4, direction 1
+DEMO read from file quote: HelveticaNeue-Italic 17.0, colour #8E8E93, back none, lines 1.5, side 2, direction 1
+DEMO read from file text: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 2, direction 1
+DEMO loaded again quote: .SFNS-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 2, direction 1, shown as chosen: true
+DEMO loaded again text: Vazirmatn-Regular 17.0, colour default, back none, lines 1.2, side 2, direction 1
+DEMO old black text: .SFNS-Regular 17.0, colour default, back none, lines 1.2, side 4, direction 0
+DEMO left to right: .SFNS-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 0, direction 0
+DEMO automatic again: .SFNS-RegularItalic 17.0, colour #8E8E93, back none, lines 1.5, side 4, direction 1
+DEMO step 13wa-writing
+DEMO alive at 13wa-writing: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 13wb-writing-dark
+DEMO alive at 13wb-writing-dark: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 13wc-template
+DEMO alive at 13wc-template: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO notes: list
+DEMO notes: note open
+DEMO pictures put in: picture w826 side 2 line 1.0 @58 | file برنامهٔ سفر.pdf 5989 @103
+DEMO picture stands 826x550 at 17,40 of 860, card 300x56 at 17,650 of 860
+DEMO picture smaller and centred: 300x200 at 280,40 of 860, found under its middle: true
+DEMO tap on an attachment
+DEMO clicked picture has its frame, click 1: true, cursor {59, 0}, app in front true
+DEMO corner pulled with the mouse: 399x266 at 230,40 of 860, width 399
+DEMO step 13xb-pulled
+DEMO alive at 13xb-pulled: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO undone: width 300
+DEMO click on the text takes the frame off: true
+DEMO dragged picture from the Finder: picture w826 side 2 line 1.0 @58 | picture w300 side 1 line 1.0 @60 | file برنامهٔ سفر.pdf 5989 @105
+DEMO step 13xc-dropped-picture
+DEMO alive at 13xc-dropped-picture: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO dragged pdf from the Finder: picture w826 side 2 line 1.0 @58 | picture w300 side 1 line 1.0 @60 | file برنامهٔ سفر.pdf 5989 @105 | file Plan.pdf 5989 @107
+DEMO step 13xc-dropped-pdf
+DEMO alive at 13xc-dropped-pdf: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO saved 48783 bytes
+DEMO read again: picture w826 side 2 line 1.0 @58 | picture w300 side 1 line 1.0 @60 | file برنامهٔ سفر.pdf 5989 @105 | file Plan.pdf 5989 @107
+DEMO card opens: برنامهٔ سفر.pdf
+DEMO step 13xd-file-open
+DEMO alive at 13xd-file-open: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO removed: picture w300 side 1 line 1.0 @58 | file برنامهٔ سفر.pdf 5989 @103 | file Plan.pdf 5989 @105; back with undo: picture w826 side 2 line 1.0 @58 | picture2026-12-30 13:56:36.018 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+2026-12-30 13:57:18.134 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+ w300 side 1 line 1.0 @60 | file برنامهٔ سفر.pdf 5989 @105 | file Plan.pdf 5989 @107
+DEMO step 13xe-read-again
+DEMO alive at 13xe-read-again: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 13xf-panel-pictures
+DEMO alive at 13xf-panel-pictures: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO panel pictures: closed
+DEMO step 13xf-panel-files
+DEMO alive at 13xf-panel-files: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO panel files: closed
+DEMO step 13xg-sheet-cancel
+DEMO alive at 13xg-sheet-cancel: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO sheet runs right to left, cancel at the right
+DEMO sheet window _UIBridgedPresentationWindow (621.0, 681.0), direction 1, scene 0, same scene false
+DEMO sheet: STILL THERE after its button, closed through UIKit false
+DEMO sheet after cancel: gone, note open, writing true
+DEMO step 13xg-sheet-after-cancel
+DEMO alive at 13xg-sheet-after-cancel: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 13xg-sheet-save
+DEMO alive at 13xg-sheet-save: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO sheet runs right to left, save at the left
+DEMO sheet window _UIBridgedPresentationWindow (621.0, 681.0), direction 1, scene 0, same scene false
+DEMO sheet: STILL THERE after its button, closed through UIKit false
+DEMO sheet after save: gone, note open, writing true
+DEMO step 13xg-sheet-after-save
+DEMO alive at 13xg-sheet-after-save: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO notes: list
+DEMO row (517.0, 234.0, 780.0, 52.0)
+DEMO row (517.0, 286.0, 780.0, 82.0)
+DEMO row (517.0, 368.0, 780.0, 101.0)
+DEMO notes: note open
+DEMO notes: list
+DEMO note window: open, "یادداشت سفر"
+DEMO step 13xh-window
+DEMO alive at 13xh-window: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO written in the window shows in the main window: true
+DEMO written in the main window shows in the window: true
+DEMO step 13xi-both
+DEMO alive at 13xi-both: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 13yj-assistant
+DEMO alive at 13yj-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 13d-reports-fa
+DEMO alive at 13d-reports-fa: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 13e-mail-fa-graphite
+DEMO alive at 13e-mail-fa-graphite: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Newsletter – December
+DEMO window top 41.0
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 14-terms
+DEMO alive at 14-terms: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 14b-icloud
+DEMO alive at 14b-icloud: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 15-account
+DEMO alive at 15-account: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 16-tour-start
+DEMO alive at 16-tour-start: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 17-tour-mail
+DEMO alive at 17-tour-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 17b-tour-reports
+DEMO alive at 17b-tour-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 18-tour-assistant
+DEMO alive at 18-tour-assistant: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 19-tour-settings
+DEMO alive at 19-tour-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 19a-tour-menus
+DEMO alive at 19a-tour-menus: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Newsletter – December
+DEMO window top 41.0
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 19b-tour-mail-fa
+DEMO alive at 19b-tour-mail-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 19c-terms-fa
+DEMO alive at 19c-terms-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 19d-icloud-fa
+DEMO alive at 19d-icloud-fa: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO selected: Newsletter – December
+DEMO window top 41.0
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 20-ai-setup
+DEMO alive at 20-ai-setup: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 21-ai-guide
+DEMO alive at 21-ai-guide: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 22-help
+DEMO alive at 22-help: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 23-icloud
+DEMO alive at 23-icloud: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 24-backup
+DEMO alive at 24-backup: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 25-language-dates
+DEMO alive at 25-language-dates: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 26-mail-rose
+DEMO alive at 26-mail-rose: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 27-mail-orchid
+DEMO alive at 27-mail-orchid: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 28-outbox-row
+DEMO alive at 28-outbox-row: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 29-outbox
+DEMO alive at 29-outbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 30-contacts
+DEMO alive at 30-contacts: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 31-settings-contacts
+DEMO alive at 31-settings-contacts: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 32-settings-notes
+DEMO alive at 32-settings-notes: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: note open
+DEMO step 33a-notes
+DEMO alive at 33a-notes: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO notes: list
+DEMO notes round 1: opened, back: ok
+DEMO notes: note open
+DEMO step 33b-note-open
+DEMO alive at 33b-note-open: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO notes: list
+DEMO notes: list
+DEMO notes round 2: opened, back: ok
+DEMO notes: note open
+DEMO notes: list
+DEMO notes: list
+DEMO notes round 3: opened, back: ok
+DEMO step 33c-notes-after
+DEMO alive at 33c-notes-after: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 34-help-notes
+DEMO alive at 34-help-notes: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 35-settings-calendar
+DEMO alive at 35-settings-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO selected: Newsletter – December
+DEMO pictures: data:image/png;base64, true 600, data:image/png;base64, true 180, data:image/png;base64, true 180
+DEMO step 36-mail-favourites
+DEMO alive at 36-mail-favourites: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox stops: 4
+DEMO step 37a-inbox
+DEMO alive at 37a-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox a: Optional(Nameh.MailboxSelection.allInboxes)
+DEMO step 37b-inbox
+DEMO alive at 37b-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox b: Optional(Nameh.MailboxSelection.mailbox(account: 6D3C1F00-0000-4000-8000-00000000DE70, id: "INBOX", role: Nameh.MailboxRole.inbox))
+DEMO step 37c-inbox
+DEMO alive at 37c-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox c: Optional(Nameh.MailboxSelection.mailbox(account: BD88749E-E1D1-4A8D-9EB2-E9FA33CB6BB8, id: "INBOX", role: Nameh.MailboxRole.inbox)2026-12-30 14:01:37.226 Nameh[15720:44992] Warning: The selected font is a system font, but the macOS font panel will not show system fonts to the user. When configuring a text view to display rich text, you should only use fonts that are available for selection (see NSFontManager.availableFonts). A fallback font (Helvetica) will be shown to the user instead.
+)
+DEMO step 37d-inbox
+DEMO alive at 37d-inbox: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO inbox d: Optional(Nameh.MailboxSelection.recent)
+DEMO selected: Agenda for Monday's planning meeting
+DEMO download NBOX|1: 1 files
+DEMO step 37e-reader
+DEMO alive at 37e-reader: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 37f-reading-style
+DEMO alive at 37f-reading-style: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO selected: -
+DEMO on screen before: UIHostingController<Modified y=0 | UIInputWindowController y=0
+DEMO new entry sheet: true
+DEMO on screen after: UIHostingController<Modified y=0 > PresentationHostingControlle y=0 | UIInputWindowController y=0
+DEMO step 38-entry-simple
+DEMO alive at 38-entry-simple: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-simple-point
+DEMO alive at 38-entry-simple-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-medium
+DEMO alive at 38-entry-medium: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-medium-point
+DEMO alive at 38-entry-medium-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-detailed
+DEMO alive at 38-entry-detailed: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 38-entry-detailed-point
+DEMO alive at 38-entry-detailed-point: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO new entry sheet: false
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO language fa: فهرست ایمیل‌ها | همهٔ صندوق‌های ورودی | ساده | en_US, week starts on 7, ۲ ساعت،‏ ۳۰ دقیقه, ۱۲۰ kB, ۴۲٪
+DEMO step 39-fa-mail
+DEMO alive at 39-fa-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 39-fa-calendar
+DEMO alive at 39-fa-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 39-fa-reports
+DEMO alive at 39-fa-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 39-fa-settings
+DEMO alive at 39-fa-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO language de: E-Mail-Liste | Alle Eingänge | Einfach | en_US, week starts on 2, 2h 30min, 120 kB, 42 %
+DEMO step 39-de-mail
+DEMO alive at 39-de-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 39-de-calendar
+DEMO alive at 39-de-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 39-de-reports
+DEMO alive at 39-de-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 39-de-settings
+DEMO alive at 39-de-settings: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO safe area top 41.0
+DEMO window top 41.0
+DEMO language system: Mail list | All Inboxes | Simple | en_US, week starts on 1, 2h 30m, 120 kB, 42%
+DEMO step 39-system-mail
+DEMO alive at 39-system-mail: MailRootView 2, ReportsScreen 0, RootView 1
+DEMO step 39-system-calendar
+DEMO alive at 39-system-calendar: MailRootView 1, ReportsScreen 0, RootView 1
+DEMO step 39-system-reports
+DEMO alive at 39-system-reports: MailRootView 1, ReportsScreen 1, RootView 1
+DEMO step 39-system-settings
+DEMO alive at 39-system-settings: MailRootView 1, ReportsScreen 0, RootView 1
