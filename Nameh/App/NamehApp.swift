@@ -198,7 +198,10 @@ struct LanguageDirectionModifier: ViewModifier {
             // Mac: sheets and panels do not take the direction from the view that opens them, but from the window.
             .background {
                 if Platform.isMac {
-                    WindowSceneReader { $0.traitOverrides.layoutDirection = language.isRTL ? .rightToLeft : .leftToRight }
+                    WindowSceneReader {
+                        $0.traitOverrides.layoutDirection = language.isRTL ? .rightToLeft : .leftToRight
+                        WindowDirection.shared.set(rtl: language.isRTL)
+                    }
                 }
             }
             .id(key)
@@ -207,6 +210,38 @@ struct LanguageDirectionModifier: ViewModifier {
                 t.animation = nil
                 t.disablesAnimations = true
             }
+    }
+}
+
+/// Mac: every sheet is a window of its own, which knows neither the direction of the view that opened it nor that of
+/// its window scene. Each window gets the direction of the app's language when it appears.
+@MainActor
+final class WindowDirection {
+    static let shared = WindowDirection()
+    private let windows = NSHashTable<UIWindow>.weakObjects()
+    private var direction: UITraitEnvironmentLayoutDirection?
+    private var watch: NSObjectProtocol?
+
+    func set(rtl: Bool) {
+        direction = rtl ? .rightToLeft : .leftToRight
+        if watch == nil {
+            watch = NotificationCenter.default.addObserver(forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: nil) { note in
+                MainActor.assumeIsolated {
+                    guard let window = note.object as? UIWindow else { return }
+                    WindowDirection.shared.apply(to: window)
+                }
+            }
+        }
+        windows.allObjects.forEach(apply)
+    }
+
+    private func apply(to window: UIWindow) {
+        // Not the system's own windows (text input).
+        let name = String(describing: type(of: window))
+        guard let direction, !name.contains("Input"), !name.contains("TextEffects"), !name.contains("Keyboard") else { return }
+        windows.add(window)
+        window.traitOverrides.layoutDirection = direction
+        window.rootViewController?.traitOverrides.layoutDirection = direction
     }
 }
 

@@ -191,7 +191,14 @@ extension DemoRun {
             let place = b.convert(b.bounds, to: nil)
             let right = (button == "cancel") == rtl
             print("DEMO sheet runs \(rtl ? "right to left" : "LEFT TO RIGHT"), \(button) at the \(right ? "right" : "left")")
-            await hands("c:\(onScreen(CGPoint(x: right ? place.maxX - 40 : place.minX + 40, y: place.midY), window))")
+            var point = CGPoint(x: right ? place.maxX - 40 : place.minX + 40, y: place.midY)
+            if let own = b.window, own !== window {
+                // The sheet is a window of its own, in the middle of the window it belongs to.
+                point.x += window.bounds.midX - own.bounds.midX
+                point.y += window.bounds.midY - own.bounds.midY
+                print("DEMO sheet window \(type(of: own)) \(own.bounds.size), direction \(own.traitCollection.layoutDirection.rawValue), scene \(own.windowScene?.traitCollection.layoutDirection.rawValue ?? -9), same scene \(own.windowScene === window.windowScene)")
+            }
+            await hands("c:\(onScreen(point, window))")
             try? await Task.sleep(for: .seconds(2))
             print("DEMO sheet after \(button): \(window.rootViewController?.presentedViewController == nil ? "gone" : "STILL ON SCREEN"), note \(editor(in: [window]) != nil ? "open" : "LEFT"), writing \(tv.isFirstResponder)")
             await step(prefix + "g-sheet-after-" + button, wait: 0.3)
