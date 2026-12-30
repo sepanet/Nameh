@@ -267,8 +267,12 @@ extension DemoRun {
             print("DEMO inbox \(part): \(String(describing: mail.selection))")
             MailStore.nextInbox()
         }
+        pageShown = 0
+        let asked = CACurrentMediaTime()
         NotificationCenter.default.post(name: selectFirst, object: nil)
-        await step(prefix + "e-reader", wait: 2)
+        for _ in 0..<80 where pageShown == 0 { try? await Task.sleep(for: .milliseconds(100)) }
+        print("DEMO reader: text after \(pageShown == 0 ? "MORE THAN 8 s" : "\(Int((pageShown - asked) * 1000)) ms")")
+        await step(prefix + "e-reader", wait: 1)
         CommandCenter.shared.send(.action(.readingStyle), scope: "main")
         await step(prefix + "f-reading-style", wait: 0.4)
         for _ in 1..<ReadingStyle.allCases.count {

@@ -136,7 +136,7 @@ extension DemoRun {
         }
         try? await Task.sleep(for: .seconds(1))
         if let card { c.open(card); print("DEMO card opens: \(c.openedFile?.lastPathComponent ?? "NOTHING")") }
-        await step(prefix + "d-file-open", wait: 2)
+        await step(prefix + "d-file-open", wait: Platform.isMac ? 2 : 7)
         c.openedFile = nil
         try? await Task.sleep(for: .seconds(1.5))
         if let attachment {
