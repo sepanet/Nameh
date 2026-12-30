@@ -296,6 +296,7 @@ extension RichTextController {
     private func replaceWithUndo(_ range: NSRange, with text: NSAttributedString) {
         guard let tv = textView, NSMaxRange(range) <= tv.textStorage.length else { return }
         let before = tv.textStorage.attributedSubstring(from: range)
+        newUndoStep()
         tv.textStorage.replaceCharacters(in: range, with: text)
         let now = NSRange(location: range.location, length: text.length)
         tv.undoManager?.registerUndo(withTarget: self) { controller in
@@ -365,6 +366,7 @@ extension RichTextController {
     func resized(_ picture: MailImageAttachment, from old: CGFloat?) {
         guard old != picture.width else { return }
         let now = picture.width
+        newUndoStep()
         textView?.undoManager?.registerUndo(withTarget: self) { controller in
             MainActor.assumeIsolated {
                 if let old { controller.resize(picture, to: old) } else { picture.width = nil; controller.resize(picture, to: picture.picture.size.width) }

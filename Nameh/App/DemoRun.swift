@@ -974,7 +974,9 @@ extension DemoRun {
         #else
         let frame = scene.screen.bounds
         #endif
-        return CGPoint(x: frame.minX + point.x, y: frame.minY + point.y)
+        // The Mac shows the app's points smaller (77 %).
+        let scale = frame.width / max(1, window.bounds.width)
+        return CGPoint(x: frame.minX + point.x * scale, y: frame.minY + point.y * scale)
     }
 
     /// Asks the workflow for a real mouse click ("c") or double click ("dc") at a screen point and waits

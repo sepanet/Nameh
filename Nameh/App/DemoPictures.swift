@@ -84,15 +84,10 @@ extension DemoRun {
         look()
         guard let a = attachment, let f = card else { print("DEMO pictures: MISSING"); return }
         print("DEMO picture stands \(frame(a)), card \(frame(f))")
-        // Each step of the run is one step for undo, as separate clicks are.
-        func single(_ work: () -> Void) {
-            tv.undoManager?.groupsByEvent = false
-            tv.undoManager?.beginUndoGrouping(); work(); tv.undoManager?.endUndoGrouping()
-            tv.undoManager?.groupsByEvent = true
-        }
         tv.undoManager?.removeAllActions()
-        single { c.resize(a, to: 300); c.resized(a, from: 700) }
-        single { c.align(a, .center) }
+        c.resize(a, to: 300)
+        c.resized(a, from: 700)
+        c.align(a, .center)
         if !Platform.isMac { c.selectedPicture = a }
         try? await Task.sleep(for: .seconds(1))
         print("DEMO picture smaller and centred: \(frame(a)), found under its middle: \(c.frame(of: a).map { c.attachment(at: CGPoint(x: $0.midX, y: $0.midY)) === a } ?? false)")

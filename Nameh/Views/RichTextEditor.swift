@@ -668,6 +668,7 @@ final class RichTextController {
                 location = NSMaxRange(one)
             }
             storage.endEditing()
+            newUndoStep()
             registerUndo(of: before, at: range)
         }
         tv.selectedRange = sel
@@ -676,6 +677,13 @@ final class RichTextController {
         tv.typingAttributes = typing
         tv.invalidateIntrinsicContentSize()
         changed()
+    }
+
+    /// What follows is a step of its own for ⌘Z, and never takes back what was typed or pasted just before it.
+    func newUndoStep() {
+        guard let undo = textView?.undoManager, undo.groupsByEvent, undo.groupingLevel == 1, !undo.isUndoing, !undo.isRedoing else { return }
+        undo.endUndoGrouping()
+        undo.beginUndoGrouping()
     }
 
     /// ⌘Z after a template: the look from before, as long as the text is still the same.
