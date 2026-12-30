@@ -1,5 +1,4 @@
 import SwiftUI
-import PhotosUI
 
 // MARK: - Signatures
 
@@ -75,8 +74,7 @@ private struct SignatureEditor: View {
     @State private var editor = RichTextController()
     @State private var mode = Mode.formatted
     @State private var htmlSource = ""
-    @State private var showPhotos = false
-    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var files = FileRequest()
     @State private var htmlError = false
 
     enum Mode { case formatted, html }
@@ -121,7 +119,7 @@ private struct SignatureEditor: View {
                 if mode == .formatted && editor.isFocused {
                     VStack(spacing: 0) {
                         Divider()
-                        FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showPhotos = true }) { EmptyView() }
+                        FormattingBar(controller: editor, onPhoto: { files.ask(.pictures) }, onAttach: { files.ask(.pictures) }) { EmptyView() }
                     }
                 }
             }
@@ -134,18 +132,12 @@ private struct SignatureEditor: View {
                     htmlError = true
                 }
             }
-            .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 2, matching: .images)
-            .onChange(of: photoItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task {
-                    for item in items {
-                        if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                            editor.insertImage(image.scaledDown(maxDimension: 600), maxWidth: 220)
-                        }
-                    }
-                    photoItems = []
+            .modifier(FilePicking(request: $files, limit: 2) { chosen in
+                for file in chosen {
+                    if let image = UIImage(data: file.data) { editor.insertImage(image.scaledDown(maxDimension: 600), maxWidth: 220) }
                 }
-            }
+            })
+            .onAppear { editor.dropWidth = 220 }
             .alert("This HTML could not be read.", isPresented: $htmlError) { Button("OK", role: .cancel) {} }
             .navigationTitle(signature.name.isEmpty ? Text("New signature") : Text(verbatim: signature.name))
             .navigationBarTitleDisplayMode(.inline)

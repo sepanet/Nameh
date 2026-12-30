@@ -516,6 +516,21 @@ struct HTMLMessageView: UIViewRepresentable {
         });
       }
 
+      // The app's style lets the height follow the width. A picture that was given only a height (a logo of 40 px) would
+      // then be shown in its own size, which can fill the page: it is marked, and keeps the height it came with.
+      function heights(){
+        var list = Array.prototype.slice.call(document.images);
+        list.forEach(function(i){ i.setAttribute('data-nameh-tall', ''); });
+        var tall = list.map(function(i){
+          if (i.computedStyleMap) {
+            var m = i.computedStyleMap(), w = m.get('width'), h = m.get('height');
+            if (w && h) return String(w) === 'auto' && String(h) !== 'auto';
+          }
+          return !i.getAttribute('width') && !px(i.style.width) && !!(px(i.getAttribute('height')) || px(i.style.height));
+        });
+        list.forEach(function(i, n){ if (!tall[n]) i.removeAttribute('data-nameh-tall'); });
+      }
+
       function fit(){
         // Not on screen yet: the resize that follows starts it again.
         if (!document.body || width() < 100) return;
@@ -547,6 +562,7 @@ struct HTMLMessageView: UIViewRepresentable {
         return true;
       };
       try {
+        heights();
         fit();
         window.addEventListener('load', fit);
         var last = width(), reflowedAt = done ? last : 0, wider = 0;

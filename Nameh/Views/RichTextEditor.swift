@@ -74,12 +74,6 @@ enum ComposeFont: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// An image the user put into the message; becomes an inline `cid:` part.
-final class MailImageAttachment: NSTextAttachment {
-    var jpeg = Data()
-    var contentID = UUID().uuidString.lowercased() + "@nameh"
-}
-
 // MARK: - Controller
 
 @MainActor @Observable
@@ -91,8 +85,30 @@ final class RichTextController {
     ]
 
     weak var textView: UITextView?
-    /// Files (not text or pictures) dropped on the text: the composer attaches them instead of putting them in the text.
-    @ObservationIgnored var onDropFiles: (([NSItemProvider]) -> Void)?
+    /// Files that are not pictures, dropped on the text: the composer attaches them. Notes keep them in the text.
+    @ObservationIgnored var onDropFiles: (([DroppedFiles.File]) -> Void)?
+    /// Dropped files that were too large for a note.
+    @ObservationIgnored var onTooLarge: (([String]) -> Void)?
+    /// The widest a dropped picture may start (signatures).
+    @ObservationIgnored var dropWidth: CGFloat?
+    /// The file of a card that was clicked, to be shown.
+    var openedFile: URL?
+    @ObservationIgnored let filesFolder = UUID().uuidString
+    /// The picture that was clicked: it has a frame with corners to drag.
+    @ObservationIgnored var selectedPicture: MailImageAttachment? {
+        didSet {
+            guard selectedPicture !== oldValue else { return }
+            pictureFrame?.removeFromSuperview()
+            pictureFrame = nil
+            guard let selectedPicture, let tv = textView else { return }
+            let style: ColorScheme = tv.traitCollection.userInterfaceStyle == .dark ? .dark : .light
+            let view = PictureFrameView(selectedPicture, controller: self, accent: UIColor(SettingsStore.shared.theme(for: style).accent))
+            tv.addSubview(view)
+            pictureFrame = view
+            view.place()
+        }
+    }
+    @ObservationIgnored private(set) var pictureFrame: PictureFrameView?
     var isFocused = false
     /// Bumped on every edit so SwiftUI can react (empty check, autosave…).
     var revision = 0
@@ -162,6 +178,7 @@ final class RichTextController {
 
     func setText(_ text: String) {
         guard let tv = textView else { return }
+        selectedPicture = nil
         let s = NSMutableAttributedString(string: text, attributes: baseAttributes)
         if noteRules { layOutNote(s) }
         // Quoted history in grey so the new text stands out.
@@ -199,7 +216,9 @@ final class RichTextController {
         guard let tv = textView else { return }
         let s = NSMutableAttributedString(attributedString: tv.attributedText)
         let safe = NSRange(location: min(range.location, s.length), length: min(range.length, max(0, s.length - range.location)))
-        s.replaceCharacters(in: safe, with: text)
+        let own = NSMutableAttributedString(attributedString: text)
+        adoptAttachments(own)
+        s.replaceCharacters(in: safe, with: own)
         tv.attributedText = s
         tv.typingAttributes = baseAttributes
         tv.selectedRange = NSRange(location: safe.location, length: 0)
@@ -415,13 +434,11 @@ final class RichTextController {
     /// Loads formatted text (a saved note).
     func setAttributed(_ text: NSAttributedString) {
         guard let tv = textView else { return }
-        if noteRules {
-            let s = NSMutableAttributedString(attributedString: text)
-            layOutNote(s)
-            tv.attributedText = s
-        } else {
-            tv.attributedText = text
-        }
+        selectedPicture = nil
+        let s = NSMutableAttributedString(attributedString: text)
+        adoptAttachments(s)
+        if noteRules { layOutNote(s) }
+        tv.attributedText = s
         tv.typingAttributes = baseAttributes
         changed()
         if noteRules, let old = savedStyle {
@@ -532,7 +549,9 @@ final class RichTextController {
             var location = 0
             while location < ns.length {
                 let range = ns.paragraphRange(for: NSRange(location: location, length: 0))
-                let found = Self.writingDirection(of: ns.substring(with: range))
+                let text = ns.substring(with: range)
+                if Self.isPictureLine(text) { location = NSMaxRange(range); continue }
+                let found = Self.writingDirection(of: text)
                 s.enumerateAttribute(.paragraphStyle, in: range) { v, sub, _ in
                     let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? self.baseParagraph()
                     // A paragraph with a spacing of its own (from a template) keeps it.
@@ -569,10 +588,13 @@ final class RichTextController {
             let text = ns.substring(with: paragraph)
             let found = Self.writingDirection(of: text)
             let hasRTL = text.unicodeScalars.contains { Self.isRTLLetter($0) }
-            let line = Self.isDrawnLine(text)
+            let line = Self.isDrawnLine(text), picture = Self.isPictureLine(text)
             s.enumerateAttribute(.paragraphStyle, in: paragraph) { v, sub, _ in
                 let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? self.baseParagraph()
-                if self.lineSpacing > 0, p.lineHeightMultiple == 0 { p.lineHeightMultiple = self.lineSpacing }
+                if picture {
+                    // The space between lines would be a part of the picture's height.
+                    p.lineHeightMultiple = 1
+                } else if self.lineSpacing > 0, p.lineHeightMultiple == 0 { p.lineHeightMultiple = self.lineSpacing }
                 switch p.alignment {
                 case .right:
                     if loading, hasRTL || self.direction == .rightToLeft { p.baseWritingDirection = .rightToLeft }
@@ -638,7 +660,7 @@ final class RichTextController {
             while location < NSMaxRange(range) {
                 let one = ns.paragraphRange(for: NSRange(location: location, length: 0))
                 let text = ns.substring(with: one)
-                if !Self.isDrawnLine(text) {
+                if !Self.isDrawnLine(text), !Self.isPictureLine(text) {
                     for key in [NSAttributedString.Key.backgroundColor, .underlineStyle, .strikethroughStyle] { storage.removeAttribute(key, range: one) }
                     storage.addAttributes(look, range: one)
                     storage.addAttribute(.paragraphStyle, value: paragraph(t, for: text), range: one)
@@ -848,6 +870,12 @@ final class RichTextController {
         return t.count >= 3 && t.allSatisfy { $0 == lineCharacter }
     }
 
+    /// Pictures or files and nothing else.
+    nonisolated static func isPictureLine(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !t.isEmpty && t.allSatisfy { $0 == "\u{FFFC}" }
+    }
+
     /// Three or more dashes (or kashida) and nothing else.
     nonisolated static func isDashes(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -959,28 +987,6 @@ final class RichTextController {
         return nil
     }
 
-    func insertImage(_ image: UIImage, maxWidth: CGFloat? = nil) {
-        guard let tv = textView else { return }
-        let resized = image.scaledDown(maxDimension: 1600)
-        let attachment = MailImageAttachment()
-        attachment.jpeg = resized.jpegData(compressionQuality: 0.8) ?? Data()
-        attachment.image = resized
-        var width = min(resized.size.width, max(120, tv.bounds.width - tv.textContainerInset.left - tv.textContainerInset.right - 12))
-        if let maxWidth { width = min(width, maxWidth) }
-        attachment.bounds = CGRect(x: 0, y: 0, width: width, height: width * resized.size.height / max(1, resized.size.width))
-        let s = NSMutableAttributedString(attributedString: tv.attributedText)
-        let insert = NSMutableAttributedString(string: "\n")
-        insert.append(NSAttributedString(attachment: attachment))
-        insert.append(NSAttributedString(string: "\n"))
-        insert.addAttributes(baseAttributes, range: NSRange(location: 0, length: insert.length))
-        let at = min(tv.selectedRange.location, s.length)
-        s.replaceCharacters(in: NSRange(location: at, length: tv.selectedRange.length), with: insert)
-        tv.attributedText = s
-        tv.selectedRange = NSRange(location: at + insert.length, length: 0)
-        tv.typingAttributes = baseAttributes
-        changed()
-    }
-
     // MARK: HTML export
 
     /// HTML body plus the pictures it references.
@@ -1011,7 +1017,8 @@ final class RichTextController {
                 s.enumerateAttributes(in: content) { attrs, range, _ in
                     if let a = attrs[.attachment] as? NSTextAttachment {
                         if let part = Self.part(for: a) {
-                            let w = a.bounds.width > 0 ? " width=\"\(Int(a.bounds.width))\"" : ""
+                            let width = (a as? MailImageAttachment)?.width ?? a.bounds.width
+                            let w = width > 0 ? " width=\"\(Int(width))\"" : ""
                             if inlineImages {
                                 inner += "<img src=\"data:\(part.mimeType);base64,\(part.data.base64EncodedString())\"\(w) alt=\"\">"
                                 return
@@ -1035,11 +1042,11 @@ final class RichTextController {
     }
 
     private static func part(for a: NSTextAttachment) -> OutgoingPart? {
-        if let m = a as? MailImageAttachment, !m.jpeg.isEmpty {
-            return OutgoingPart(filename: "image-\(m.contentID.prefix(8)).jpg", mimeType: "image/jpeg", data: m.jpeg, contentID: m.contentID)
+        if a is NoteFileAttachment { return nil }
+        if let m = a as? MailImageAttachment, m.isJPEG {
+            return OutgoingPart(filename: "image-\(m.contentID.prefix(8)).jpg", mimeType: "image/jpeg", data: m.bytes, contentID: m.contentID)
         }
-        // Pasted pictures arrive as plain attachments.
-        let image = a.image ?? a.fileWrapper?.regularFileContents.flatMap(UIImage.init(data:))
+        let image = (a as? MailImageAttachment)?.picture ?? a.image ?? a.fileWrapper?.regularFileContents.flatMap(UIImage.init(data:))
         guard let data = image?.scaledDown(maxDimension: 1600).jpegData(compressionQuality: 0.8) else { return nil }
         let cid = UUID().uuidString.lowercased() + "@nameh"
         return OutgoingPart(filename: "image-\(cid.prefix(8)).jpg", mimeType: "image/jpeg", data: data, contentID: cid)
@@ -1107,8 +1114,9 @@ struct RichTextEditor: UIViewRepresentable {
     var initialAttributed: NSAttributedString? = nil
 
     func makeUIView(context: Context) -> UITextView {
-        // Notes use TextKit 1: lines drawn across the page ("---") are clipped at the edge there.
-        let tv = controller.noteRules ? NoteTextView(usingTextLayoutManager: false) : UITextView()
+        // TextKit 1: lines drawn across the page ("---") are clipped at the edge there, and it tells exactly where a
+        // picture stands.
+        let tv = NoteTextView(usingTextLayoutManager: false)
         tv.delegate = context.coordinator
         tv.textDropDelegate = context.coordinator
         tv.isScrollEnabled = false
@@ -1125,7 +1133,11 @@ struct RichTextEditor: UIViewRepresentable {
             tap.delegate = context.coordinator
             tv.addGestureRecognizer(tap)
         }
-        (tv as? NoteTextView)?.controller = controller
+        let press = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapAttachment(_:)))
+        press.delegate = context.coordinator
+        press.name = Coordinator.attachmentTap
+        tv.addGestureRecognizer(press)
+        tv.controller = controller
         controller.textView = tv
         if let initialAttributed, initialAttributed.length > 0 {
             controller.setAttributed(initialAttributed)
@@ -1170,24 +1182,66 @@ struct RichTextEditor: UIViewRepresentable {
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let tv = g.view as? UITextView else { return false }
+            if g.name == Self.attachmentTap {
+                // A click anywhere else takes the frame off the picture.
+                if controller.attachment(at: g.location(in: tv)) != nil { return true }
+                controller.selectedPicture = nil
+                return false
+            }
             return link(at: g.location(in: tv), in: tv) != nil
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        static let attachmentTap = "nameh.attachment"
+
+        /// A picture gets its frame, a file opens.
+        @MainActor @objc func tapAttachment(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended, let tv = g.view as? UITextView else { return }
+            switch controller.attachment(at: g.location(in: tv)) {
+            case let picture as MailImageAttachment: controller.selectedPicture = picture
+            case let file as NoteFileAttachment: controller.open(file)
+            default: break
+            }
+        }
+
+        /// The menu of a picture or a file (right-click, or holding it).
+        @MainActor func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+            guard case .textAttachment(let attachment) = textItem.content else { return UITextItem.MenuConfiguration(menu: defaultMenu) }
+            var actions: [UIAction] = []
+            if let file = attachment as? NoteFileAttachment {
+                actions.append(UIAction(title: String(app: "Open"), image: UIImage(systemName: "eye")) { [weak controller] _ in controller?.open(file) })
+                actions.append(UIAction(title: String(app: "Save…"), image: UIImage(systemName: "square.and.arrow.down")) { [weak controller] _ in
+                    if let url = controller?.write(file) { FileExporter.present([url]) }
+                })
+            }
+            actions.append(UIAction(title: String(app: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak controller] _ in
+                controller?.remove(attachment)
+            })
+            return UITextItem.MenuConfiguration(menu: UIMenu(children: actions))
+        }
+
+        /// The buttons and corners around a picture take their own clicks.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let frame = controller.pictureFrame, let view = touch.view else { return true }
+            return !view.isDescendant(of: frame)
+        }
+
+        /// A click on a picture or a file is handled by `tapAttachment`.
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            if case .textAttachment = textItem.content { return nil }
+            return defaultAction
+        }
 
         @MainActor @objc func openLink(_ g: UITapGestureRecognizer) {
             guard g.state == .ended, let tv = g.view as? UITextView, let url = link(at: g.location(in: tv), in: tv) else { return }
             UIApplication.shared.open(url)
         }
 
-        /// True when something dragged is a file other than a picture (pictures and text go into the text).
-        private func carriesFiles(_ session: UIDropSession) -> Bool {
-            session.items.contains { item in
-                let p = item.itemProvider
-                let isFile = p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) || p.suggestedName != nil
-                return isFile && !p.hasItemConformingToTypeIdentifier(UTType.image.identifier)
-                    && p.registeredTypeIdentifiers.contains { UTType($0)?.conforms(to: .data) == true }
-            }
+        /// True when files are dragged in from outside: pictures go into the text, other files to a card or the attachments.
+        /// Moving a picture inside the text is left to the system.
+        private func carriesFiles(_ drop: UITextDropRequest) -> Bool {
+            !drop.isSameView && DroppedFiles.hasFiles(drop.dropSession.items.map(\.itemProvider))
         }
 
         /// Notes: text dragged in from somewhere else comes without its look, like pasted text. Moving text inside the
@@ -1208,8 +1262,7 @@ struct RichTextEditor: UIViewRepresentable {
                 proposal.dropPerformer = .delegate
                 return proposal
             }
-            let handlesFiles = MainActor.assumeIsolated { controller.onDropFiles != nil }
-            guard handlesFiles, carriesFiles(drop.dropSession) else { return drop.suggestedProposal }
+            guard carriesFiles(drop) else { return drop.suggestedProposal }
             let proposal = UITextDropProposal(operation: .copy)
             proposal.dropPerformer = .delegate
             return proposal
@@ -1228,9 +1281,13 @@ struct RichTextEditor: UIViewRepresentable {
                 }
                 return
             }
-            guard carriesFiles(drop.dropSession) else { return }
+            guard carriesFiles(drop) else { return }
             let providers = drop.dropSession.items.map(\.itemProvider)
-            MainActor.assumeIsolated { controller.onDropFiles?(providers) }
+            MainActor.assumeIsolated {
+                guard let tv = controller.textView else { return }
+                let at = tv.offset(from: tv.beginningOfDocument, to: drop.dropPosition)
+                controller.drop(providers, at: at)
+            }
         }
 
         /// Return was pressed at the end of a heading.
@@ -1240,6 +1297,7 @@ struct RichTextEditor: UIViewRepresentable {
 
         func textViewDidChange(_ textView: UITextView) {
             MainActor.assumeIsolated {
+                controller.adoptPasted()
                 controller.noteEdited()
                 if leavesHeading { leavesHeading = false; controller.continueInNormalText() }
                 controller.changed()
@@ -1282,6 +1340,12 @@ struct RichTextEditor: UIViewRepresentable {
                 // What is typed after a link is not part of it.
                 if controller.noteRules, textView.typingAttributes[.link] != nil { textView.typingAttributes[.link] = nil }
                 controller.updateState()
+                // The cursor went somewhere else: the frame comes off the picture.
+                if let picture = controller.selectedPicture {
+                    let sel = textView.selectedRange
+                    if let at = controller.location(of: picture), sel.length <= 1, abs(sel.location - at) <= 1 { return }
+                    controller.selectedPicture = nil
+                }
             }
         }
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -1339,7 +1403,7 @@ final class NoteTextView: UITextView {
     /// its address beside it).
     override func paste(_ sender: Any?) {
         let board = UIPasteboard.general
-        guard let controller, let text = board.string, !text.trimmed.isEmpty,
+        guard let controller, controller.noteRules, let text = board.string, !RichTextController.cleanPaste(text).trimmed.isEmpty,
               !(board.hasImages && URL(string: text.trimmed)?.scheme?.hasPrefix("http") == true) else {
             super.paste(sender)
             return
@@ -1347,11 +1411,31 @@ final class NoteTextView: UITextView {
         controller.pastePlain(text)
     }
 
-    override func pasteAndMatchStyle(_ sender: Any?) { paste(sender) }
+    override func pasteAndMatchStyle(_ sender: Any?) {
+        if controller?.noteRules == true { paste(sender) } else { super.pasteAndMatchStyle(sender) }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // The frame around a picture moves with it.
+        if let frame = controller?.pictureFrame, !frame.place() { controller?.selectedPicture = nil }
+    }
+
+    /// The corners and buttons of the frame come before the text under them.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let frame = controller?.pictureFrame, let hit = frame.hitTest(convert(point, to: frame), with: event) { return hit }
+        return super.hitTest(point, with: event)
+    }
 
     override func caretRect(for position: UITextPosition) -> CGRect {
         var rect = super.caretRect(for: position)
         let length = textStorage.length
+        // Beside a picture the caret is as high as a line, not as the picture.
+        let tall = (font?.lineHeight ?? 20) * 2.5
+        if rect.height > tall {
+            rect.origin.y = rect.maxY - tall
+            rect.size.height = tall
+        }
         guard length > 0, offset(from: beginningOfDocument, to: position) == length,
               (textStorage.string as NSString).character(at: length - 1) == 10 else { return rect }
         layoutManager.ensureLayout(for: textContainer)

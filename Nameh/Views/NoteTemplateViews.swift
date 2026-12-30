@@ -108,8 +108,10 @@ struct NoteTemplateName: View {
 /// Changes one template. Text already written with it stays as it is.
 struct NoteTemplateEditor: View {
     @State var template: NoteTemplate
+    /// Takes this sheet away. Not `dismiss`: on the Mac that left the note behind the sheet instead.
+    var onClose: () -> Void
     @Environment(SettingsStore.self) private var settings
-    @Environment(\.dismiss) private var dismiss
+    @State private var closer = SheetCloser()
     @Environment(\.theme) private var theme
 
     private var exists: Bool { settings.data.noteTemplates.contains { $0.id == template.id } }
@@ -122,6 +124,8 @@ struct NoteTemplateEditor: View {
     private var ownColor: Binding<Color> {
         Binding(get: { Color(hex: template.color) }, set: { template.color = $0.hexString })
     }
+
+    private func close() { closer.close(onClose) }
 
     var body: some View {
         NavigationStack {
@@ -197,21 +201,22 @@ struct NoteTemplateEditor: View {
                         }
                         Button(role: .destructive) {
                             settings.delete(template)
-                            dismiss()
+                            close()
                         } label: { Label("Delete template", systemImage: "trash") }
                     }
                     .listRowBackground(theme.surface)
                 }
             }
             .themedList(theme)
+            .background(SheetCloserAnchor(closer: closer))
             .navigationTitle(exists ? Text("Edit template") : Text("New template"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         settings.save(template)
-                        dismiss()
+                        close()
                     }
                 }
             }
@@ -291,7 +296,7 @@ struct NoteTemplateSection: View {
         }
         .listRowBackground(theme.surface)
         .sheet(item: $editing) { template in
-            NoteTemplateEditor(template: template).environment(\.theme, theme).environment(settings)
+            NoteTemplateEditor(template: template, onClose: { editing = nil }).environment(\.theme, theme).environment(settings)
         }
     }
 }

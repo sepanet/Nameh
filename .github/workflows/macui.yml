@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run one part only: ui (Mac), phone, language (iPhone, only the change of language) or paint (iPhone, only opening e-mails); empty runs both"
+        description: "Run one part only: ui (Mac), notes (Mac, only notes with pictures and windows), phone, language (iPhone, only the change of language) or paint (iPhone, only opening e-mails); empty runs both"
         default: ""
 
 permissions:
@@ -70,6 +70,8 @@ jobs:
         continue-on-error: true
         run: brew install cliclick > /dev/null 2>&1 && which cliclick
       - name: Walk through the screens
+        env:
+          MORE: ${{ inputs.only == 'notes' && '-NamehDemoNotes' || '' }}
         run: |
           mkdir -p /tmp/namehdemo shots
           rm -f ~/Library/Logs/DiagnosticReports/Nameh* 2>/dev/null || true
@@ -82,7 +84,7 @@ jobs:
           tail -20 prepare.log
           sleep 2
           # Second launch: everything comes from the store, as at a real start.
-          "$APP/Contents/MacOS/Nameh" -NamehDemo > app.log 2>&1 &
+          "$APP/Contents/MacOS/Nameh" -NamehDemo $MORE > app.log 2>&1 &
           PID=$!
           for i in $(seq 1 660); do
             sleep 1
@@ -93,7 +95,32 @@ jobs:
             # The app asks for a real mouse click: "c x,y" (one click) or "dc x,y" (double click), in screen points.
             if [ -f /tmp/namehdemo/click ]; then
               read -r kind point < /tmp/namehdemo/click || true
-              cliclick "$kind:$point" && echo "mouse $kind at $point" || echo "no mouse $kind at $point"
+              if [ "$kind" = run ] && [ "$point" = finder ]; then
+                # A Finder window beside the app, with the files the app put in /tmp/namehdrop: they are dragged from there.
+                osascript <<'SCRIPT' || echo "no Finder window"
+          tell application "Finder"
+            activate
+            set theFolder to POSIX file "/tmp/namehdrop" as alias
+            open theFolder
+            delay 1
+            set w to front window
+            set current view of w to icon view
+            set toolbar visible of w to false
+            set statusbar visible of w to false
+            set bounds of w to {1400, 100, 1800, 420}
+            set arrangement of icon view options of w to not arranged
+            set icon size of icon view options of w to 64
+            set position of item "picture.png" of theFolder to {100, 90}
+            set position of item "Plan.pdf" of theFolder to {260, 90}
+            delay 1
+          end tell
+          SCRIPT
+                echo "Finder window asked for"
+              elif [ "$kind" = run ]; then
+                cliclick -w 120 $point && echo "hands: $point" || echo "no hands: $point"
+              else
+                cliclick "$kind:$point" && echo "mouse $kind at $point" || echo "no mouse $kind at $point"
+              fi
               rm -f /tmp/namehdemo/click
             fi
           done
@@ -135,7 +162,7 @@ jobs:
 
   # The same sample data on an iPhone simulator: the first start (terms, account, tour) and the AI set-up guide.
   phone:
-    if: inputs.only != 'ui'
+    if: inputs.only != 'ui' && inputs.only != 'notes'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:

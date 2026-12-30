@@ -126,8 +126,11 @@ actor LineConnection {
     func send(_ data: Data) async throws {
         let task = self.task
         let timeout = self.timeout
+        // The system can answer twice (a connection cut while the app is in the background): the second answer is ignored.
+        let once = ResumeOnce()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             task.write(data, timeout: timeout) { error in
+                guard once.claim() else { return }
                 if let error { cont.resume(throwing: error) } else { cont.resume() }
             }
         }
@@ -136,8 +139,10 @@ actor LineConnection {
     private func fill() async throws {
         let task = self.task
         let timeout = self.timeout
+        let once = ResumeOnce()
         let (data, atEOF): (Data?, Bool) = try await withCheckedThrowingContinuation { cont in
             task.readData(ofMinLength: 1, maxLength: 128 * 1024, timeout: timeout) { data, eof, error in
+                guard once.claim() else { return }
                 if let error { cont.resume(throwing: error) } else { cont.resume(returning: (data, eof)) }
             }
         }

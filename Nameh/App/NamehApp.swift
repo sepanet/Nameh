@@ -99,6 +99,22 @@ struct NamehApp: App {
         // Freely resizable (wider too); only the content's minimum size counts.
         .windowResizability(.contentMinSize)
 
+        // … and a note as well.
+        WindowGroup(id: NoteWindow.sceneID, for: UUID.self) { $id in
+            NoteWindow(id: id)
+                .environment(settings)
+                .environment(mail)
+                .environment(calendar)
+                .environment(mcp)
+                .environment(\.locale, settings.locale)
+                .modifier(LanguageDirectionModifier(language: settings.data.appLanguage))
+                .preferredColorScheme(settings.data.appearance.colorScheme)
+                .onOpenURL { url in NotificationRouter.shared.open(url) }
+        }
+        .modelContainer(container)
+        .defaultSize(width: 720, height: 760)
+        .windowResizability(.contentMinSize)
+
         // On the Mac each new message gets a window of its own.
         WindowGroup(id: ComposeWindow.sceneID, for: UUID.self) { $id in
             ComposeWindow(id: id)
@@ -179,6 +195,12 @@ struct LanguageDirectionModifier: ViewModifier {
         // old screens stayed alive under the new ones, and both answered to commands.
         let key = language == .system ? AppStrings.systemLanguage : language.rawValue
         content.environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+            // Mac: sheets and panels do not take the direction from the view that opens them, but from the window.
+            .background {
+                if Platform.isMac {
+                    WindowSceneReader { $0.traitOverrides.layoutDirection = language.isRTL ? .rightToLeft : .leftToRight }
+                }
+            }
             .id(key)
             .transition(.identity)
             .transaction(value: key) { t in

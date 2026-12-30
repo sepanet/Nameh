@@ -149,7 +149,8 @@ struct NoteStyleSheet: View {
     var custom: Bool
     /// The new style, and whether it is the note's own (false: the defaults again).
     var onChange: (NoteStyle, Bool) -> Void
-    @Environment(\.dismiss) private var dismiss
+    var onClose: () -> Void
+    @State private var closer = SheetCloser()
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -166,7 +167,7 @@ struct NoteStyleSheet: View {
                     Section {
                         Button {
                             onChange(.defaults, false)
-                            dismiss()
+                            closer.close(onClose)
                         } label: { Label("Use the default style", systemImage: "arrow.uturn.backward") }
                     } footer: {
                         Text("The style from Settings › Notes.")
@@ -175,9 +176,10 @@ struct NoteStyleSheet: View {
                 }
             }
             .themedList(theme)
+            .background(SheetCloserAnchor(closer: closer))
             .navigationTitle("Note style")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { closer.close(onClose) } } }
             .onChange(of: style) { _, new in onChange(new, true) }
         }
         .presentationDetents([.medium, .large])

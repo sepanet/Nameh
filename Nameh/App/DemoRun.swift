@@ -23,12 +23,15 @@ enum DemoRun {
     static let paintOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoPaint")
     /// With `languageOnly`: the language changes in the middle of the tour, as in the whole walk.
     static let languageInTour = ProcessInfo.processInfo.arguments.contains("-NamehDemoTour")
+    /// Mac: only the notes with their pictures, files and windows (and the assistant's buttons).
+    static let notesOnly = ProcessInfo.processInfo.arguments.contains("-NamehDemoNotes")
     #else
     static let isOn = false
     static let preparing = false
     static let phone = false
     static let many = false
     static let languageOnly = false
+    static let notesOnly = false
     #endif
 
     /// The walk runs once, even if the root view starts its task again.
@@ -57,6 +60,12 @@ enum DemoRun {
     static let editTemplate = Notification.Name("nameh.demo.editTemplate")
     /// Opens the note in userInfo["row"] of the notes list, as a tap on it does.
     static let openNote = Notification.Name("nameh.demo.openNote")
+    /// Asks for a file as the picture ("pictures") and paperclip ("files") buttons of a note do.
+    static let askFiles = Notification.Name("nameh.demo.askFiles")
+    /// Puts a sample question and answer into the assistant.
+    static let fillChat = Notification.Name("nameh.demo.fillChat")
+    /// The note's own window.
+    nonisolated(unsafe) static weak var noteScene: UIWindowScene?
     /// When the page of an open e-mail last reported its height (it is on screen then).
     @MainActor static var pageShown: CFTimeInterval = 0
     /// An e-mail was opened from the list.
@@ -518,7 +527,9 @@ extension DemoRun {
     }
 
     /// A letter in a column of 600 px at the left, as many services send them.
-    static let letter = "<html><body><div style=\"max-width:600px;padding:24px\"><h2>Office move</h2>"
+    /// It starts with a logo that has a height only: it must not be shown in its full size.
+    static let letter = "<html><body><div style=\"max-width:600px;padding:24px\"><center><img height=\"44\" src=\"data:image/png;base64,"
+        + samplePicture(.darkGray, size: CGSize(width: 1000, height: 1200)).base64EncodedString() + "\"></center><h2>Office move</h2>"
         + String(repeating: "<p>The boxes arrive on Monday morning. Please label everything that goes to the second floor, and keep the way to the lift free until noon.</p>", count: 5)
         + "<p><a href=\"https://example.com\" style=\"display:inline-block;border:1px solid #99a;padding:10px 16px\">Open the plan</a></p></div></body></html>"
 
@@ -579,6 +590,14 @@ extension DemoRun {
             exit(0)
         }
         fitWindow()
+        if notesOnly {
+            await mail.refreshAll()
+            await walkPictures("n")
+            await walkAssistant("n")
+            stage("done")
+            try? await Task.sleep(for: .seconds(3))
+            exit(0)
+        }
         // As at a real start: folders and new mail come from the (sample) server.
         await mail.refreshAll()
 
@@ -689,6 +708,8 @@ extension DemoRun {
             await step("13c-mail-fa-" + name, wait: 0.2)
         }
         await walkWriting("13w")
+        await walkPictures("13x")
+        await walkAssistant("13y")
         center.send(.goReports)
         await step("13d-reports-fa")
         settings.data.macBandColor = .graphite
@@ -834,6 +855,8 @@ extension DemoRun {
         await walkReportEntry("p00r")
         await walkNotes("p00n-")
         await walkWriting("p00w-")
+        await walkPictures("p00x-")
+        await walkAssistant("p00y-")
         CommandCenter.shared.send(.goMail)
         try? await Task.sleep(for: .seconds(1))
         let onboarding = Onboarding.shared
@@ -960,6 +983,30 @@ extension DemoRun {
         }
         try? FileManager.default.removeItem(at: file)
         return false
+    }
+
+    /// Several orders for the mouse and keyboard tool in one go (cliclick's own words), or "finder".
+    @MainActor
+    static func hands(_ orders: String) async {
+        let file = folder.appendingPathComponent("click")
+        try? "run \(orders)".write(to: file, atomically: true, encoding: .utf8)
+        for _ in 0..<120 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if !FileManager.default.fileExists(atPath: file.path) { return }
+        }
+        try? FileManager.default.removeItem(at: file)
+        print("DEMO hands: nobody took \(orders)")
+    }
+
+    /// The point of a window on the screen, as the mouse tool wants it.
+    @MainActor
+    static func onScreen(_ p: CGPoint, _ window: UIWindow) -> String {
+        #if targetEnvironment(macCatalyst)
+        let frame = window.windowScene?.effectiveGeometry.systemFrame ?? .zero
+        #else
+        let frame = CGRect.zero
+        #endif
+        return "\(Int(frame.minX + p.x)),\(Int(frame.minY + p.y))"
     }
 
     /// The e-mail window of the run and the scope its toolbar sends with.

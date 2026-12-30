@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import PhotosUI
 import UniformTypeIdentifiers
 
 struct ChatEntry: Identifiable, Codable {
@@ -97,9 +96,9 @@ struct AssistantScreen: View {
     @State private var providerID: UUID?
     @FocusState private var inputFocused: Bool
     @State private var pendingFiles: [ChatAttachment] = []
-    @State private var photoItems: [PhotosPickerItem] = []
-    @State private var showPhotos = false
-    @State private var showFiles = false
+    @State private var files = FileRequest()
+    /// The message whose text was just copied (its button shows a tick for a moment).
+    @State private var copied: UUID?
     /// Files are being dragged over the chat.
     @State private var dropTargeted = false
     /// The e-mail this chat is about, if it was opened from one.
@@ -237,6 +236,16 @@ struct AssistantScreen: View {
                 }
             }
             .background(theme.background.ignoresSafeArea())
+            #if NAMEH_DEMO
+            .onReceive(NotificationCenter.default.publisher(for: DemoRun.fillChat)) { n in
+                entries = n.object == nil ? [] : [
+                    ChatEntry(kind: .user, text: "برای جلسهٔ فردا سه نکتهٔ کوتاه بنویس."),
+                    ChatEntry(kind: .assistant, text: "۱. **زمان** را از اول معلوم کنید.\n۲. برای هر موضوع یک نفر مسئول باشد.\n۳. در پایان، تصمیم‌ها را بنویسید."),
+                    ChatEntry(kind: .user, text: "And in English, please."),
+                    ChatEntry(kind: .assistant, text: "Start with the time you have, name one person per topic, and write down the decisions."),
+                ]
+            }
+            #endif
             .safeAreaInset(edge: .bottom) { inputBar }
             // Files dragged onto the chat go along with the next question.
             .onDrop(of: DroppedFiles.types, isTargeted: $dropTargeted) { providers in
@@ -441,27 +450,31 @@ struct AssistantScreen: View {
                             .background(theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
                             .textSelection(.enabled)
+                        messageButtons(entry)
                     }
                 }
             }
         case .assistant:
-            Text(Self.markdown(entry.text))
-                .appFont(.body)
-                .lineSpacing(5)
-                .foregroundStyle(theme.text)
-                .textSelection(.enabled)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
-                .padding(14)
-                .background(theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .environment(\.openURL, OpenURLAction { url in
-                    NotificationRouter.shared.open(url) ? .handled : .systemAction
-                })
-                .contextMenu {
-                    Button { UIPasteboard.general.string = entry.text } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    Button { SpeechReader.shared.speak(entry.text) } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Self.markdown(entry.text))
+                    .appFont(.body)
+                    .lineSpacing(5)
+                    .foregroundStyle(theme.text)
+                    .textSelection(.enabled)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, entry.text.isRTL ? .rightToLeft : .leftToRight)
+                    .padding(14)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .environment(\.openURL, OpenURLAction { url in
+                        NotificationRouter.shared.open(url) ? .handled : .systemAction
+                    })
+                    .contextMenu {
+                        Button { copy(entry) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                        Button { readAloud(entry) } label: { Label("Read aloud", systemImage: "speaker.wave.2") }
+                    }
+                if !entry.text.trimmed.isEmpty { messageButtons(entry) }
+            }
         case .tool:
             Label(entry.text, systemImage: "wrench.and.screwdriver")
                 .font(.caption)
@@ -475,6 +488,49 @@ struct AssistantScreen: View {
         }
     }
 
+    /// Under each message: copy it, have it read (and stop that).
+    private func messageButtons(_ entry: ChatEntry) -> some View {
+        let reader = SpeechReader.shared
+        let reading = reader.isActive && reader.reading == entry.id
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 16) {
+                Button { copy(entry) } label: {
+                    Label(copied == entry.id ? "Copied" : "Copy", systemImage: copied == entry.id ? "checkmark" : "doc.on.doc")
+                }
+                Button { readAloud(entry) } label: {
+                    Label(reading ? "Stop" : "Read aloud", systemImage: reading ? "stop.circle" : "speaker.wave.2")
+                }
+            }
+            if !reader.isActive, reader.reading == entry.id, let problem = reader.lastError {
+                Text(verbatim: problem).foregroundStyle(.orange)
+            }
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+        .foregroundStyle(theme.secondaryText)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+    }
+
+    /// The words of an entry without the marks of its formatting.
+    private func words(_ entry: ChatEntry) -> String {
+        entry.kind == .assistant ? String(Self.markdown(entry.text).characters) : entry.text
+    }
+
+    private func copy(_ entry: ChatEntry) {
+        UIPasteboard.general.string = words(entry)
+        copied = entry.id
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if copied == entry.id { copied = nil }
+        }
+    }
+
+    private func readAloud(_ entry: ChatEntry) {
+        let reader = SpeechReader.shared
+        if reader.isActive, reader.reading == entry.id { reader.stop() } else { reader.speak(words(entry), as: entry.id) }
+    }
+
     /// Renders the model's Markdown (bold, lists, links) without block layout surprises.
     static func markdown(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
@@ -483,36 +539,16 @@ struct AssistantScreen: View {
 
     private var attachMenu: some View {
         Menu {
-            Button { showPhotos = true } label: { Label("Photos", systemImage: "photo") }
-            Button { showFiles = true } label: { Label("Files", systemImage: "doc") }
+            Button { files.ask(.pictures) } label: { Label(Platform.isMac ? "Picture" : "Photos", systemImage: "photo") }
+            Button { files.ask(.files) } label: { Label("Files", systemImage: "doc") }
         } label: {
             Image(systemName: "paperclip").font(.system(size: 22))
         }
         .accessibilityLabel(Text("Attach file"))
         .padding(.bottom, 6)
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 5, matching: .images)
-        .onChange(of: photoItems) { _, items in
-            guard !items.isEmpty else { return }
-            Task {
-                for (i, item) in items.enumerated() {
-                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                       let jpeg = image.resizedForAI().jpegData(compressionQuality: 0.8) {
-                        pendingFiles.append(ChatAttachment(name: String(app: "Picture \(i + 1)"), mimeType: "image/jpeg", data: jpeg))
-                    }
-                }
-                photoItems = []
-            }
-        }
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            for url in urls {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url) else { continue }
-                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                addChatFile(name: url.lastPathComponent, mimeType: mime, data: data)
-            }
-        }
+        .modifier(FilePicking(request: $files, limit: 5) { chosen in
+            for file in chosen { addChatFile(name: file.name, mimeType: file.mimeType, data: file.data) }
+        })
     }
 
     /// Adds a file to the next question; pictures are made smaller for the AI.

@@ -1666,3 +1666,6 @@
 "Align right" = "Aligner à droite";
 "Right-click to change this template" = "Clic droit pour modifier ce modèle";
 "Ready-made looks above the formatting bar of a note. Tap one to use it for the paragraph; hold it, or right-click it on the Mac, to change it. Drag to sort." = "Des styles tout prêts au-dessus de la barre de mise en forme d’une note. Touchez-en un pour l’appliquer au paragraphe ; maintenez-le, ou faites un clic droit sur le Mac, pour le modifier. Faites glisser pour trier.";
+"Resize picture" = "Redimensionner l’image";
+"This note is no longer here" = "Cette note n’est plus ici";
+"Larger than 20 MB, not added: %@" = "Plus de 20 Mo, non ajouté : %@";

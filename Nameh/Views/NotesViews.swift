@@ -1,6 +1,6 @@
 import SwiftUI
 import SwiftData
-import PhotosUI
+import QuickLook
 import CryptoKit
 
 // MARK: - Tasks, notes and reports
@@ -103,6 +103,9 @@ struct NotesScreen: View {
     @State private var addingFolder = false
     @State private var renaming: String?
     @State private var properties: Note?
+    @Environment(\.openWindow) private var openWindow
+    /// The note clicked last in the list, and when (Mac: a second click right after it is a double click).
+    @State private var clicked: (id: UUID, at: Date)?
 
     private var active: [Note] { notes.filter { $0.deletedAt == nil } }
     private var trashed: [Note] { notes.filter { $0.deletedAt != nil } }
@@ -125,9 +128,12 @@ struct NotesScreen: View {
                         .listRowBackground(Color.clear)
                 }
                 ForEach(shown) { note in
-                    Button { open(note) } label: { row(note) }
+                    Button { clicked = (note.id, .now); open(note) } label: { row(note) }
                         .listRowBackground(theme.surface)
                         .contextMenu {
+                            if Platform.isMac {
+                                Button { openInWindow(note) } label: { Label("Open in new window", systemImage: "arrow.up.forward.square") }
+                            }
                             Button { note.pinned.toggle(); try? context.save() } label: {
                                 Label(note.pinned ? "Unpin" : "Pin", systemImage: note.pinned ? "pin.slash" : "pin")
                             }
@@ -151,6 +157,16 @@ struct NotesScreen: View {
                 }
             }
             .themedList(theme)
+            .background {
+                // The first click already opens the note here; the second one moves it to a window of its own.
+                if Platform.isMac {
+                    WindowDoubleClick {
+                        guard let last = clicked, last.at.timeIntervalSinceNow > -1.2, let note = stored(last.id) else { return }
+                        clicked = nil
+                        openInWindow(note)
+                    }
+                }
+            }
             .overlay {
                 if active.isEmpty {
                     ContentUnavailableView {
@@ -201,7 +217,7 @@ struct NotesScreen: View {
                 .environment(\.theme, theme).environment(settings)
             }
             .sheet(item: $properties) { note in
-                NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
+                NotePropertiesView(note: note, onClose: { properties = nil }).environment(\.theme, theme).environment(settings)
             }
             .alert("New folder", isPresented: $addingFolder) {
                 TextField("Name", text: $newFolderName)
@@ -223,7 +239,8 @@ struct NotesScreen: View {
                     NoteEditorView(note: note,
                                    neighbor: { step in neighbor(of: note, step: step) },
                                    onNavigate: { open($0) },
-                                   onClose: { path = [] })
+                                   onClose: { path = [] },
+                                   onOpenWindow: { openInWindow(note) })
                         .id(id)
                 } else {
                     // Deleted in the meantime (here or on another device).
@@ -240,14 +257,15 @@ struct NotesScreen: View {
                 Self.lastOpened = new.last
                 // A note left empty is not kept.
                 guard let id = old.last, id != new.last, let left = stored(id) else { return }
-                if !left.locked, left.plainText.trimmed.isEmpty, left.title.trimmed.isEmpty {
+                if !left.locked, left.plainText.trimmed.isEmpty, left.title.trimmed.isEmpty, left.content == nil, !NoteWindow.open.contains(id) {
                     context.delete(left)
                     try? context.save()
                 }
             }
             #if NAMEH_DEMO
             .onReceive(NotificationCenter.default.publisher(for: DemoRun.openNote)) { n in
-                if let row = n.userInfo?["row"] as? Int, let note = shown.dropFirst(row).first { open(note) }
+                guard let row = n.userInfo?["row"] as? Int else { return }
+                if row < 0 { path = [] } else if let note = shown.dropFirst(row).first { open(note) }
             }
             .onChange(of: path, initial: true) { _, new in print("DEMO notes: \(new.isEmpty ? "list" : "note open")") }
             #endif
@@ -255,6 +273,13 @@ struct NotesScreen: View {
     }
 
     private func open(_ note: Note) { path = [note.id] }
+
+    /// Mac: a window of its own; the main window shows the list again.
+    private func openInWindow(_ note: Note) {
+        NoteWindow.open.insert(note.id)
+        openWindow(id: NoteWindow.sceneID, value: note.id)
+        path = []
+    }
 
     /// The note with this id; asked from the store too, because the list hears of a new note a moment later.
     private func stored(_ id: UUID) -> Note? {
@@ -396,6 +421,10 @@ struct NoteEditorView: View {
     var neighbor: (Int) -> Note? = { _ in nil }
     var onNavigate: (Note) -> Void = { _ in }
     var onClose: () -> Void = {}
+    /// Mac: opens this note in a window of its own.
+    var onOpenWindow: (() -> Void)?
+    /// Already in a window of its own.
+    var inWindow = false
 
     @Environment(\.modelContext) private var context
     @Environment(SettingsStore.self) private var settings
@@ -427,8 +456,7 @@ struct NoteEditorView: View {
     @State private var appleRequest: AppleTranslationRequest?
     @State private var confirmDelete = false
     @State private var showProperties = false
-    @State private var showPhotos = false
-    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var files = FileRequest()
     @State private var showStyle = false
     /// The template being changed, and whether the note was being written in then.
     @State private var editingTemplate: NoteTemplate?
@@ -450,11 +478,13 @@ struct NoteEditorView: View {
     }
 
     init(note: Note, neighbor: @escaping (Int) -> Note? = { _ in nil }, onNavigate: @escaping (Note) -> Void = { _ in },
-         onClose: @escaping () -> Void = {}) {
+         onClose: @escaping () -> Void = {}, onOpenWindow: (() -> Void)? = nil, inWindow: Bool = false) {
         _note = Bindable(note)
         self.neighbor = neighbor
         self.onNavigate = onNavigate
         self.onClose = onClose
+        self.onOpenWindow = onOpenWindow
+        self.inWindow = inWindow
         let controller = RichTextController()
         controller.use(note.effectiveStyle)
         controller.savedStyle = note.savedStyle
@@ -531,7 +561,7 @@ struct NoteEditorView: View {
                         writingBefore = true
                         editingTemplate = template
                     }
-                    FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showPhotos = true }) {
+                    FormattingBar(controller: editor, onPhoto: { files.ask(.pictures) }, onAttach: { files.ask(.files) }) {
                         if settings.data.aiInNotes { aiMenu }
                         if settings.data.dictationEnabled { DictationLiveButton(size: 18, editor: editor) }
                     }
@@ -545,6 +575,11 @@ struct NoteEditorView: View {
                 if let undoSnapshot {
                     Button { editor.restore(undoSnapshot); self.undoSnapshot = nil } label: { Image(systemName: "arrow.uturn.backward") }
                         .accessibilityLabel(Text("Undo"))
+                }
+                if Platform.isMac, !inWindow, let onOpenWindow {
+                    Button { save(); onOpenWindow() } label: { Image(systemName: "arrow.up.forward.square") }
+                        .help(Text("Open in new window"))
+                        .accessibilityLabel(Text("Open in new window"))
                 }
                 Menu {
                     Button { note.pinned.toggle(); save() } label: {
@@ -580,25 +615,28 @@ struct NoteEditorView: View {
             }
         }
         .sheet(isPresented: $showProperties) {
-            NotePropertiesView(note: note).environment(\.theme, theme).environment(settings)
+            NotePropertiesView(note: note, onClose: { showProperties = false }).environment(\.theme, theme).environment(settings)
         }
         #if NAMEH_DEMO
         .onReceive(NotificationCenter.default.publisher(for: DemoRun.editTemplate)) { n in
             editingTemplate = n.object as? NoteTemplate
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DemoRun.askFiles)) { n in
+            files.ask(n.object as? String == "files" ? .files : .pictures)
         }
         #endif
         .sheet(item: $editingTemplate, onDismiss: {
             // Back to writing where the cursor was.
             if writingBefore { writingBefore = false; editor.updateState(); editor.textView?.becomeFirstResponder() }
         }) { template in
-            NoteTemplateEditor(template: template).environment(\.theme, theme).environment(settings)
+            NoteTemplateEditor(template: template, onClose: { editingTemplate = nil }).environment(\.theme, theme).environment(settings)
         }
         .sheet(isPresented: $showStyle) {
             NoteStyleSheet(style: editor.style, custom: note.hasOwnStyle) { style, custom in
                 note.setStyle(style, custom: custom)
                 editor.restyle(to: style, from: editor.style)
                 save()
-            }
+            } onClose: { showStyle = false }
             .environment(\.theme, theme)
         }
         .onDisappear {
@@ -646,19 +684,16 @@ struct NoteEditorView: View {
             case .failure(let error): errorText = error.localizedDescription
             }
         }
-        .onChange(of: editor.revision) { scheduleSave() }
-        .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 6, matching: .images)
-        .onChange(of: photoItems) { _, items in
-            guard !items.isEmpty else { return }
-            Task {
-                for item in items {
-                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                        editor.insertImage(image)
-                    }
-                }
-                photoItems = []
-            }
+        .onChange(of: editor.revision) { if editor.hasUserChanges { dirty = true; scheduleSave() } }
+        .modifier(FilePicking(request: $files) { add($0) })
+        // Dropped beside the text: at the end of the note. On the text itself: exactly there (see `RichTextEditor`).
+        .onDrop(of: DroppedFiles.types, isTargeted: nil) { providers in
+            guard unlocked, DroppedFiles.hasFiles(providers), let tv = editor.textView else { return false }
+            editor.drop(providers, at: tv.textStorage.length)
+            return true
         }
+        .quickLookPreview(Binding(get: { editor.openedFile }, set: { editor.openedFile = $0 }))
+        .onAppear { editor.onTooLarge = { tooLarge($0) } }
         .onDisappear { save(); SpeechReader.shared.stop() }
         .onAppear {
             lastSavedAt = note.updatedAt
@@ -676,10 +711,20 @@ struct NoteEditorView: View {
         }
         // Changed on another device while open here (and nothing typed here meanwhile): the new text is shown.
         .onChange(of: note.updatedAt) { _, new in
-            guard unlocked, !note.locked, !dirty, new != lastSavedAt, let tv = editor.textView else { return }
+            guard unlocked, !dirty, new != lastSavedAt, let tv = editor.textView else { return }
             lastSavedAt = new
             let at = tv.selectedRange.location
-            if let attributed = note.attributed, attributed.length > 0 {
+            if note.locked {
+                // Written in another window (or on another device) while it is open here.
+                guard let content = note.content, case .opened(let text, let rtfd) = NoteLock.shared.open(content) else { return }
+                savedText = text
+                savedData = rtfd
+                if let attributed = rtfd.flatMap(RichTextController.attributed(fromRTFD:)), attributed.length > 0 {
+                    editor.setAttributed(attributed)
+                } else {
+                    editor.setText(text)
+                }
+            } else if let attributed = note.attributed, attributed.length > 0 {
                 editor.setAttributed(attributed)
             } else {
                 editor.setText(note.plainText)
@@ -763,7 +808,7 @@ struct NoteEditorView: View {
             HStack {
                 Button("Replace note") {
                     undoSnapshot = editor.snapshot()
-                    editor.setText(text)
+                    editor.setTextKeepingAttachments(text)
                     translation = nil
                 }
                 Button("Add below") {
@@ -784,11 +829,21 @@ struct NoteEditorView: View {
 
     // MARK: Actions
 
+    private func add(_ files: [DroppedFiles.File]) {
+        let left = editor.insert(files)
+        if !left.isEmpty { tooLarge(left) }
+    }
+
+    private func tooLarge(_ names: [String]) {
+        errorText = String(app: "Larger than 20 MB, not added: \(names.joined(separator: ", "))")
+    }
+
     private func scheduleSave() {
-        dirty = true
         saveTask?.cancel()
+        // A note with large files is written less often.
+        let wait = (note.content?.count ?? 0) > 3_000_000 ? 3_000 : 800
         saveTask = Task {
-            try? await Task.sleep(for: .milliseconds(800))
+            try? await Task.sleep(for: .milliseconds(wait))
             guard !Task.isCancelled else { return }
             save()
         }
@@ -847,6 +902,7 @@ struct NoteEditorView: View {
     /// Hides the text again and forgets it.
     private func relock() {
         unlocked = false
+        editor.removeOpenedFiles()
         loaded = LoadedText(text: "", attributed: nil)
         savedText = nil
         savedData = nil
@@ -914,7 +970,7 @@ struct NoteEditorView: View {
                     result = try await AIService.shared.rewrite(text, instruction: instruction + " (This is a personal note, not an e-mail.)")
                 }
                 undoSnapshot = editor.snapshot()
-                editor.setText(result)
+                editor.setTextKeepingAttachments(result)
                 if note.title.trimmed.isEmpty, let first = result.trimmed.components(separatedBy: "\n").first, text.trimmed.isEmpty {
                     note.title = String(first.prefix(60))
                 }
@@ -1029,9 +1085,10 @@ struct NotesTrashView: View {
 /// Details of a note: folder, when it was created and last edited, size.
 struct NotePropertiesView: View {
     @Bindable var note: Note
+    var onClose: () -> Void
     @Environment(SettingsStore.self) private var settings
     @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
+    @State private var closer = SheetCloser()
 
     var body: some View {
         NavigationStack {
@@ -1061,9 +1118,10 @@ struct NotePropertiesView: View {
                 .listRowBackground(theme.surface)
             }
             .themedList(theme)
+            .background(SheetCloserAnchor(closer: closer))
             .navigationTitle("Properties")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { closer.close(onClose) } } }
         }
     }
 }

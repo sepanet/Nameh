@@ -51,6 +51,8 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
     var lastError: String?
 
     var isSpeaking: Bool { isActive && !isPaused }
+    /// The message being read, where several on a page have a button for it (the assistant).
+    private(set) var reading: UUID?
 
     /// Faster or slower for this reading, on top of the speed in Settings (the button on the reading bar).
     private(set) var speedFactor: Double = 1
@@ -90,8 +92,9 @@ final class SpeechReader: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDe
         if isActive { stop() } else { speak(text) }
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, as id: UUID? = nil) {
         stop()
+        reading = id
         let clean = MailContent.speakable(text).trimmed
         guard !clean.isEmpty else { return }
         language = Self.fixedLanguage ?? clean.dominantLanguageCode ?? (clean.isRTL ? "fa" : "en")

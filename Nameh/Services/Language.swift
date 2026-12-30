@@ -366,7 +366,10 @@ enum HTMLComposer {
           unicode-bidi: plaintext; text-align: start;
         }
         p { margin: 0 0 \(r.paragraphSpacing)em; }
-        img, video { max-width: 100% !important; height: auto !important; }
+        /* Pictures that come with a height only (many logos) are marked by the page's script and keep it. */
+        img, video { max-width: 100% !important; }
+        img:not([data-nameh-tall]), video { height: auto !important; }
+        img[data-nameh-tall] { object-fit: contain; }
         table { max-width: 100% !important; }
         pre { white-space: pre-wrap; }
         blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid \(theme.accentHex); opacity: .85; }

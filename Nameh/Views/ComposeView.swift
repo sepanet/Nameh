@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import PhotosUI
 import UniformTypeIdentifiers
 
 struct ComposeContext: Identifiable {
@@ -144,9 +143,7 @@ struct ComposeView: View {
     @State private var undoSnapshot: NSAttributedString?
     @State private var confirmCancel = false
     @State private var attachments: [OutgoingPart] = []
-    @State private var showPhotos = false
-    @State private var photoItems: [PhotosPickerItem] = []
-    @State private var showFiles = false
+    @State private var files = FileRequest()
     /// Files are being dragged over the composer.
     @State private var dropTargeted = false
     @State private var pickContactsFor: Field?
@@ -334,7 +331,7 @@ struct ComposeView: View {
                 VStack(spacing: 0) {
                     Divider()
                     if editor.isFocused {
-                        FormattingBar(controller: editor, onPhoto: { showPhotos = true }, onAttach: { showFiles = true }) {
+                        FormattingBar(controller: editor, onPhoto: { files.ask(.pictures) }, onAttach: { files.ask(.files) }) {
                             if settings.data.aiInMail { aiMenu }
                             signatureMenu
                             if settings.data.dictationEnabled { DictationLiveButton(size: 17, editor: editor) }
@@ -375,21 +372,10 @@ struct ComposeView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
-            .photosPicker(isPresented: $showPhotos, selection: $photoItems, maxSelectionCount: 6, matching: .images)
-            .onChange(of: photoItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task {
-                    for item in items {
-                        if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                            editor.insertImage(image)
-                        }
-                    }
-                    photoItems = []
-                }
-            }
-            .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { addFiles(urls) }
-            }
+            // Pictures go into the text, files chosen with the paperclip are attached.
+            .modifier(FilePicking(request: $files) { chosen in
+                if files.kind == .pictures { editor.insert(chosen) } else { addParts(chosen) }
+            })
             .sheet(isPresented: Binding(get: { pickContactsFor != nil }, set: { if !$0 { pickContactsFor = nil } })) {
                 ContactPicker { emails in
                     if let field = pickContactsFor { addPicked(emails, to: field) }
@@ -432,12 +418,8 @@ struct ComposeView: View {
                 }
             }
             .onChange(of: editor.revision) { keepSoon() }
-            // Files dropped on the text itself are attached too (pictures still go into the text).
-            .onAppear {
-                editor.onDropFiles = { providers in
-                    Task { addParts(await DroppedFiles.load(providers)) }
-                }
-            }
+            // Files dropped on the text itself are attached too (pictures go into the text, where they are dropped).
+            .onAppear { editor.onDropFiles = { addParts($0) } }
             // Forward with AI: write the note when the user leaves the To field with recipients in it.
             .onChange(of: focus) { old, new in
                 if draft.aiForward, old == .to, new != .to, draft.to.contains("@"), ownTextEmpty, !aiBusy {
@@ -646,9 +628,9 @@ struct ComposeView: View {
         HStack(spacing: settings.data.detailStyle == .icons ? 18 : 10) {
             if settings.data.aiInMail { aiMenu }
             signatureMenu
-            Button { showPhotos = true } label: { Label("Picture", systemImage: "photo") }
+            Button { files.ask(.pictures) } label: { Label("Picture", systemImage: "photo") }
                 .accessibilityLabel(Text("Insert picture"))
-            Button { showFiles = true } label: { Label("File", systemImage: "paperclip") }
+            Button { files.ask(.files) } label: { Label("File", systemImage: "paperclip") }
                 .accessibilityLabel(Text("Attach file"))
             Button { editor.textView?.becomeFirstResponder() } label: { Label("Format", systemImage: "textformat") }
                 .accessibilityLabel(Text("Formatting"))
@@ -926,18 +908,6 @@ struct ComposeView: View {
     }
 
     // MARK: Files
-
-    private func addFiles(_ urls: [URL]) {
-        var files: [DroppedFiles.File] = []
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { continue }
-            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            files.append(DroppedFiles.File(name: url.lastPathComponent, mimeType: mime, data: data))
-        }
-        addParts(files)
-    }
 
     /// Attaches files (chosen, or dropped on the composer).
     private func addParts(_ files: [DroppedFiles.File]) {

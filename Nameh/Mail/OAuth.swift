@@ -100,8 +100,10 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
             .init(name: "state", value: state),
         ] + cfg.extra.map { URLQueryItem(name: $0.key, value: $0.value) }
 
+        let once = ResumeOnce()
         let callback: URL = try await withCheckedThrowingContinuation { cont in
             let session = ASWebAuthenticationSession(url: comps.url!, callbackURLScheme: cfg.callbackScheme) { url, error in
+                guard once.claim() else { return }
                 if let url { cont.resume(returning: url) }
                 else { cont.resume(throwing: error ?? MailError.auth(String(app: "Sign-in was cancelled."))) }
             }
@@ -137,8 +139,10 @@ final class OAuthManager: NSObject, ASWebAuthenticationPresentationContextProvid
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
+        let once = ResumeOnce()
         let callback: URL = try await withCheckedThrowingContinuation { cont in
             let session = ASWebAuthenticationSession(url: comps.url!, callbackURLScheme: "nameh") { url, error in
+                guard once.claim() else { return }
                 if let url { cont.resume(returning: url) }
                 else { cont.resume(throwing: error ?? MailError.auth(String(app: "Sign-in was cancelled."))) }
             }
